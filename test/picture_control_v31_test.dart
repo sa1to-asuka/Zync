@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zync/engine/picture_control/builtin_np3_recipes.dart';
 import 'package:zync/engine/picture_control/np3_codec.dart';
+import 'package:zync/engine/picture_control/picture_control_preview_renderer.dart';
 import 'package:zync/engine/picture_control/picture_control_store.dart';
 import 'package:zync/l10n/app_localizations.dart';
 import 'package:zync/protocol/nikon_driver.dart';
@@ -162,8 +163,67 @@ void main() {
 
     await store.refreshSampleManifestInBackground(force: true);
     expect(store.sampleCacheVersion, greaterThan(prevVersion));
+    expect(store.sceneInvalidationGen('portrait'), greaterThan(0));
     final refreshed = await store.loadSampleSceneBytes(portraitScene);
     expect(refreshed, equals(hotBytes));
+  });
+
+  test('镜像优先级记忆与首次下载不触发全局缓存失效', () async {
+    final store = PictureControlStore.instance;
+    final sample1 = BuiltinNp3Catalog.sampleScenes
+        .firstWhere((s) => s.id == 'landscape');
+    final sample2 =
+        BuiltinNp3Catalog.sampleScenes.firstWhere((s) => s.id == 'night');
+    final bytes1 = File('cloud_assets/pc_preview/landscape.jpg').readAsBytesSync();
+    final bytes2 = File('cloud_assets/pc_preview/night.jpg').readAsBytesSync();
+
+    final seenHosts = <String>[];
+    PictureControlStore.debugSampleTransport = (uri) async {
+      seenHosts.add(uri.host);
+      // 模拟 GitHub 直连不通，第 2 个镜像 jsDelivr 畅通
+      if (uri.host == 'raw.githubusercontent.com') return null;
+      if (uri.path.endsWith('landscape.jpg')) return bytes1;
+      if (uri.path.endsWith('night.jpg')) return bytes2;
+      return null;
+    };
+
+    final verBefore = store.sampleCacheVersion;
+    expect(await store.loadSampleSceneBytes(sample1), equals(bytes1));
+    expect(seenHosts, ['raw.githubusercontent.com', 'cdn.jsdelivr.net']);
+    // 首次正常落盘不触发全局缓存版本递增
+    expect(store.sampleCacheVersion, equals(verBefore));
+    expect(store.sceneInvalidationGen('landscape'), equals(0));
+
+    // 第二张样片应直接首选已打通的 cdn.jsdelivr.net（1 次请求命中，不再卡超时重试）
+    seenHosts.clear();
+    expect(await store.loadSampleSceneBytes(sample2), equals(bytes2));
+    expect(seenHosts, ['cdn.jsdelivr.net']);
+    expect(store.getCachedSampleBytesSync('night'), equals(bytes2));
+  });
+
+  test('后台 Isolate 解码与渲染输出有效 JPEG', () async {
+    final raw = File('cloud_assets/pc_preview/cat.jpg').readAsBytesSync();
+    final decodedRgb =
+        await PictureControlPreviewRenderer.decodePreviewRgbAsync(
+      raw,
+      maxDim: 320,
+    );
+    expect(decodedRgb, isNotNull);
+    expect(decodedRgb!.width, lessThanOrEqualTo(320));
+    expect(decodedRgb.height, lessThanOrEqualTo(320));
+    expect(decodedRgb.rgb.length, decodedRgb.width * decodedRgb.height * 3);
+
+    final recipe = BuiltinNp3Catalog.seeds.first.recipe;
+    final renderedJpg =
+        await PictureControlPreviewRenderer.renderPreviewJpgAsync(
+      decodedRgb,
+      recipe,
+      quality: 84,
+    );
+    expect(renderedJpg.length, greaterThan(1000));
+    expect(renderedJpg[0], 0xFF);
+    expect(renderedJpg[1], 0xD8);
+    expect(renderedJpg[2], 0xFF);
   });
 
   test('1dlut-z30-filters 全部 121 套配方可正常解析、编码 NP3 且准确分类', () {

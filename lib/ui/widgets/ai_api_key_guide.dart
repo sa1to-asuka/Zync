@@ -101,10 +101,12 @@ class AiApiKeyGuideContent extends StatelessWidget {
   }
 }
 
-/// 弹出响应式 API Key 配置指南（3.0.1 启动推送或点击「配置教程」打开）。
+/// 弹出响应式 API Key 配置指南（点击「配置教程」或欢迎引导进入时打开）。
 Future<void> showAiApiKeyTutorialModal(
   BuildContext context, {
   bool markPromptSeen = false,
+  bool alreadyInAiSettings = false,
+  VoidCallback? onConfigureTap,
 }) async {
   if (markPromptSeen) {
     AppSettings.instance.setAiGuidePromptVersion(
@@ -132,7 +134,11 @@ Future<void> showAiApiKeyTutorialModal(
             maxWidth: 560,
             maxHeight: MediaQuery.sizeOf(dlgCtx).height * 0.86,
           ),
-          child: const _AiApiKeyGuideModalBody(isDialog: true),
+          child: _AiApiKeyGuideModalBody(
+            isDialog: true,
+            alreadyInAiSettings: alreadyInAiSettings,
+            onConfigureTap: onConfigureTap,
+          ),
         ),
       ),
     );
@@ -147,14 +153,24 @@ Future<void> showAiApiKeyTutorialModal(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
     ),
-    builder: (_) => const _AiApiKeyGuideModalBody(isDialog: false),
+    builder: (_) => _AiApiKeyGuideModalBody(
+      isDialog: false,
+      alreadyInAiSettings: alreadyInAiSettings,
+      onConfigureTap: onConfigureTap,
+    ),
   );
 }
 
 class _AiApiKeyGuideModalBody extends StatelessWidget {
   final bool isDialog;
+  final bool alreadyInAiSettings;
+  final VoidCallback? onConfigureTap;
 
-  const _AiApiKeyGuideModalBody({required this.isDialog});
+  const _AiApiKeyGuideModalBody({
+    required this.isDialog,
+    required this.alreadyInAiSettings,
+    this.onConfigureTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -243,9 +259,18 @@ class _AiApiKeyGuideModalBody extends StatelessWidget {
                     variant: ZButtonVariant.filled,
                     onTap: () {
                       final nav = Navigator.of(ctx);
+                      final routeName = ModalRoute.of(ctx)?.settings.name;
                       nav.pop();
+                      if (alreadyInAiSettings ||
+                          routeName == AiSettingsPage.routeName) {
+                        onConfigureTap?.call();
+                        return;
+                      }
                       nav.push(
                         MaterialPageRoute<void>(
+                          settings: const RouteSettings(
+                            name: AiSettingsPage.routeName,
+                          ),
                           builder: (_) => const AiSettingsPage(),
                         ),
                       );

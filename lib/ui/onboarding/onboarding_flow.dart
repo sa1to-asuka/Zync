@@ -558,6 +558,9 @@ class _AiApiKeyStep extends StatelessWidget {
               isBlock: true,
               onTap: () => Navigator.of(ctx).push(
                 MaterialPageRoute<void>(
+                  settings: const RouteSettings(
+                    name: AiSettingsPage.routeName,
+                  ),
                   builder: (_) => const AiSettingsPage(),
                 ),
               ),

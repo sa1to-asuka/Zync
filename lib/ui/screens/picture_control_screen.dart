@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image/image.dart' as img;
 import '../../core/settings/app_settings.dart';
 import '../../engine/picture_control/builtin_np3_recipes.dart';
 import '../../engine/picture_control/np3_codec.dart';
@@ -64,14 +63,26 @@ class PictureControlScreenState extends State<PictureControlScreen>
   double _splitRatio = 0.5;
   int _libCurrentPage = 0;
 
-  // 采样图原图解码缓存与渲染后 JPEG 缓存（静态常驻内存，切页秒开）
-  static final Map<String, img.Image> _decodedSceneCache = {};
+  // 采样图原图解码缓存与渲染后 JPEG 缓存（LRU 有界常驻内存，切页秒开）
+  static final Map<String, DecodedPreviewRgb> _decodedSceneCache = {};
   static final Map<String, Uint8List> _originalSceneJpgCache = {};
   static final Map<String, Uint8List> _renderedPreviewCache = {};
+  static const int _maxDecodedScenes = 8;
+  static const int _maxRenderedPreviews = 48;
+  final Map<String, int> _seenSceneGen = {};
+  int _renderRequestSeq = 0;
   bool _isRenderingPreview = false;
   bool _isSampleLoading = false;
   bool _sampleLoadFailed = false;
   int _lastSampleCacheVersion = 0;
+
+  static void _putLru<K, V>(Map<K, V> cache, K key, V value, int maxEntries) {
+    cache.remove(key);
+    cache[key] = value;
+    while (cache.length > maxEntries) {
+      cache.remove(cache.keys.first);
+    }
+  }
 
   // 相机 C1–C9 槽位状态
   List<CameraPictureControlSlot> _cameraSlots = const [];
@@ -99,6 +110,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
 
   Future<void> _initStoreAndSample() async {
     _lastSampleCacheVersion = _store.sampleCacheVersion;
+    for (final s in BuiltinNp3Catalog.sampleScenes) {
+      _seenSceneGen[s.id] = _store.sceneInvalidationGen(s.id);
+    }
     await _store.ensureInitialized();
     if (!mounted) return;
     if (_store.items.isNotEmpty && _selectedItemId == null) {
@@ -114,11 +128,22 @@ class PictureControlScreenState extends State<PictureControlScreen>
 
   void _onStoreChanged() {
     if (!mounted) return;
+    var activeSceneInvalidated = false;
     if (_store.sampleCacheVersion != _lastSampleCacheVersion) {
       _lastSampleCacheVersion = _store.sampleCacheVersion;
-      _decodedSceneCache.removeWhere((k, _) => !k.startsWith('file:'));
-      _originalSceneJpgCache.removeWhere((k, _) => !k.startsWith('file:'));
-      _renderedPreviewCache.clear();
+      for (final s in BuiltinNp3Catalog.sampleScenes) {
+        final gen = _store.sceneInvalidationGen(s.id);
+        if (gen != (_seenSceneGen[s.id] ?? 0)) {
+          _seenSceneGen[s.id] = gen;
+          final key = 'cloud:${s.id}';
+          _decodedSceneCache.remove(key);
+          _originalSceneJpgCache.remove(key);
+          _renderedPreviewCache.removeWhere((k, _) => k.endsWith('|$key'));
+          if (s.id == _selectedSceneId) {
+            activeSceneInvalidated = true;
+          }
+        }
+      }
     }
     final items = _store.items;
     if (items.isNotEmpty &&
@@ -129,7 +154,11 @@ class PictureControlScreenState extends State<PictureControlScreen>
       _selectedItemId = null;
     }
     setState(() {});
-    _triggerRenderActivePreview();
+    if (activeSceneInvalidated ||
+        (_selectedItem != null &&
+            !_renderedPreviewCache.containsKey(_activeRenderKey(_selectedItem!)))) {
+      _triggerRenderActivePreview();
+    }
   }
 
   PictureControlLibraryItem? get _selectedItem {
@@ -268,10 +297,13 @@ class PictureControlScreenState extends State<PictureControlScreen>
     _triggerRenderActivePreview();
   }
 
-  Future<img.Image?> _loadBaseSampleImage({bool forceRefresh = false}) async {
-    final cacheKey = _customSamplePath != null && _customSamplePath!.isNotEmpty
-        ? 'file:$_customSamplePath'
-        : 'cloud:$_selectedSceneId';
+  Future<DecodedPreviewRgb?> _loadBaseSampleImage({
+    required int seq,
+    bool forceRefresh = false,
+  }) async {
+    final isFile = _customSamplePath != null && _customSamplePath!.isNotEmpty;
+    final sceneId = _selectedSceneId;
+    final cacheKey = isFile ? 'file:$_customSamplePath' : 'cloud:$sceneId';
     if (!forceRefresh && _decodedSceneCache.containsKey(cacheKey)) {
       if (mounted && _sampleLoadFailed) {
         setState(() => _sampleLoadFailed = false);
@@ -281,49 +313,57 @@ class PictureControlScreenState extends State<PictureControlScreen>
 
     try {
       Uint8List? rawBytes;
-      if (_customSamplePath != null && _customSamplePath!.isNotEmpty) {
+      if (isFile) {
         rawBytes = await File(_customSamplePath!).readAsBytes();
       } else {
-        final scene = BuiltinNp3Catalog.sampleScenes.firstWhere(
-          (s) => s.id == _selectedSceneId,
-          orElse: () => BuiltinNp3Catalog.sampleScenes.first,
-        );
-        if (mounted) {
-          setState(() {
-            _isSampleLoading = true;
-            _sampleLoadFailed = false;
-          });
-        }
-        rawBytes = await _store.loadSampleSceneBytes(
-          scene,
-          forceRefresh: forceRefresh,
-        );
-        if (mounted) {
+        rawBytes = forceRefresh
+            ? null
+            : _store.getCachedSampleBytesSync(sceneId);
+        if (rawBytes == null) {
+          final scene = BuiltinNp3Catalog.sampleScenes.firstWhere(
+            (s) => s.id == sceneId,
+            orElse: () => BuiltinNp3Catalog.sampleScenes.first,
+          );
+          if (mounted) {
+            setState(() {
+              _isSampleLoading = true;
+              _sampleLoadFailed = false;
+            });
+          }
+          rawBytes = await _store.loadSampleSceneBytes(
+            scene,
+            forceRefresh: forceRefresh,
+          );
+          if (!mounted || seq != _renderRequestSeq) return null;
           setState(() {
             _isSampleLoading = false;
             _sampleLoadFailed = rawBytes == null || rawBytes.isEmpty;
           });
         }
       }
+      if (!mounted || seq != _renderRequestSeq) return null;
       if (rawBytes == null || rawBytes.isEmpty) return null;
-      final decoded = img.decodeImage(rawBytes);
-      if (decoded == null) {
-        if (mounted) setState(() => _sampleLoadFailed = true);
+
+      // 直接写入原始字节，Skia 即刻零耗时解码并先渲染 ColorMatrix 实时预览
+      if (!_originalSceneJpgCache.containsKey(cacheKey) || forceRefresh) {
+        _putLru(_originalSceneJpgCache, cacheKey, rawBytes, _maxDecodedScenes);
+        setState(() {});
+      }
+
+      // 解码 + 缩放放入后台 Isolate，绝不阻塞 UI 线程
+      final decodedRgb = await PictureControlPreviewRenderer.decodePreviewRgbAsync(
+        rawBytes,
+        maxDim: 768,
+      );
+      if (!mounted || seq != _renderRequestSeq) return null;
+      if (decodedRgb == null) {
+        setState(() => _sampleLoadFailed = true);
         return null;
       }
-      // 保持高清分辨率（最高 1280px），保证手机屏幕对比预览清晰不模糊
-      const maxDim = 1280;
-      final resized = decoded.width > maxDim || decoded.height > maxDim
-          ? (decoded.width >= decoded.height
-              ? img.copyResize(decoded, width: maxDim)
-              : img.copyResize(decoded, height: maxDim))
-          : decoded;
-      _decodedSceneCache[cacheKey] = resized;
-      _originalSceneJpgCache[cacheKey] =
-          Uint8List.fromList(img.encodeJpg(resized, quality: 92));
-      return resized;
+      _putLru(_decodedSceneCache, cacheKey, decodedRgb, _maxDecodedScenes);
+      return decodedRgb;
     } catch (_) {
-      if (mounted) {
+      if (mounted && seq == _renderRequestSeq) {
         setState(() {
           _isSampleLoading = false;
           _sampleLoadFailed = true;
@@ -336,28 +376,48 @@ class PictureControlScreenState extends State<PictureControlScreen>
   Future<void> _triggerRenderActivePreview({bool forceRefresh = false}) async {
     final active = _selectedItem;
     if (active == null) return;
-    final sceneKey = _customSamplePath != null && _customSamplePath!.isNotEmpty
-        ? 'file:$_customSamplePath'
-        : 'cloud:$_selectedSceneId';
+    final seq = ++_renderRequestSeq;
+    final isFile = _customSamplePath != null && _customSamplePath!.isNotEmpty;
+    final sceneId = _selectedSceneId;
+    final sceneKey = isFile ? 'file:$_customSamplePath' : 'cloud:$sceneId';
     final renderKey = '${active.id}|${active.cameraName}|$sceneKey';
+
+    if (!isFile && !forceRefresh && !_originalSceneJpgCache.containsKey(sceneKey)) {
+      final cachedRaw = _store.getCachedSampleBytesSync(sceneId);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        _putLru(_originalSceneJpgCache, sceneKey, cachedRaw, _maxDecodedScenes);
+      }
+    }
+
     if (!forceRefresh &&
         _renderedPreviewCache.containsKey(renderKey) &&
         _originalSceneJpgCache.containsKey(sceneKey)) {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {
+          _isSampleLoading = false;
+          _sampleLoadFailed = false;
+          _isRenderingPreview = false;
+        });
+      }
       return;
     }
 
     if (mounted) setState(() => _isRenderingPreview = true);
-    final baseImg = await _loadBaseSampleImage(forceRefresh: forceRefresh);
-    if (baseImg != null) {
-      final rendered = PictureControlPreviewRenderer.renderPreviewJpg(
-        baseImg,
+    final baseRgb =
+        await _loadBaseSampleImage(seq: seq, forceRefresh: forceRefresh);
+    if (!mounted || seq != _renderRequestSeq) return;
+    if (baseRgb != null) {
+      final rendered = await PictureControlPreviewRenderer.renderPreviewJpgAsync(
+        baseRgb,
         active.recipe,
-        quality: 92,
+        quality: 84,
       );
-      _renderedPreviewCache[renderKey] = rendered;
+      if (!mounted || seq != _renderRequestSeq) return;
+      _putLru(_renderedPreviewCache, renderKey, rendered, _maxRenderedPreviews);
     }
-    if (mounted) setState(() => _isRenderingPreview = false);
+    if (mounted && seq == _renderRequestSeq) {
+      setState(() => _isRenderingPreview = false);
+    }
   }
 
   String _activeRenderKey(PictureControlLibraryItem item) {
@@ -1512,9 +1572,22 @@ class PictureControlScreenState extends State<PictureControlScreen>
                 child: InkWell(
                   borderRadius: ZRadius.brPill,
                   onTap: () {
+                    final sceneKey = 'cloud:${scene.id}';
+                    final cachedRaw = _store.getCachedSampleBytesSync(scene.id);
+                    if (cachedRaw != null &&
+                        cachedRaw.isNotEmpty &&
+                        !_originalSceneJpgCache.containsKey(sceneKey)) {
+                      _putLru(
+                        _originalSceneJpgCache,
+                        sceneKey,
+                        cachedRaw,
+                        _maxDecodedScenes,
+                      );
+                    }
                     setState(() {
                       _customSamplePath = null;
                       _selectedSceneId = scene.id;
+                      _sampleLoadFailed = false;
                     });
                     _triggerRenderActivePreview();
                   },

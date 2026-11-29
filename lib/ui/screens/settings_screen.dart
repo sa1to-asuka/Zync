@@ -427,6 +427,8 @@ String _languageSubtitle(BuildContext context, AppLanguage lang) {
 
 /// 独立二级页：直接打开 AI 视觉引擎与 API Key 管理（供弹窗与欢迎引导一键直达）。
 class AiSettingsPage extends StatelessWidget {
+  static const String routeName = '/ai_settings';
+
   const AiSettingsPage({super.key});
 
   @override

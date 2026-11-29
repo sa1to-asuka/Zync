@@ -1635,7 +1635,7 @@ abstract class AppLocalizations {
   /// No description provided for @galleryActionGradeShort.
   ///
   /// In en, this message translates to:
-  /// **'Grade'**
+  /// **'Process'**
   String get galleryActionGradeShort;
 
   /// No description provided for @galleryDeleteSingleTitle.
@@ -4716,6 +4716,12 @@ abstract class AppLocalizations {
   /// **'Film Simulation'**
   String get wmDockSpektrafilm;
 
+  /// No description provided for @wmDockRetouch.
+  ///
+  /// In en, this message translates to:
+  /// **'Retouch'**
+  String get wmDockRetouch;
+
   /// No description provided for @wmDockGeometry.
   ///
   /// In en, this message translates to:
@@ -7549,7 +7555,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiGuideModalTitle.
   ///
   /// In en, this message translates to:
-  /// **'Zync 3.0.1 · AI API Key Setup Guide'**
+  /// **'AI API Key Setup Guide'**
   String get aiGuideModalTitle;
 
   /// No description provided for @aiGuideModalSubtitle.
@@ -7671,6 +7677,456 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No favorite recipes yet. Tap the star icon on any recipe card to save it here.'**
   String get pcFavoritesEmptyHint;
+
+  /// No description provided for @retouchSubPortrait.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait'**
+  String get retouchSubPortrait;
+
+  /// No description provided for @retouchSubErase.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase'**
+  String get retouchSubErase;
+
+  /// No description provided for @retouchSubLiquify.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquify'**
+  String get retouchSubLiquify;
+
+  /// No description provided for @retouchSubMatte.
+  ///
+  /// In en, this message translates to:
+  /// **'Matte & Bokeh'**
+  String get retouchSubMatte;
+
+  /// No description provided for @retouchModelsManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Models'**
+  String get retouchModelsManage;
+
+  /// No description provided for @retouchFaceDetecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Detecting 468-point face mesh offline...'**
+  String get retouchFaceDetecting;
+
+  /// No description provided for @retouchFaceDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} face(s) detected · 468-pt mesh ready'**
+  String retouchFaceDetected(int count);
+
+  /// No description provided for @retouchFaceNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No face detected · Skin smooth & denoise ready'**
+  String get retouchFaceNone;
+
+  /// No description provided for @retouchFaceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'468-pt face mesh runs on Android devices'**
+  String get retouchFaceUnavailable;
+
+  /// No description provided for @retouchRedetectFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-scan'**
+  String get retouchRedetectFace;
+
+  /// No description provided for @retouchSliderSkinSmooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Skin Smooth'**
+  String get retouchSliderSkinSmooth;
+
+  /// No description provided for @retouchSliderShine.
+  ///
+  /// In en, this message translates to:
+  /// **'De-shine'**
+  String get retouchSliderShine;
+
+  /// No description provided for @retouchSliderDenoise.
+  ///
+  /// In en, this message translates to:
+  /// **'ISO Denoise'**
+  String get retouchSliderDenoise;
+
+  /// No description provided for @retouchSliderFaceSlim.
+  ///
+  /// In en, this message translates to:
+  /// **'Slim Face'**
+  String get retouchSliderFaceSlim;
+
+  /// No description provided for @retouchSliderEyeEnlarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Eye Boost'**
+  String get retouchSliderEyeEnlarge;
+
+  /// No description provided for @retouchSliderDarkCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Under-eye'**
+  String get retouchSliderDarkCircle;
+
+  /// No description provided for @retouchSliderTeethWhiten.
+  ///
+  /// In en, this message translates to:
+  /// **'Teeth Whiten'**
+  String get retouchSliderTeethWhiten;
+
+  /// No description provided for @retouchEraseEngineFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Seamless Heal (PatchMatch)'**
+  String get retouchEraseEngineFast;
+
+  /// No description provided for @retouchEraseEngineAi.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Erase (LaMa)'**
+  String get retouchEraseEngineAi;
+
+  /// No description provided for @retouchEraseModeBrush.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush'**
+  String get retouchEraseModeBrush;
+
+  /// No description provided for @retouchEraseModeLasso.
+  ///
+  /// In en, this message translates to:
+  /// **'Lasso'**
+  String get retouchEraseModeLasso;
+
+  /// No description provided for @retouchEraseApplyAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply AI Erase ({count})'**
+  String retouchEraseApplyAi(int count);
+
+  /// No description provided for @retouchEraseUndoStroke.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo Stroke'**
+  String get retouchEraseUndoStroke;
+
+  /// No description provided for @retouchEraseBrushSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush Size'**
+  String get retouchEraseBrushSize;
+
+  /// No description provided for @retouchEraseCanvasHint.
+  ///
+  /// In en, this message translates to:
+  /// **'1 finger to paint or lasso; 2 fingers to pinch-zoom & pan'**
+  String get retouchEraseCanvasHint;
+
+  /// No description provided for @retouchZoomReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Zoom'**
+  String get retouchZoomReset;
+
+  /// No description provided for @retouchPortraitCatSkin.
+  ///
+  /// In en, this message translates to:
+  /// **'Skin'**
+  String get retouchPortraitCatSkin;
+
+  /// No description provided for @retouchPortraitCatFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get retouchPortraitCatFeature;
+
+  /// No description provided for @retouchPortraitCatSculpt.
+  ///
+  /// In en, this message translates to:
+  /// **'Sculpt'**
+  String get retouchPortraitCatSculpt;
+
+  /// No description provided for @retouchPresetReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get retouchPresetReset;
+
+  /// No description provided for @retouchPresetNatural.
+  ///
+  /// In en, this message translates to:
+  /// **'Natural'**
+  String get retouchPresetNatural;
+
+  /// No description provided for @retouchPresetPorcelain.
+  ///
+  /// In en, this message translates to:
+  /// **'Porcelain'**
+  String get retouchPresetPorcelain;
+
+  /// No description provided for @retouchPresetSculpted.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera Ready'**
+  String get retouchPresetSculpted;
+
+  /// No description provided for @retouchPresetMenClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean'**
+  String get retouchPresetMenClean;
+
+  /// No description provided for @retouchSliderSkinWhiten.
+  ///
+  /// In en, this message translates to:
+  /// **'Brighten'**
+  String get retouchSliderSkinWhiten;
+
+  /// No description provided for @retouchSliderSkinRosy.
+  ///
+  /// In en, this message translates to:
+  /// **'Rosy Tone'**
+  String get retouchSliderSkinRosy;
+
+  /// No description provided for @retouchSliderNasolabial.
+  ///
+  /// In en, this message translates to:
+  /// **'Smile Lines'**
+  String get retouchSliderNasolabial;
+
+  /// No description provided for @retouchSliderEyeBrighten.
+  ///
+  /// In en, this message translates to:
+  /// **'Eye Sparkle'**
+  String get retouchSliderEyeBrighten;
+
+  /// No description provided for @retouchSliderLipEnhance.
+  ///
+  /// In en, this message translates to:
+  /// **'Lip Glow'**
+  String get retouchSliderLipEnhance;
+
+  /// No description provided for @retouchSliderChinShrink.
+  ///
+  /// In en, this message translates to:
+  /// **'V-Chin'**
+  String get retouchSliderChinShrink;
+
+  /// No description provided for @retouchSliderNoseSlim.
+  ///
+  /// In en, this message translates to:
+  /// **'Slim Nose'**
+  String get retouchSliderNoseSlim;
+
+  /// No description provided for @retouchModelConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Selecting fastest mirror...'**
+  String get retouchModelConnecting;
+
+  /// No description provided for @retouchLiquifyPush.
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get retouchLiquifyPush;
+
+  /// No description provided for @retouchLiquifyPinch.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinch'**
+  String get retouchLiquifyPinch;
+
+  /// No description provided for @retouchLiquifyBloat.
+  ///
+  /// In en, this message translates to:
+  /// **'Bloat'**
+  String get retouchLiquifyBloat;
+
+  /// No description provided for @retouchLiquifyRadius.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush Radius'**
+  String get retouchLiquifyRadius;
+
+  /// No description provided for @retouchLiquifyStrength.
+  ///
+  /// In en, this message translates to:
+  /// **'Strength'**
+  String get retouchLiquifyStrength;
+
+  /// No description provided for @retouchLiquifyCanvasHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag directly on the photo to sculpt contours'**
+  String get retouchLiquifyCanvasHint;
+
+  /// No description provided for @retouchMatteRunBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Extract Subject'**
+  String get retouchMatteRunBtn;
+
+  /// No description provided for @retouchMatteRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Segmenting subject...'**
+  String get retouchMatteRunning;
+
+  /// No description provided for @retouchMatteReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject mask ready'**
+  String get retouchMatteReady;
+
+  /// No description provided for @retouchMatteBokeh.
+  ///
+  /// In en, this message translates to:
+  /// **'Aperture Bokeh'**
+  String get retouchMatteBokeh;
+
+  /// No description provided for @retouchMatteSubjectExp.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject Exp'**
+  String get retouchMatteSubjectExp;
+
+  /// No description provided for @retouchMatteBgExp.
+  ///
+  /// In en, this message translates to:
+  /// **'Background Exp'**
+  String get retouchMatteBgExp;
+
+  /// No description provided for @retouchMatteBgBokeh.
+  ///
+  /// In en, this message translates to:
+  /// **'Bokeh'**
+  String get retouchMatteBgBokeh;
+
+  /// No description provided for @retouchMatteBgWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'White'**
+  String get retouchMatteBgWhite;
+
+  /// No description provided for @retouchMatteBgGray.
+  ///
+  /// In en, this message translates to:
+  /// **'Gray'**
+  String get retouchMatteBgGray;
+
+  /// No description provided for @retouchMatteBgBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'ID Blue'**
+  String get retouchMatteBgBlue;
+
+  /// No description provided for @retouchMatteBgTransparent.
+  ///
+  /// In en, this message translates to:
+  /// **'Transparent'**
+  String get retouchMatteBgTransparent;
+
+  /// No description provided for @retouchModelNotDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Model not downloaded ({sizeMb} MB · {license})'**
+  String retouchModelNotDownloaded(String sizeMb, String license);
+
+  /// No description provided for @retouchModelDownloadBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get retouchModelDownloadBtn;
+
+  /// No description provided for @retouchModelDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String retouchModelDownloading(int percent);
+
+  /// No description provided for @retouchModelImportBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Local'**
+  String get retouchModelImportBtn;
+
+  /// No description provided for @retouchModelDeleteBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get retouchModelDeleteBtn;
+
+  /// No description provided for @retouchModelDownloadedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get retouchModelDownloadedBadge;
+
+  /// No description provided for @retouchModelManagerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On-Device AI Models'**
+  String get retouchModelManagerTitle;
+
+  /// No description provided for @retouchModelManagerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Models are downloaded on demand to private storage (never bundled in APK), supporting mirrors and local .onnx/.ort files.'**
+  String get retouchModelManagerSubtitle;
+
+  /// No description provided for @retouchModelFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Model action failed: {error}'**
+  String retouchModelFailedToast(String error);
+
+  /// No description provided for @retouchProcessingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Rendering retouch...'**
+  String get retouchProcessingHint;
+
+  /// No description provided for @galleryCollageVideosSkippedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos were skipped; please select at least 2 photos (JPG/PNG/NEF).'**
+  String get galleryCollageVideosSkippedToast;
+
+  /// No description provided for @retouchPortraitSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait · 14 Studio Controls'**
+  String get retouchPortraitSummary;
+
+  /// No description provided for @retouchMatteModnetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MODNet Portrait'**
+  String get retouchMatteModnetTitle;
+
+  /// No description provided for @retouchMatteModnetSub.
+  ///
+  /// In en, this message translates to:
+  /// **'25 MB · Fast Hair Matte'**
+  String get retouchMatteModnetSub;
+
+  /// No description provided for @retouchMatteBirefTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'BiRefNet HD'**
+  String get retouchMatteBirefTitle;
+
+  /// No description provided for @retouchMatteBirefSub.
+  ///
+  /// In en, this message translates to:
+  /// **'109 MB · Universal Objects'**
+  String get retouchMatteBirefSub;
 }
 
 class _AppLocalizationsDelegate

@@ -548,7 +548,7 @@
   "galleryActionWatermarkGrade": "Watermark / Grade",
   "galleryActionProRawGrade": "RAW Grade",
   "galleryNoPhotos": "No photos",
-  "galleryActionGradeShort": "Grade",
+  "galleryActionGradeShort": "Process",
   "galleryDeleteSingleTitle": "Delete This Photo?",
   "galleryDeleteSingleBody": "Delete {name} from phone album (camera card unaffected). This cannot be undone.",
   "@galleryDeleteSingleBody": {
@@ -1368,6 +1368,7 @@
   "wmDockTemplate": "Frame Style",
   "wmDockPresetGrade": "Presets",
   "wmDockSpektrafilm": "Film Simulation",
+  "wmDockRetouch": "Retouch",
   "wmDockGeometry": "Geometry",
   "wmSubPalette": "Colors & Margin",
   "wmSubToggles": "Display & Text",
@@ -2025,7 +2026,7 @@
   "aiViewTutorialBtn": "Setup Guide",
   "onboardingAiTitle": "Set Up AI API Key",
   "onboardingAiSubtitle": "Bring your own API key (BYOK) to unlock AI Live-View Composition Coach and AI Smart Color Grading. Keys stay encrypted locally in Android Keystore.",
-  "aiGuideModalTitle": "Zync 3.0.1 · AI API Key Setup Guide",
+  "aiGuideModalTitle": "AI API Key Setup Guide",
   "aiGuideModalSubtitle": "No AI API Key detected yet. Follow 4 quick steps below to enable AI Composition Coach and AI Smart Color Grading.",
   "aiGuideStep1Title": "1. Get an API Key",
   "aiGuideStep1Desc": "Create and copy an API key (usually starting with sk-) from DeepSeek, Alibaba Bailian (Qwen-VL), Zhipu (GLM-4V), OpenAI, or Anthropic.",
@@ -2045,5 +2046,118 @@
   "pcSampleDownloading": "Downloading cloud sample preview...",
   "pcSampleOfflineHint": "Cloud sample preview unavailable offline. Retry or pick a local photo.",
   "pcSampleRetryAction": "Retry",
-  "pcFavoritesEmptyHint": "No favorite recipes yet. Tap the star icon on any recipe card to save it here."
+  "pcFavoritesEmptyHint": "No favorite recipes yet. Tap the star icon on any recipe card to save it here.",
+  "retouchSubPortrait": "Portrait",
+  "retouchSubErase": "Erase",
+  "retouchSubLiquify": "Liquify",
+  "retouchSubMatte": "Matte & Bokeh",
+  "retouchModelsManage": "Models",
+  "retouchFaceDetecting": "Detecting 468-point face mesh offline...",
+  "retouchFaceDetected": "{count} face(s) detected · 468-pt mesh ready",
+  "@retouchFaceDetected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchFaceNone": "No face detected · Skin smooth & denoise ready",
+  "retouchFaceUnavailable": "468-pt face mesh runs on Android devices",
+  "retouchRedetectFace": "Re-scan",
+  "retouchSliderSkinSmooth": "Skin Smooth",
+  "retouchSliderShine": "De-shine",
+  "retouchSliderDenoise": "ISO Denoise",
+  "retouchSliderFaceSlim": "Slim Face",
+  "retouchSliderEyeEnlarge": "Eye Boost",
+  "retouchSliderDarkCircle": "Under-eye",
+  "retouchSliderTeethWhiten": "Teeth Whiten",
+  "retouchEraseEngineFast": "Seamless Heal (PatchMatch)",
+  "retouchEraseEngineAi": "AI Erase (LaMa)",
+  "retouchEraseModeBrush": "Brush",
+  "retouchEraseModeLasso": "Lasso",
+  "retouchEraseApplyAi": "Apply AI Erase ({count})",
+  "@retouchEraseApplyAi": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchEraseUndoStroke": "Undo Stroke",
+  "retouchEraseBrushSize": "Brush Size",
+  "retouchEraseCanvasHint": "1 finger to paint or lasso; 2 fingers to pinch-zoom & pan",
+  "retouchZoomReset": "Reset Zoom",
+  "retouchPortraitCatSkin": "Skin",
+  "retouchPortraitCatFeature": "Features",
+  "retouchPortraitCatSculpt": "Sculpt",
+  "retouchPresetReset": "Original",
+  "retouchPresetNatural": "Natural",
+  "retouchPresetPorcelain": "Porcelain",
+  "retouchPresetSculpted": "Camera Ready",
+  "retouchPresetMenClean": "Clean",
+  "retouchSliderSkinWhiten": "Brighten",
+  "retouchSliderSkinRosy": "Rosy Tone",
+  "retouchSliderNasolabial": "Smile Lines",
+  "retouchSliderEyeBrighten": "Eye Sparkle",
+  "retouchSliderLipEnhance": "Lip Glow",
+  "retouchSliderChinShrink": "V-Chin",
+  "retouchSliderNoseSlim": "Slim Nose",
+  "retouchModelConnecting": "Selecting fastest mirror...",
+  "retouchLiquifyPush": "Push",
+  "retouchLiquifyPinch": "Pinch",
+  "retouchLiquifyBloat": "Bloat",
+  "retouchLiquifyRadius": "Brush Radius",
+  "retouchLiquifyStrength": "Strength",
+  "retouchLiquifyCanvasHint": "Drag directly on the photo to sculpt contours",
+  "retouchMatteRunBtn": "Extract Subject",
+  "retouchMatteRunning": "Segmenting subject...",
+  "retouchMatteReady": "Subject mask ready",
+  "retouchMatteBokeh": "Aperture Bokeh",
+  "retouchMatteSubjectExp": "Subject Exp",
+  "retouchMatteBgExp": "Background Exp",
+  "retouchMatteBgBokeh": "Bokeh",
+  "retouchMatteBgWhite": "White",
+  "retouchMatteBgGray": "Gray",
+  "retouchMatteBgBlue": "ID Blue",
+  "retouchMatteBgTransparent": "Transparent",
+  "retouchModelNotDownloaded": "Model not downloaded ({sizeMb} MB · {license})",
+  "@retouchModelNotDownloaded": {
+    "placeholders": {
+      "sizeMb": {
+        "type": "String"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
+  "retouchModelDownloadBtn": "Download",
+  "retouchModelDownloading": "Downloading {percent}%",
+  "@retouchModelDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchModelImportBtn": "Import Local",
+  "retouchModelDeleteBtn": "Remove",
+  "retouchModelDownloadedBadge": "Ready",
+  "retouchModelManagerTitle": "On-Device AI Models",
+  "retouchModelManagerSubtitle": "Models are downloaded on demand to private storage (never bundled in APK), supporting mirrors and local .onnx/.ort files.",
+  "retouchModelFailedToast": "Model action failed: {error}",
+  "@retouchModelFailedToast": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "retouchProcessingHint": "Rendering retouch...",
+  "galleryCollageVideosSkippedToast": "Videos were skipped; please select at least 2 photos (JPG/PNG/NEF).",
+  "retouchPortraitSummary": "Portrait · 14 Studio Controls",
+  "retouchMatteModnetTitle": "MODNet Portrait",
+  "retouchMatteModnetSub": "25 MB · Fast Hair Matte",
+  "retouchMatteBirefTitle": "BiRefNet HD",
+  "retouchMatteBirefSub": "109 MB · Universal Objects"
 }

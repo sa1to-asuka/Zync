@@ -137,7 +137,15 @@ class _AiSettingsDetailContentState extends State<AiSettingsDetailContent> {
                   subtitle: l10n.aiGuideModalTitle,
                   isLink: true,
                   showDivider: false,
-                  onTap: () => showAiApiKeyTutorialModal(context),
+                  onTap: () => showAiApiKeyTutorialModal(
+                    context,
+                    alreadyInAiSettings: true,
+                    onConfigureTap: () {
+                      if (!_store.hasConfiguredApiKey) {
+                        _openProfileEditor();
+                      }
+                    },
+                  ),
                 ),
               ],
             ),

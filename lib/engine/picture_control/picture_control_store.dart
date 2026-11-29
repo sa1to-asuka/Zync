@@ -109,6 +109,9 @@ class PictureControlStore extends ChangeNotifier {
   static final Map<String, Uint8List> _sceneBytesCache = {};
   final Map<String, _RemoteSampleSpec> _remoteSampleSpecs = {};
   final Map<String, Map<String, dynamic>> _localSampleMeta = {};
+  final Map<String, int> _sceneInvalidationGen = {};
+  final Map<String, Future<Uint8List?>> _inFlightSampleLoads = {};
+  int _preferredMirrorIndex = 0;
   int _sampleCacheVersion = 0;
   bool _manifestRefreshedThisRun = false;
   Directory? _storeDir;
@@ -117,6 +120,10 @@ class PictureControlStore extends ChangeNotifier {
   List<PictureControlLibraryItem> get items => List.unmodifiable(_items);
   bool get isInitialized => _initialized;
   int get sampleCacheVersion => _sampleCacheVersion;
+  int sceneInvalidationGen(String sceneId) =>
+      _sceneInvalidationGen[sceneId] ?? 0;
+  Uint8List? getCachedSampleBytesSync(String sceneId) =>
+      _sceneBytesCache[sceneId];
   Set<String> get favoriteIds => Set.unmodifiable(_favoriteIds);
   int get favoriteCount =>
       _items.where((e) => _favoriteIds.contains(e.id)).length;
@@ -151,6 +158,9 @@ class PictureControlStore extends ChangeNotifier {
       _sceneBytesCache.clear();
       _remoteSampleSpecs.clear();
       _localSampleMeta.clear();
+      _sceneInvalidationGen.clear();
+      _inFlightSampleLoads.clear();
+      _preferredMirrorIndex = 0;
       _manifestRefreshedThisRun = false;
     }
 
@@ -508,9 +518,14 @@ class PictureControlStore extends ChangeNotifier {
     await ensureInitialized();
 
     Uint8List? rawManifest;
-    for (final uri in sampleCandidateUrls('manifest.json')) {
-      rawManifest = await _downloadUrlBytes(uri, timeoutSeconds: 6);
-      if (rawManifest != null && rawManifest.isNotEmpty) break;
+    final manifestUrls = sampleCandidateUrls('manifest.json');
+    for (final idx in _orderedMirrorIndices(manifestUrls.length)) {
+      rawManifest =
+          await _downloadUrlBytes(manifestUrls[idx], timeoutSeconds: 6);
+      if (rawManifest != null && rawManifest.isNotEmpty) {
+        _preferredMirrorIndex = idx;
+        break;
+      }
     }
     if (rawManifest == null || rawManifest.isEmpty) return;
 
@@ -551,6 +566,7 @@ class PictureControlStore extends ChangeNotifier {
           } catch (_) {}
           _localSampleMeta.remove(id);
           _sceneBytesCache.remove(id);
+          _sceneInvalidationGen[id] = (_sceneInvalidationGen[id] ?? 0) + 1;
           invalidatedAny = true;
         }
       }
@@ -568,12 +584,40 @@ class PictureControlStore extends ChangeNotifier {
     await preloadAllSampleScenes();
   }
 
+  List<int> _orderedMirrorIndices(int length) {
+    if (length <= 0) return const [];
+    final start = _preferredMirrorIndex.clamp(0, length - 1);
+    return [for (var offset = 0; offset < length; offset++) (start + offset) % length];
+  }
+
   /// 加载预览样片原始字节（内存缓存 > 版本/哈希匹配沙盒缓存 > GitHub 多镜像云端下载，不随包内嵌）。
   Future<Uint8List?> loadSampleSceneBytes(
     PictureControlSampleScene scene, {
     bool forceRefresh = false,
   }) async {
     await ensureInitialized();
+    if (!forceRefresh) {
+      final existingFuture = _inFlightSampleLoads[scene.id];
+      if (existingFuture != null) {
+        return existingFuture;
+      }
+    }
+
+    final future = _loadSampleSceneBytesImpl(scene, forceRefresh: forceRefresh);
+    _inFlightSampleLoads[scene.id] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightSampleLoads[scene.id], future)) {
+        _inFlightSampleLoads.remove(scene.id);
+      }
+    }
+  }
+
+  Future<Uint8List?> _loadSampleSceneBytesImpl(
+    PictureControlSampleScene scene, {
+    required bool forceRefresh,
+  }) async {
     final remoteSpec = _remoteSampleSpecs[scene.id];
     final targetRev = (remoteSpec != null && remoteSpec.revision > scene.revision)
         ? remoteSpec.revision
@@ -591,6 +635,8 @@ class PictureControlStore extends ChangeNotifier {
       sampleDir.createSync(recursive: true);
     }
     final cachedFile = File('${sampleDir.path}/${scene.id}.jpg');
+    var replacedStale = forceRefresh &&
+        (_sceneBytesCache.containsKey(scene.id) || cachedFile.existsSync());
 
     if (!forceRefresh) {
       final inMem = _sceneBytesCache[scene.id];
@@ -620,6 +666,7 @@ class PictureControlStore extends ChangeNotifier {
           } catch (_) {}
           _localSampleMeta.remove(scene.id);
           _sceneBytesCache.remove(scene.id);
+          replacedStale = true;
         } catch (_) {}
       }
     } else {
@@ -630,8 +677,9 @@ class PictureControlStore extends ChangeNotifier {
       _sceneBytesCache.remove(scene.id);
     }
 
-    for (final uri in sampleCandidateUrls(targetFileName)) {
-      final downloaded = await _downloadUrlBytes(uri, timeoutSeconds: 12);
+    final urls = sampleCandidateUrls(targetFileName);
+    for (final idx in _orderedMirrorIndices(urls.length)) {
+      final downloaded = await _downloadUrlBytes(urls[idx], timeoutSeconds: 8);
       if (downloaded == null || !_looksLikeValidSampleImage(downloaded)) {
         continue;
       }
@@ -639,6 +687,7 @@ class PictureControlStore extends ChangeNotifier {
       if (targetSha.isNotEmpty && actualSha != targetSha) {
         continue;
       }
+      _preferredMirrorIndex = idx;
       try {
         final tmpFile = File('${cachedFile.path}.tmp');
         await tmpFile.writeAsBytes(downloaded, flush: true);
@@ -651,8 +700,12 @@ class PictureControlStore extends ChangeNotifier {
         await _saveLocalSampleMeta();
       } catch (_) {}
       _sceneBytesCache[scene.id] = downloaded;
-      _sampleCacheVersion++;
-      notifyListeners();
+      if (replacedStale) {
+        _sceneInvalidationGen[scene.id] =
+            (_sceneInvalidationGen[scene.id] ?? 0) + 1;
+        _sampleCacheVersion++;
+        notifyListeners();
+      }
       return downloaded;
     }
 
@@ -712,7 +765,7 @@ class PictureControlStore extends ChangeNotifier {
       }
     }
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 5)
+      ..connectionTimeout = const Duration(seconds: 3)
       ..idleTimeout = const Duration(seconds: 1);
     try {
       final request = await client.getUrl(uri);

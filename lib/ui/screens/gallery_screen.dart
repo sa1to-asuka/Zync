@@ -56,6 +56,12 @@ class GalleryScreen extends StatefulWidget {
     this.onOpenWatermark,
   });
 
+  /// 本地拼图过滤：保留所有静态照片（JPG/PNG/NEF/NRW），仅剔除视频。
+  static List<ExportedMediaItem> filterLocalCollageItems(
+    Iterable<ExportedMediaItem> items,
+  ) =>
+      items.where((e) => !e.isVideo).toList();
+
   @override
   State<GalleryScreen> createState() => GalleryScreenState();
 }
@@ -1213,6 +1219,10 @@ class GalleryScreenState extends State<GalleryScreen> {
     showZToast(context, message, tone: ZStatusTone.warning);
   }
 
+  /// 拼图相机分组目标文件：优先 JPEG 省流，纯 RAW 照片回退到 NEF/NRW。
+  static CameraFileItem? _collageTargetItem(CameraMediaGroup g) =>
+      g.jpegItem ?? g.rawItem;
+
   Future<void> _handleCollageFromCamera() async {
     final l10n = context.l10n;
     final selected = _orderedSelectedGroups();
@@ -1225,7 +1235,8 @@ class GalleryScreenState extends State<GalleryScreen> {
       return;
     }
 
-    final usable = selected.where((g) => g.jpegItem != null).toList();
+    final usable =
+        selected.where((g) => _collageTargetItem(g) != null).toList();
     if (usable.length < 2) {
       _collageHint(l10n.galleryCollageNeedJpeg);
       return;
@@ -1236,13 +1247,13 @@ class GalleryScreenState extends State<GalleryScreen> {
       for (final e in _historyManager.items) e.fileName.toUpperCase(): e,
     };
     bool isLocal(CameraMediaGroup g) =>
-        localByName.containsKey(g.jpegItem!.fileName.toUpperCase());
+        localByName.containsKey(_collageTargetItem(g)!.fileName.toUpperCase());
     final missing = usable.where((g) => !isLocal(g)).toList();
 
     if (missing.isEmpty) {
       final items = <ExportedMediaItem>[];
       for (final g in usable) {
-        final item = localByName[g.jpegItem!.fileName.toUpperCase()];
+        final item = localByName[_collageTargetItem(g)!.fileName.toUpperCase()];
         if (item != null) items.add(item);
       }
       if (items.length < 2) {
@@ -1299,7 +1310,7 @@ class GalleryScreenState extends State<GalleryScreen> {
     );
     if (confirmed != true) return;
 
-    final files = missing.map((g) => g.jpegItem!).toList();
+    final files = missing.map((g) => _collageTargetItem(g)!).toList();
     _showBlockingTransferDialog(
       files,
       onCompleted: (_) {
@@ -1316,7 +1327,9 @@ class GalleryScreenState extends State<GalleryScreen> {
     };
     final items = <ExportedMediaItem>[];
     for (final g in usable) {
-      final item = localByName[g.jpegItem!.fileName.toUpperCase()];
+      final target = _collageTargetItem(g);
+      if (target == null) continue;
+      final item = localByName[target.fileName.toUpperCase()];
       if (item != null) items.add(item);
     }
     if (!mounted) return;
@@ -1333,10 +1346,14 @@ class GalleryScreenState extends State<GalleryScreen> {
 
   Future<void> _handleCollageFromLocal() async {
     final l10n = context.l10n;
-    final selected =
-        _orderedSelectedLocalItems().where((e) => e.isJpeg || e.isPng).toList();
+    final rawSelected = _orderedSelectedLocalItems();
+    final selected = GalleryScreen.filterLocalCollageItems(rawSelected);
     if (selected.length < 2) {
-      _collageHint(l10n.galleryCollageNeed2To9);
+      _collageHint(
+        rawSelected.length >= 2 && selected.length < rawSelected.length
+            ? l10n.galleryCollageVideosSkippedToast
+            : l10n.galleryCollageNeed2To9,
+      );
       return;
     }
     if (selected.length > 9) {

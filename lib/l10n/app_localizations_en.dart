@@ -897,7 +897,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get galleryNoPhotos => 'No photos';
 
   @override
-  String get galleryActionGradeShort => 'Grade';
+  String get galleryActionGradeShort => 'Process';
 
   @override
   String get galleryDeleteSingleTitle => 'Delete This Photo?';
@@ -2592,6 +2592,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wmDockSpektrafilm => 'Film Simulation';
 
   @override
+  String get wmDockRetouch => 'Retouch';
+
+  @override
   String get wmDockGeometry => 'Geometry';
 
   @override
@@ -4189,7 +4192,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bring your own API key (BYOK) to unlock AI Live-View Composition Coach and AI Smart Color Grading. Keys stay encrypted locally in Android Keystore.';
 
   @override
-  String get aiGuideModalTitle => 'Zync 3.0.1 · AI API Key Setup Guide';
+  String get aiGuideModalTitle => 'AI API Key Setup Guide';
 
   @override
   String get aiGuideModalSubtitle =>
@@ -4257,4 +4260,245 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pcFavoritesEmptyHint =>
       'No favorite recipes yet. Tap the star icon on any recipe card to save it here.';
+
+  @override
+  String get retouchSubPortrait => 'Portrait';
+
+  @override
+  String get retouchSubErase => 'Erase';
+
+  @override
+  String get retouchSubLiquify => 'Liquify';
+
+  @override
+  String get retouchSubMatte => 'Matte & Bokeh';
+
+  @override
+  String get retouchModelsManage => 'Models';
+
+  @override
+  String get retouchFaceDetecting => 'Detecting 468-point face mesh offline...';
+
+  @override
+  String retouchFaceDetected(int count) {
+    return '$count face(s) detected · 468-pt mesh ready';
+  }
+
+  @override
+  String get retouchFaceNone =>
+      'No face detected · Skin smooth & denoise ready';
+
+  @override
+  String get retouchFaceUnavailable =>
+      '468-pt face mesh runs on Android devices';
+
+  @override
+  String get retouchRedetectFace => 'Re-scan';
+
+  @override
+  String get retouchSliderSkinSmooth => 'Skin Smooth';
+
+  @override
+  String get retouchSliderShine => 'De-shine';
+
+  @override
+  String get retouchSliderDenoise => 'ISO Denoise';
+
+  @override
+  String get retouchSliderFaceSlim => 'Slim Face';
+
+  @override
+  String get retouchSliderEyeEnlarge => 'Eye Boost';
+
+  @override
+  String get retouchSliderDarkCircle => 'Under-eye';
+
+  @override
+  String get retouchSliderTeethWhiten => 'Teeth Whiten';
+
+  @override
+  String get retouchEraseEngineFast => 'Seamless Heal (PatchMatch)';
+
+  @override
+  String get retouchEraseEngineAi => 'AI Erase (LaMa)';
+
+  @override
+  String get retouchEraseModeBrush => 'Brush';
+
+  @override
+  String get retouchEraseModeLasso => 'Lasso';
+
+  @override
+  String retouchEraseApplyAi(int count) {
+    return 'Apply AI Erase ($count)';
+  }
+
+  @override
+  String get retouchEraseUndoStroke => 'Undo Stroke';
+
+  @override
+  String get retouchEraseBrushSize => 'Brush Size';
+
+  @override
+  String get retouchEraseCanvasHint =>
+      '1 finger to paint or lasso; 2 fingers to pinch-zoom & pan';
+
+  @override
+  String get retouchZoomReset => 'Reset Zoom';
+
+  @override
+  String get retouchPortraitCatSkin => 'Skin';
+
+  @override
+  String get retouchPortraitCatFeature => 'Features';
+
+  @override
+  String get retouchPortraitCatSculpt => 'Sculpt';
+
+  @override
+  String get retouchPresetReset => 'Original';
+
+  @override
+  String get retouchPresetNatural => 'Natural';
+
+  @override
+  String get retouchPresetPorcelain => 'Porcelain';
+
+  @override
+  String get retouchPresetSculpted => 'Camera Ready';
+
+  @override
+  String get retouchPresetMenClean => 'Clean';
+
+  @override
+  String get retouchSliderSkinWhiten => 'Brighten';
+
+  @override
+  String get retouchSliderSkinRosy => 'Rosy Tone';
+
+  @override
+  String get retouchSliderNasolabial => 'Smile Lines';
+
+  @override
+  String get retouchSliderEyeBrighten => 'Eye Sparkle';
+
+  @override
+  String get retouchSliderLipEnhance => 'Lip Glow';
+
+  @override
+  String get retouchSliderChinShrink => 'V-Chin';
+
+  @override
+  String get retouchSliderNoseSlim => 'Slim Nose';
+
+  @override
+  String get retouchModelConnecting => 'Selecting fastest mirror...';
+
+  @override
+  String get retouchLiquifyPush => 'Push';
+
+  @override
+  String get retouchLiquifyPinch => 'Pinch';
+
+  @override
+  String get retouchLiquifyBloat => 'Bloat';
+
+  @override
+  String get retouchLiquifyRadius => 'Brush Radius';
+
+  @override
+  String get retouchLiquifyStrength => 'Strength';
+
+  @override
+  String get retouchLiquifyCanvasHint =>
+      'Drag directly on the photo to sculpt contours';
+
+  @override
+  String get retouchMatteRunBtn => 'Extract Subject';
+
+  @override
+  String get retouchMatteRunning => 'Segmenting subject...';
+
+  @override
+  String get retouchMatteReady => 'Subject mask ready';
+
+  @override
+  String get retouchMatteBokeh => 'Aperture Bokeh';
+
+  @override
+  String get retouchMatteSubjectExp => 'Subject Exp';
+
+  @override
+  String get retouchMatteBgExp => 'Background Exp';
+
+  @override
+  String get retouchMatteBgBokeh => 'Bokeh';
+
+  @override
+  String get retouchMatteBgWhite => 'White';
+
+  @override
+  String get retouchMatteBgGray => 'Gray';
+
+  @override
+  String get retouchMatteBgBlue => 'ID Blue';
+
+  @override
+  String get retouchMatteBgTransparent => 'Transparent';
+
+  @override
+  String retouchModelNotDownloaded(String sizeMb, String license) {
+    return 'Model not downloaded ($sizeMb MB · $license)';
+  }
+
+  @override
+  String get retouchModelDownloadBtn => 'Download';
+
+  @override
+  String retouchModelDownloading(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get retouchModelImportBtn => 'Import Local';
+
+  @override
+  String get retouchModelDeleteBtn => 'Remove';
+
+  @override
+  String get retouchModelDownloadedBadge => 'Ready';
+
+  @override
+  String get retouchModelManagerTitle => 'On-Device AI Models';
+
+  @override
+  String get retouchModelManagerSubtitle =>
+      'Models are downloaded on demand to private storage (never bundled in APK), supporting mirrors and local .onnx/.ort files.';
+
+  @override
+  String retouchModelFailedToast(String error) {
+    return 'Model action failed: $error';
+  }
+
+  @override
+  String get retouchProcessingHint => 'Rendering retouch...';
+
+  @override
+  String get galleryCollageVideosSkippedToast =>
+      'Videos were skipped; please select at least 2 photos (JPG/PNG/NEF).';
+
+  @override
+  String get retouchPortraitSummary => 'Portrait · 14 Studio Controls';
+
+  @override
+  String get retouchMatteModnetTitle => 'MODNet Portrait';
+
+  @override
+  String get retouchMatteModnetSub => '25 MB · Fast Hair Matte';
+
+  @override
+  String get retouchMatteBirefTitle => 'BiRefNet HD';
+
+  @override
+  String get retouchMatteBirefSub => '109 MB · Universal Objects';
 }

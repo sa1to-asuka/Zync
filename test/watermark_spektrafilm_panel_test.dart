@@ -76,7 +76,7 @@ void main() {
     );
   });
 
-  testWidgets('水印工坊四栏顺序为 画框版式 / 预设调节 / 胶片模拟 / 裁切几何', (tester) async {
+  testWidgets('水印工坊五栏顺序为 画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 裁切几何', (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -84,7 +84,7 @@ void main() {
     await tester.pumpWidget(_app());
     await _settle(tester);
 
-    const labels = ['画框版式', '预设调节', '胶片模拟', '裁切几何'];
+    const labels = ['画框版式', '预设调节', '胶片模拟', '精修消除', '裁切几何'];
     var previous = double.negativeInfinity;
     for (final label in labels) {
       final finder = find.text(label);

@@ -254,7 +254,7 @@
   "galleryActionWatermarkGrade": "加水印 / 调色",
   "galleryActionProRawGrade": "RAW 调色",
   "galleryNoPhotos": "暂无照片",
-  "galleryActionGradeShort": "调色",
+  "galleryActionGradeShort": "处理",
   "galleryDeleteSingleTitle": "删除这张照片？",
   "galleryDeleteSingleBody": "将从手机相册删除 {name}，相机存储卡不受影响。此操作不可恢复。",
   "galleryDeleteFailedToast": "删除失败，请稍后重试",
@@ -768,6 +768,7 @@
   "wmDockTemplate": "画框版式",
   "wmDockPresetGrade": "预设调节",
   "wmDockSpektrafilm": "胶片模拟",
+  "wmDockRetouch": "精修消除",
   "wmDockGeometry": "裁切几何",
   "wmSubPalette": "配色边距",
   "wmSubToggles": "开关文案",
@@ -1256,7 +1257,7 @@
   "aiViewTutorialBtn": "配置教程",
   "onboardingAiTitle": "配置 AI API Key",
   "onboardingAiSubtitle": "接入你自己的视觉大模型密钥（BYOK），解锁 AI 实时取景构图与 AI 智能识图调色；密钥仅用系统硬件加密存储在本地。",
-  "aiGuideModalTitle": "Zync 3.0.1 · 配置 AI API Key 指南",
+  "aiGuideModalTitle": "AI API Key 配置指南",
   "aiGuideModalSubtitle": "尚未检测到已配置的 AI API Key，按下方 4 步即可在 1 分钟内开启 AI 取景构图与 AI 识图调色。",
   "aiGuideStep1Title": "1. 获取 API Key",
   "aiGuideStep1Desc": "在 DeepSeek（platform.deepseek.com）、阿里云百炼（Qwen-VL）、智谱清言（GLM-4V）、OpenAI 或 Anthropic 控制台创建并复制密钥（通常以 sk- 开头）。",
@@ -1268,5 +1269,118 @@
   "aiGuideStep4Desc": "在页面顶部将已导入的模型分别设为「实时取景指导」和「AI 智能调色」模型，即可在取景页和水印工坊一键体验。",
   "aiGuideConfigureNowBtn": "立即配置 API Key",
   "aiGuideConfiguredBadge": "已完成 API Key 配置",
-  "aiGuideLaterBtn": "稍后再说"
+  "aiGuideLaterBtn": "稍后再说",
+  "retouchSubPortrait": "人像精修",
+  "retouchSubErase": "魔法消除",
+  "retouchSubLiquify": "手推液化",
+  "retouchSubMatte": "抠图虚化",
+  "retouchModelsManage": "模型管理",
+  "retouchFaceDetecting": "正在离线检测 468 点人脸网格...",
+  "retouchFaceDetected": "已识别 {count} 张人脸 · 468 点网格就绪",
+  "@retouchFaceDetected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchFaceNone": "未检测到人脸 · 已启用基础磨皮与降噪",
+  "retouchFaceUnavailable": "人脸网格仅支持手机端实时运行",
+  "retouchRedetectFace": "重检人脸",
+  "retouchSliderSkinSmooth": "自然磨皮",
+  "retouchSliderShine": "去油光",
+  "retouchSliderDenoise": "高感降噪",
+  "retouchSliderFaceSlim": "自然瘦脸",
+  "retouchSliderEyeEnlarge": "放大双眼",
+  "retouchSliderDarkCircle": "淡化黑眼圈",
+  "retouchSliderTeethWhiten": "牙齿亮白",
+  "retouchEraseEngineFast": "无痕点修（纹理合成）",
+  "retouchEraseEngineAi": "AI 深度消除（LaMa）",
+  "retouchEraseModeBrush": "画笔涂抹",
+  "retouchEraseModeLasso": "套索圈选",
+  "retouchEraseApplyAi": "立即 AI 消除 ({count})",
+  "@retouchEraseApplyAi": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchEraseUndoStroke": "撤回上一笔",
+  "retouchEraseBrushSize": "画笔大小",
+  "retouchEraseCanvasHint": "单指涂抹或圈选要消除的区域，双指捏合可放大精准操作",
+  "retouchZoomReset": "复位缩放",
+  "retouchPortraitCatSkin": "美肤匀净",
+  "retouchPortraitCatFeature": "五官精雕",
+  "retouchPortraitCatSculpt": "骨相美型",
+  "retouchPresetReset": "原图",
+  "retouchPresetNatural": "原生质感",
+  "retouchPresetPorcelain": "清透冷白",
+  "retouchPresetSculpted": "立体上镜",
+  "retouchPresetMenClean": "男士清爽",
+  "retouchSliderSkinWhiten": "冷白提亮",
+  "retouchSliderSkinRosy": "红润气色",
+  "retouchSliderNasolabial": "淡化法令纹",
+  "retouchSliderEyeBrighten": "亮眼眼神光",
+  "retouchSliderLipEnhance": "自然润唇",
+  "retouchSliderChinShrink": "精致小脸",
+  "retouchSliderNoseSlim": "立体瘦鼻",
+  "retouchModelConnecting": "正在测速匹配高速节点...",
+  "retouchLiquifyPush": "推拉",
+  "retouchLiquifyPinch": "收缩",
+  "retouchLiquifyBloat": "膨胀",
+  "retouchLiquifyRadius": "笔刷半径",
+  "retouchLiquifyStrength": "推拉力度",
+  "retouchLiquifyCanvasHint": "在上方照片上拖动即可微调轮廓",
+  "retouchMatteRunBtn": "一键智能抠图",
+  "retouchMatteRunning": "正在抠图提取主体...",
+  "retouchMatteReady": "主体遮罩已就绪",
+  "retouchMatteBokeh": "大光圈虚化",
+  "retouchMatteSubjectExp": "主体亮度",
+  "retouchMatteBgExp": "背景亮度",
+  "retouchMatteBgBokeh": "原图虚化",
+  "retouchMatteBgWhite": "纯白",
+  "retouchMatteBgGray": "浅灰",
+  "retouchMatteBgBlue": "证件蓝",
+  "retouchMatteBgTransparent": "透明",
+  "retouchModelNotDownloaded": "尚未下载端侧模型（约 {sizeMb} MB · {license}）",
+  "@retouchModelNotDownloaded": {
+    "placeholders": {
+      "sizeMb": {
+        "type": "String"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
+  "retouchModelDownloadBtn": "按需下载",
+  "retouchModelDownloading": "下载中 {percent}%",
+  "@retouchModelDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "retouchModelImportBtn": "导入本地模型",
+  "retouchModelDeleteBtn": "清理缓存",
+  "retouchModelDownloadedBadge": "已就绪",
+  "retouchModelManagerTitle": "端侧 AI 模型管理",
+  "retouchModelManagerSubtitle": "所有模型均按需下载至本机私有目录，不占用安装包体积；支持国内镜像与本地 .onnx/.ort 导入。",
+  "retouchModelFailedToast": "模型下载或加载失败: {error}",
+  "@retouchModelFailedToast": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "retouchProcessingHint": "正在精修渲染...",
+  "galleryCollageVideosSkippedToast": "已自动跳过视频文件，请至少选择 2 张静态照片（支持 JPG/PNG/NEF）",
+  "retouchPortraitSummary": "人像精修 · 14 项精雕",
+  "retouchMatteModnetTitle": "MODNet 人像",
+  "retouchMatteModnetSub": "25 MB · 快速发丝",
+  "retouchMatteBirefTitle": "BiRefNet 高精",
+  "retouchMatteBirefSub": "109 MB · 全品类物体"
 }

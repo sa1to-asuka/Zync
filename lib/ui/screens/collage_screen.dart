@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -7,8 +8,10 @@ import 'package:flutter/services.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/exif_helper.dart';
+import '../../core/utils/raw_preview_extractor.dart';
 import '../../engine/collage/collage_layout.dart';
 import '../../engine/collage/collage_renderer.dart';
+import '../../engine/editor/raw_processor_bridge.dart';
 import '../../engine/transfer/export_history_manager.dart';
 import '../../engine/watermark/watermark_painter.dart';
 import '../../engine/watermark/watermark_renderer.dart';
@@ -108,15 +111,44 @@ class _CollageScreenState extends State<CollageScreen> {
     super.dispose();
   }
 
+  /// 载入单张拼图素材字节；NEF/NRW 优先提取内嵌预览，不足时回退 LibRaw 原生解码。
+  static Future<Uint8List> _loadCollageImageBytes(
+    ExportedMediaItem item,
+    File file,
+  ) async {
+    final rawBytes = await file.readAsBytes();
+    if (!item.isRaw) return rawBytes;
+
+    final embedded = await RawPreviewExtractor.extractEmbeddedJpeg(rawBytes);
+    if (embedded != null && embedded.isNotEmpty) {
+      return embedded;
+    }
+
+    final decoded = await RawProcessorBridge.renderFull(
+      path: file.path,
+      jpegQuality: 92,
+    );
+    if (decoded.bytes.isNotEmpty) {
+      return decoded.bytes;
+    }
+    throw StateError(
+      decoded.error.isNotEmpty ? decoded.error : 'RAW decode failed',
+    );
+  }
+
   Future<void> _loadImages() async {
     final images = <ui.Image>[];
     final skipped = <String>[];
     Uint8List? firstBytes;
+    String? firstRawPath;
     for (final item in widget.items) {
       try {
         final file = await ExportHistoryManager().ensureLocalFile(item);
-        final bytes = await file.readAsBytes();
+        final bytes = await _loadCollageImageBytes(item, file);
         firstBytes ??= bytes;
+        if (firstRawPath == null && item.isRaw) {
+          firstRawPath = file.path;
+        }
         images.add(await WatermarkRenderer.decodeImageFromBytes(bytes));
       } catch (_) {
         skipped.add(item.fileName);
@@ -159,6 +191,15 @@ class _CollageScreenState extends State<CollageScreen> {
       try {
         meta = _mergeMeta(
             await ExifHelper.parseBytes(firstBytes), widget.fallbackMetadata);
+      } catch (_) {}
+    }
+    if (firstRawPath != null &&
+        (meta.cameraModel.isEmpty || meta.shutterSpeed.isEmpty)) {
+      try {
+        final probe = await RawProcessorBridge.probe(firstRawPath);
+        if (probe.supported) {
+          meta = ExifHelper.applyRawProbe(meta, probe);
+        }
       } catch (_) {}
     }
 

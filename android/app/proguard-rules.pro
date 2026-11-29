@@ -5,6 +5,7 @@
 
 -keep class com.zync.app.RawProcessorBridge { *; }
 -keep class com.zync.app.SpektrafilmBridge { *; }
+-keep class com.zync.app.RetouchBridge { *; }
 -keep class com.zync.app.VideoEditorBridge { *; }
 -keep class com.zync.app.GradeLutFactory { *; }
 -keep class com.zync.app.KeyframedGradeEffect { *; }
@@ -29,3 +30,10 @@
 # 因此这些类在运行时不存在，只需要让 R8 不要在编译期报缺失。
 -dontwarn com.google.android.play.core.**
 -dontwarn io.flutter.embedding.engine.deferredcomponents.**
+
+# ONNX Runtime & ML Kit 468 Face Mesh
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**

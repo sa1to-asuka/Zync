@@ -110,6 +110,7 @@ class MainActivity: FlutterActivity() {
     private var pendingPickMultiFilesResult: MethodChannel.Result? = null
     private val pendingIncomingFilePaths = mutableListOf<String>()
     private var methodChannel: MethodChannel? = null
+    private var retouchBridge: RetouchBridge? = null
     private lateinit var secureStorage: SecureStorageBridge
     private lateinit var cellularHttp: CellularHttpBridge
 
@@ -656,9 +657,10 @@ class MainActivity: FlutterActivity() {
                 }
             }
         }
-        // 专业照片/视频原生桥：RAW 解码与 Media3 视频导出。
+        // 专业照片/视频原生桥：RAW 解码、精修与 Media3 视频导出。
         RawProcessorBridge(flutterEngine.dartExecutor.binaryMessenger)
         SpektrafilmBridge(flutterEngine.dartExecutor.binaryMessenger)
+        retouchBridge = RetouchBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         VideoEditorBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
     // ==================== USB PTP over OTG ====================
@@ -2598,6 +2600,8 @@ class MainActivity: FlutterActivity() {
     }
 
     override fun onDestroy() {
+        retouchBridge?.dispose()
+        retouchBridge = null
         mediaExecutor.shutdown()
         super.onDestroy()
         if (cameraNetworkCallback != null) {
