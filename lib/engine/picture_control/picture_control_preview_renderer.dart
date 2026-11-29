@@ -1,7 +1,62 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
 import 'np3_codec.dart';
+
+/// 已解码并缩放的预览原图 RGB 缓冲（供 Isolate 后台零拷贝重渲染使用）。
+class DecodedPreviewRgb {
+  final int width;
+  final int height;
+  final Uint8List rgb;
+
+  const DecodedPreviewRgb({
+    required this.width,
+    required this.height,
+    required this.rgb,
+  });
+}
+
+/// 传给后台 Isolate 的预览渲染请求（全为可跨 Isolate 传递的轻量类型）。
+class RenderPreviewRequest {
+  final int width;
+  final int height;
+  final Uint8List rgb;
+  final Uint8List lut256;
+  final double satFactor;
+  final double hueStep;
+  final bool isMono;
+  final int monoFilter;
+  final int monoToning;
+  final int monoToningSaturation;
+  final int quality;
+
+  const RenderPreviewRequest({
+    required this.width,
+    required this.height,
+    required this.rgb,
+    required this.lut256,
+    required this.satFactor,
+    required this.hueStep,
+    required this.isMono,
+    required this.monoFilter,
+    required this.monoToning,
+    required this.monoToningSaturation,
+    required this.quality,
+  });
+}
+
+DecodedPreviewRgb? _decodeAndResizePreviewIsolate((Uint8List, int) args) {
+  final rawBytes = args.$1;
+  final maxDim = args.$2;
+  return PictureControlPreviewRenderer.decodeAndResizePreviewRgb(
+    rawBytes,
+    maxDim: maxDim,
+  );
+}
+
+Uint8List _renderPreviewJpgIsolate(RenderPreviewRequest req) =>
+    PictureControlPreviewRenderer.renderPreviewJpgFromRgb(req);
 
 /// 尼康优化校准配方近似预览渲染引擎。
 ///
@@ -171,6 +226,154 @@ class PictureControlPreviewRenderer {
     }
 
     return Uint8List.fromList(img.encodeJpg(copy, quality: quality));
+  }
+
+  /// 在后台/同步路径把原始图片字节解码缩放到最长边 [maxDim] 像素，并提取紧凑 RGB 缓冲。
+  static DecodedPreviewRgb? decodeAndResizePreviewRgb(
+    Uint8List rawBytes, {
+    int maxDim = 768,
+  }) {
+    final decoded = img.decodeImage(rawBytes);
+    if (decoded == null) return null;
+    final resized = decoded.width > maxDim || decoded.height > maxDim
+        ? (decoded.width >= decoded.height
+            ? img.copyResize(decoded, width: maxDim)
+            : img.copyResize(decoded, height: maxDim))
+        : decoded;
+    final w = resized.width;
+    final h = resized.height;
+    final rgb = Uint8List(w * h * 3);
+    var k = 0;
+    for (final pixel in resized) {
+      rgb[k++] = pixel.r.toInt().clamp(0, 255);
+      rgb[k++] = pixel.g.toInt().clamp(0, 255);
+      rgb[k++] = pixel.b.toInt().clamp(0, 255);
+    }
+    return DecodedPreviewRgb(width: w, height: h, rgb: rgb);
+  }
+
+  /// 通过后台 Isolate 异步解码与缩放预览图，避免卡顿 UI 线程。
+  static Future<DecodedPreviewRgb?> decodePreviewRgbAsync(
+    Uint8List rawBytes, {
+    int maxDim = 768,
+  }) =>
+      compute(_decodeAndResizePreviewIsolate, (rawBytes, maxDim));
+
+  /// 基于平坦 RGB 字节执行 LUT 曲线 + 饱和度/色相/单色滤镜渲染并编码 JPEG。
+  static Uint8List renderPreviewJpgFromRgb(RenderPreviewRequest req) {
+    final outRgb = Uint8List(req.rgb.length);
+    final lut = req.lut256;
+    final satFactor = req.satFactor;
+    final hueStep = req.hueStep;
+    final hueRad = hueStep * 3.5 * math.pi / 180.0;
+    final cosH = math.cos(hueRad);
+    final sinH = math.sin(hueRad);
+    final isMono = req.isMono;
+
+    final (double wR, double wG, double wB) = switch (req.monoFilter) {
+      1 => (0.38, 0.54, 0.08),
+      2 => (0.48, 0.46, 0.06),
+      3 => (0.64, 0.32, 0.04),
+      4 => (0.20, 0.70, 0.10),
+      _ => (0.299, 0.587, 0.114),
+    };
+
+    final (double tR, double tG, double tB) = switch (req.monoToning) {
+      1 => (28.0, 8.0, -24.0),
+      2 => (-22.0, 4.0, 28.0),
+      3 => (26.0, -10.0, -14.0),
+      4 => (20.0, 16.0, -24.0),
+      5 => (-14.0, 20.0, -10.0),
+      6 => (-18.0, 14.0, 16.0),
+      7 => (-18.0, -6.0, 28.0),
+      8 => (4.0, -12.0, 26.0),
+      9 => (22.0, -12.0, 16.0),
+      _ => (0.0, 0.0, 0.0),
+    };
+    final toningStrength = req.monoToning == 0
+        ? 0.0
+        : ((req.monoToningSaturation + 1) / 8.0);
+
+    for (var i = 0; i < req.rgb.length; i += 3) {
+      var r = lut[req.rgb[i]].toDouble();
+      var g = lut[req.rgb[i + 1]].toDouble();
+      var b = lut[req.rgb[i + 2]].toDouble();
+
+      if (isMono) {
+        final luma = (r * wR + g * wG + b * wB).clamp(0.0, 255.0);
+        final midWeight = 1.0 - ((luma / 127.5) - 1.0).abs() * 0.55;
+        final k = toningStrength * midWeight;
+        outRgb[i] = (luma + tR * k).round().clamp(0, 255);
+        outRgb[i + 1] = (luma + tG * k).round().clamp(0, 255);
+        outRgb[i + 2] = (luma + tB * k).round().clamp(0, 255);
+        continue;
+      }
+
+      final luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = luma + (r - luma) * satFactor;
+      g = luma + (g - luma) * satFactor;
+      b = luma + (b - luma) * satFactor;
+
+      if (hueStep != 0.0) {
+        final iCh = 0.596 * r - 0.274 * g - 0.322 * b;
+        final qCh = 0.211 * r - 0.523 * g + 0.312 * b;
+        final iRot = iCh * cosH - qCh * sinH;
+        final qRot = iCh * sinH + qCh * cosH;
+        r = luma + 0.956 * iRot + 0.621 * qRot;
+        g = luma - 0.272 * iRot - 0.647 * qRot;
+        b = luma - 1.106 * iRot + 1.703 * qRot;
+      }
+
+      outRgb[i] = r.round().clamp(0, 255);
+      outRgb[i + 1] = g.round().clamp(0, 255);
+      outRgb[i + 2] = b.round().clamp(0, 255);
+    }
+
+    final imgOut = img.Image.fromBytes(
+      width: req.width,
+      height: req.height,
+      bytes: outRgb.buffer,
+      numChannels: 3,
+      order: img.ChannelOrder.rgb,
+    );
+    return Uint8List.fromList(img.encodeJpg(imgOut, quality: req.quality));
+  }
+
+  /// 通过后台 Isolate 异步生成配色效果图，避免快速切换配方时阻塞主线程掉帧。
+  static Future<Uint8List> renderPreviewJpgAsync(
+    DecodedPreviewRgb base,
+    PictureControlRecipe recipe, {
+    int quality = 84,
+  }) {
+    final lut = buildToneLut256(recipe);
+    final baseSat = switch (recipe.base) {
+      PictureControlBase.neutral => 0.88,
+      PictureControlBase.flat => 0.82,
+      PictureControlBase.vivid => 1.24,
+      PictureControlBase.landscape => 1.18,
+      PictureControlBase.portrait => 0.96,
+      _ => 1.0,
+    };
+    final satStep = (recipe.saturationQuarters ?? 0) / 4.0;
+    final satFactor = (baseSat * (1.0 + satStep * 0.14)).clamp(0.0, 2.2);
+    final hueStep = (recipe.hueQuarters ?? 0) / 4.0;
+
+    return compute(
+      _renderPreviewJpgIsolate,
+      RenderPreviewRequest(
+        width: base.width,
+        height: base.height,
+        rgb: base.rgb,
+        lut256: lut,
+        satFactor: satFactor,
+        hueStep: hueStep,
+        isMono: recipe.isMonochrome,
+        monoFilter: recipe.monoFilter,
+        monoToning: recipe.monoToning,
+        monoToningSaturation: recipe.monoToningSaturation,
+        quality: quality,
+      ),
+    );
   }
 
   /// 构建用于列表小卡片 60fps 实时渲染的 4x5 ColorFilter 矩阵近似值。

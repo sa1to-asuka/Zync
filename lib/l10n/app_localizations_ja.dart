@@ -870,7 +870,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get galleryNoPhotos => '写真なし';
 
   @override
-  String get galleryActionGradeShort => 'カラー';
+  String get galleryActionGradeShort => '現像';
 
   @override
   String get galleryDeleteSingleTitle => 'この写真を削除しますか？';
@@ -2511,6 +2511,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get wmDockSpektrafilm => 'フィルムシミュレーション';
 
   @override
+  String get wmDockRetouch => 'レタッチ';
+
+  @override
   String get wmDockGeometry => '切り抜き';
 
   @override
@@ -4059,7 +4062,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'ご自身の API キー（BYOK）を登録すると、AI リアルタイム構図ガイドと AI スマート補正を利用できます。キーは端末内に暗号化保存されます。';
 
   @override
-  String get aiGuideModalTitle => 'Zync 3.0.1 · AI API キー設定ガイド';
+  String get aiGuideModalTitle => 'AI API キー設定ガイド';
 
   @override
   String get aiGuideModalSubtitle =>
@@ -4126,4 +4129,241 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pcFavoritesEmptyHint => 'お気に入りのレシピはまだありません。カードの星アイコンから追加できます';
+
+  @override
+  String get retouchSubPortrait => 'ポートレート';
+
+  @override
+  String get retouchSubErase => 'マジック消しゴム';
+
+  @override
+  String get retouchSubLiquify => 'ゆがみ補正';
+
+  @override
+  String get retouchSubMatte => '切り抜き・ボケ';
+
+  @override
+  String get retouchModelsManage => 'モデル管理';
+
+  @override
+  String get retouchFaceDetecting => '468点フェイスメッシュを検出中...';
+
+  @override
+  String retouchFaceDetected(int count) {
+    return '$count人の顔を検出 · 468点メッシュ準備完了';
+  }
+
+  @override
+  String get retouchFaceNone => '顔未検出 · 美肌・ノイズ低減のみ有効';
+
+  @override
+  String get retouchFaceUnavailable => '468点フェイスメッシュはAndroid実機で動作します';
+
+  @override
+  String get retouchRedetectFace => '再検出';
+
+  @override
+  String get retouchSliderSkinSmooth => '自然な美肌';
+
+  @override
+  String get retouchSliderShine => 'テカリ抑制';
+
+  @override
+  String get retouchSliderDenoise => '高感度ノイズ低減';
+
+  @override
+  String get retouchSliderFaceSlim => '小顔補正';
+
+  @override
+  String get retouchSliderEyeEnlarge => '目元強調';
+
+  @override
+  String get retouchSliderDarkCircle => 'クマ軽減';
+
+  @override
+  String get retouchSliderTeethWhiten => '歯の美白';
+
+  @override
+  String get retouchEraseEngineFast => '高精度修復（テクスチャ合成）';
+
+  @override
+  String get retouchEraseEngineAi => 'AI消去（LaMa）';
+
+  @override
+  String get retouchEraseModeBrush => 'ブラシ';
+
+  @override
+  String get retouchEraseModeLasso => '投げ縄';
+
+  @override
+  String retouchEraseApplyAi(int count) {
+    return 'AI消去を実行 ($count)';
+  }
+
+  @override
+  String get retouchEraseUndoStroke => '1画戻す';
+
+  @override
+  String get retouchEraseBrushSize => 'ブラシサイズ';
+
+  @override
+  String get retouchEraseCanvasHint => '1本指で選択・2本指ピンチで拡大して精密に操作できます';
+
+  @override
+  String get retouchZoomReset => 'ズームリセット';
+
+  @override
+  String get retouchPortraitCatSkin => '美肌';
+
+  @override
+  String get retouchPortraitCatFeature => 'パーツ補正';
+
+  @override
+  String get retouchPortraitCatSculpt => '輪郭補正';
+
+  @override
+  String get retouchPresetReset => '元の写真';
+
+  @override
+  String get retouchPresetNatural => 'ナチュラル';
+
+  @override
+  String get retouchPresetPorcelain => '透明感美白';
+
+  @override
+  String get retouchPresetSculpted => '立体小顔';
+
+  @override
+  String get retouchPresetMenClean => 'メンズ清潔';
+
+  @override
+  String get retouchSliderSkinWhiten => '透明美白';
+
+  @override
+  String get retouchSliderSkinRosy => '血色アップ';
+
+  @override
+  String get retouchSliderNasolabial => 'ほうれい線';
+
+  @override
+  String get retouchSliderEyeBrighten => '瞳の輝き';
+
+  @override
+  String get retouchSliderLipEnhance => 'リップ血色';
+
+  @override
+  String get retouchSliderChinShrink => 'アゴ補正';
+
+  @override
+  String get retouchSliderNoseSlim => '鼻筋シェイプ';
+
+  @override
+  String get retouchModelConnecting => '高速ミラー接続中...';
+
+  @override
+  String get retouchLiquifyPush => '押す';
+
+  @override
+  String get retouchLiquifyPinch => '縮小';
+
+  @override
+  String get retouchLiquifyBloat => '拡大';
+
+  @override
+  String get retouchLiquifyRadius => 'ブラシ半径';
+
+  @override
+  String get retouchLiquifyStrength => '強さ';
+
+  @override
+  String get retouchLiquifyCanvasHint => '写真上をドラッグして輪郭を微調整';
+
+  @override
+  String get retouchMatteRunBtn => '被写体を切り抜く';
+
+  @override
+  String get retouchMatteRunning => '被写体を解析中...';
+
+  @override
+  String get retouchMatteReady => '被写体マスク準備完了';
+
+  @override
+  String get retouchMatteBokeh => '背景ボケ';
+
+  @override
+  String get retouchMatteSubjectExp => '被写体露出';
+
+  @override
+  String get retouchMatteBgExp => '背景露出';
+
+  @override
+  String get retouchMatteBgBokeh => 'ボケ';
+
+  @override
+  String get retouchMatteBgWhite => '白背景';
+
+  @override
+  String get retouchMatteBgGray => 'グレー';
+
+  @override
+  String get retouchMatteBgBlue => '証明写真ブルー';
+
+  @override
+  String get retouchMatteBgTransparent => '透過';
+
+  @override
+  String retouchModelNotDownloaded(String sizeMb, String license) {
+    return 'モデル未ダウンロード（約 $sizeMb MB · $license）';
+  }
+
+  @override
+  String get retouchModelDownloadBtn => 'ダウンロード';
+
+  @override
+  String retouchModelDownloading(int percent) {
+    return 'ダウンロード中 $percent%';
+  }
+
+  @override
+  String get retouchModelImportBtn => 'ローカル読込';
+
+  @override
+  String get retouchModelDeleteBtn => '削除';
+
+  @override
+  String get retouchModelDownloadedBadge => '準備完了';
+
+  @override
+  String get retouchModelManagerTitle => 'オンデバイス AI モデル管理';
+
+  @override
+  String get retouchModelManagerSubtitle =>
+      'モデルは必要な時に端末内へ保存され、APKサイズを増やしません。ローカルの .onnx/.ort 読み込みにも対応しています。';
+
+  @override
+  String retouchModelFailedToast(String error) {
+    return 'モデル処理に失敗しました: $error';
+  }
+
+  @override
+  String get retouchProcessingHint => 'レタッチ描画中...';
+
+  @override
+  String get galleryCollageVideosSkippedToast =>
+      '動画はスキップされました。静止画（JPG/PNG/NEF）を2枚以上選択してください';
+
+  @override
+  String get retouchPortraitSummary => '人物美肌 · 14項目調整';
+
+  @override
+  String get retouchMatteModnetTitle => 'MODNet 人物';
+
+  @override
+  String get retouchMatteModnetSub => '25 MB · 高速髪の毛切り抜き';
+
+  @override
+  String get retouchMatteBirefTitle => 'BiRefNet 高精細';
+
+  @override
+  String get retouchMatteBirefSub => '109 MB · 全ジャンル対応';
 }

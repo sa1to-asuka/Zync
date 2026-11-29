@@ -430,7 +430,9 @@ void main() {
         home: const WatermarkScreen(),
       ));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('裁切几何'));
+      final editTab = find.text('裁切几何');
+      await tester.ensureVisible(editTab);
+      await tester.tap(editTab);
       await tester.pumpAndSettle();
       expect(find.text('未选择照片'), findsOneWidget);
       expect(find.text('正在准备编辑预览…'), findsNothing);

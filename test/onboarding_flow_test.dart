@@ -117,10 +117,10 @@ void main() {
     );
   });
 
-  testWidgets('3.0.1 首次进入主界面时未配置 API Key 会推送一次配置指南',
+  testWidgets('冷启动进入主界面时即使未配置 API Key 也不再强弹配置指南',
       (tester) async {
     final tmp = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('zync_301_push_'));
+        () => Directory.systemTemp.createTemp('zync_no_push_'));
     const channel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => tmp!.path);
@@ -148,14 +148,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Zync 3.0.1 · 配置 AI API Key 指南'), findsOneWidget);
-    expect(
-      AppSettings.instance.aiGuidePromptVersion,
-      AppSettings.currentAiGuideVersion,
-    );
-
-    await tester.tap(find.text('稍后再说'));
-    await tester.pumpAndSettle();
+    expect(find.text('AI API Key 配置指南'), findsNothing);
     expect(find.text('Zync 3.0.1 · 配置 AI API Key 指南'), findsNothing);
   });
 }

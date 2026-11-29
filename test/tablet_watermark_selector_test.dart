@@ -36,12 +36,13 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 Future<void> _tapTab(WidgetTester tester, String label) async {
-  final tabBar = tester.getRect(find.byType(TabBar));
-  final tabs = ['画框版式', '预设调节', '胶片模拟', '裁切几何'];
+  const tabs = ['画框版式', '预设调节', '胶片模拟', '精修消除', '裁切几何'];
   final index = tabs.indexOf(label);
-  final width = tabBar.width / tabs.length;
-  await tester
-      .tapAt(Offset(tabBar.left + width * (index + 0.5), tabBar.center.dy));
+  final tab = find
+      .descendant(of: find.byType(TabBar), matching: find.byType(Tab))
+      .at(index);
+  await tester.ensureVisible(tab);
+  await tester.tap(tab);
   await tester.pump();
 }
 

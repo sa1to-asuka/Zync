@@ -131,6 +131,9 @@ class AiDiagnosticCard extends StatelessWidget {
                   onBeforeOpenSettings?.call();
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(
+                        name: AiSettingsPage.routeName,
+                      ),
                       builder: (_) => const AiSettingsPage(),
                     ),
                   );

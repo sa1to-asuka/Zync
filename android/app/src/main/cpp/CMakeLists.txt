@@ -45,3 +45,11 @@ target_compile_features(spektrafilm PRIVATE cxx_std_17)
 target_compile_options(spektrafilm PRIVATE -O2 -fvisibility=hidden)
 target_include_directories(spektrafilm PRIVATE ${SPEKTRAFILM_DIR}/include)
 target_link_libraries(spektrafilm android log)
+
+# 独立原生精修库（磨皮 / 去油光 / 降噪 / Telea 点修 / 液化 / 景深虚化合成）
+add_library(zync_retouch SHARED
+    retouch_jni.cpp
+)
+target_compile_features(zync_retouch PRIVATE cxx_std_17)
+target_compile_options(zync_retouch PRIVATE -O2 -fvisibility=hidden)
+target_link_libraries(zync_retouch android log)

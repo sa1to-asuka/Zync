@@ -340,3 +340,16 @@ abstract final class ZFilmSwatch {
   static const Color enlargerAmber = Color(0xFFFFB74D);
   static const Color enlargerMagenta = Color(0xFFE91E63);
 }
+
+/// 精修画布涂抹遮罩、液化矢量与放大镜浮窗固定色板。
+abstract final class ZRetouchSwatch {
+  static const Color maskPending = Color(0x88FF453A);
+  static const Color maskActive = Color(0xAAFF3B30);
+  static const Color brushRing = Color(0xCCFF3B30);
+  static const Color liquifyRing = Color(0xCCFFFFFF);
+  static const Color liquifyVector = Color(0xCCFFD100);
+  static const Color loupeShadow = Color(0x55000000);
+  static const Color loupeBg = Color(0xFF181818);
+  static const Color loupeCrosshair = Color(0xEEFFD100);
+  static const Color loupeRim = Color(0xEEFFFFFF);
+}

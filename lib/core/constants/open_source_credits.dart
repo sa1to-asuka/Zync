@@ -27,7 +27,7 @@ class OpenSourceCredit {
 const List<OpenSourceCredit> openSourceProjectCredits = [
   OpenSourceCredit(
     name: 'ImageToolbox',
-    description: '图像处理、滤镜与编辑交互参考',
+    description: '图像处理、滤镜、端侧 ONNX 模型管理、LaMa 消除与抠图架构参考',
     url: 'https://github.com/T8RIN/ImageToolbox',
     license: 'Apache-2.0',
   ),
@@ -247,6 +247,24 @@ const List<OpenSourceCredit> openSourceProjectCredits = [
     url: 'https://github.com/lxgw/LxgwWenKai',
     license: 'SIL OFL-1.1',
   ),
+  OpenSourceCredit(
+    name: 'LaMa (Large Mask Inpainting)',
+    description: '高分辨率傅里叶卷积图像补全模型（按需下载用于 AI 魔法消除/去路人）',
+    url: 'https://github.com/advimman/lama',
+    license: 'Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'MODNet',
+    description: '轻量实时人像抠图与发丝分离模型（按需下载用于大光圈景深虚化与换背景）',
+    url: 'https://github.com/ZHKKKe/MODNet',
+    license: 'Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'BiRefNet',
+    description: '高精度二分图像主体分割模型（按需下载用于全品类物体高精抠图）',
+    url: 'https://github.com/ZhengPeng7/BiRefNet',
+    license: 'MIT',
+  ),
 ];
 
 const List<OpenSourceCredit> openSourceRuntimeCredits = [
@@ -340,6 +358,18 @@ const List<OpenSourceCredit> openSourceRuntimeCredits = [
     description: 'ZIP 压缩包与配方合集归档解压',
     url: 'https://github.com/brendan-duncan/archive',
     license: 'MIT',
+  ),
+  OpenSourceCredit(
+    name: 'ONNX Runtime',
+    description: 'Android 端侧神经网络推理运行时（XNNPACK）',
+    url: 'https://github.com/microsoft/onnxruntime',
+    license: 'MIT',
+  ),
+  OpenSourceCredit(
+    name: 'Google ML Kit Face Mesh',
+    description: '离线 468 点 3D 人脸网格检测（驱动自然瘦脸、大眼、黑眼圈与牙齿精修）',
+    url: 'https://developers.google.com/ml-kit/vision/face-mesh-detection',
+    license: 'Apache-2.0',
   ),
 ];
 

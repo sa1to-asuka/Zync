@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -20,6 +21,9 @@ import '../../engine/editor/photo_edit_controller.dart';
 import '../../engine/editor/pro_photo_models.dart';
 import '../../engine/editor/raw_processor_bridge.dart';
 import '../../engine/filter/photo_filter.dart';
+import '../../engine/retouch/retouch_model_manager.dart';
+import '../../engine/retouch/retouch_models.dart';
+import '../../engine/retouch/retouch_native_bridge.dart';
 import '../../engine/spektrafilm/spektrafilm_models.dart';
 import '../../engine/spektrafilm/spektrafilm_native.dart';
 import '../../engine/spektrafilm/spektrafilm_renderer.dart';
@@ -48,6 +52,7 @@ import 'watermark/ai_grade_sheet.dart';
 
 part 'watermark/watermark_art_text_panel.dart';
 part 'watermark/watermark_grade_panel.dart';
+part 'watermark/watermark_retouch_panel.dart';
 part 'watermark/watermark_sheets.dart';
 part 'watermark/watermark_spektrafilm_panel.dart';
 
@@ -150,6 +155,43 @@ class WatermarkScreenState extends State<WatermarkScreen>
   PhotoEditAdjustments? _presetAnimFrom;
   PhotoEditAdjustments? _presetAnimTo;
 
+  // 精修消除工作室状态（人像频域磨皮 / ML Kit 468人脸网格 / 魔法消除 / 手推液化 / 抠图虚化）
+  final RetouchHistory _retouchHistory = RetouchHistory();
+  RetouchState get _retouchState => _retouchHistory.current;
+  RetouchSubTool _retouchSubTool = RetouchSubTool.portrait;
+  EraseEngine _retouchEraseEngine = EraseEngine.fastTelea;
+  double _retouchEraseBrushNorm = 0.035;
+  LiquifyToolMode _retouchLiquifyMode = LiquifyToolMode.push;
+  double _retouchLiquifyRadiusNorm = 0.14;
+  double _retouchLiquifyStrength = 0.55;
+  RetouchModelId _retouchMatteModel = RetouchModelId.modnet;
+  RetouchFaceMeshResult? _retouchFaceMesh;
+  bool _retouchDetectingFaces = false;
+  bool _retouchFaceScannedForImage = false;
+  bool _retouchRunningMatte = false;
+  bool _retouchRenderingPreview = false;
+  ui.Image? _retouchedPreviewImage;
+  int _retouchRenderSeq = 0;
+  Timer? _retouchDebounce;
+  Uint8List? _retouchSourceBytes;
+  int? _retouchSourceImageIdentity;
+  PortraitRetouchCategory _portraitCategory = PortraitRetouchCategory.skin;
+  RetouchPortraitPreset? _activePortraitPreset;
+  EraseSelectionMode _eraseSelectionMode = EraseSelectionMode.brush;
+  List<EraseStrokeOp> _pendingAiEraseOps = const [];
+  List<Offset> _activeEraseStroke = const [];
+  Offset? _liquifyDragStart;
+  Offset? _liquifyDragCurrent;
+  double _retouchScale = 1.0;
+  Offset _retouchPan = Offset.zero;
+  int _retouchPointerCount = 0;
+  bool _isPinchingRetouch = false;
+  double _scaleGestureStartScale = 1.0;
+  double _scaleBaseAtPinchStart = 1.0;
+  Offset _scaleGestureStartPan = Offset.zero;
+  Offset _scaleGestureStartFocal = Offset.zero;
+  Offset? _retouchActivePointerNorm;
+
   List<String> get _customLines => [
         AppSettings.instance.watermarkCustomLine1.trim(),
         AppSettings.instance.watermarkCustomLine2.trim(),
@@ -185,7 +227,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
   void initState() {
     super.initState();
     _syncStyleFromSettings();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _editController.addListener(_onEditChanged);
     _tabController.addListener(_onTabChanged);
     _presetAnimController = AnimationController(
@@ -194,6 +236,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
     )..addListener(_onPresetAnimTick);
     _filmPreview = SpektrafilmPreviewController()
       ..addListener(_onFilmPreviewChanged);
+    _initRetouchListeners();
     _loadUserPresets();
     AiSettingsStore.instance.ensureInitialized();
     WatermarkFontManager.instance.ensureInitialized();
@@ -209,6 +252,10 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   @override
   void dispose() {
+    _retouchDebounce?.cancel();
+    RetouchModelManager.instance.onErrorToast = null;
+    _retouchedPreviewImage?.dispose();
+    _cleanupTempMatteFile(_retouchState.matteMaskPath);
     _editController.removeListener(_onEditChanged);
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
@@ -224,8 +271,244 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   void _onEditChanged() {
     if (!mounted) return;
+    final curId = _decodedImage == null ? null : identityHashCode(_decodedImage);
+    if (curId != _retouchSourceImageIdentity) {
+      _retouchSourceBytes = null;
+      _retouchSourceImageIdentity = null;
+      _retouchFaceScannedForImage = false;
+      if (_retouchState.isActive) {
+        _scheduleRetouchPreview(immediate: true);
+      }
+    }
     _syncFilmPreview();
     setState(() {});
+  }
+
+  Future<void> _initRetouchListeners() async {
+    if (!Platform.isAndroid) return;
+    RetouchModelManager.instance.onErrorToast = (_, err) {
+      if (!mounted) return;
+      showZToast(
+        context,
+        context.l10n.retouchModelFailedToast(err),
+        tone: ZStatusTone.danger,
+      );
+    };
+    await RetouchModelManager.instance.ensureInitialized();
+  }
+
+  Future<void> _refreshRetouchModels() async {
+    if (!Platform.isAndroid) return;
+    await RetouchModelManager.instance.refresh();
+  }
+
+  Future<void> _importRetouchModel(String modelId) async {
+    final path = await CameraNativeBridge.pickFile();
+    if (path == null || path.isEmpty || !mounted) return;
+    try {
+      await RetouchModelManager.instance.importModel(modelId, path);
+    } catch (e) {
+      if (!mounted) return;
+      showZToast(
+        context,
+        context.l10n.retouchModelFailedToast('$e'),
+        tone: ZStatusTone.danger,
+      );
+    }
+  }
+
+  Future<Uint8List?> _ensureRetouchSourceBytes() async {
+    final img = _decodedImage;
+    if (img == null) return null;
+    final id = identityHashCode(img);
+    if (_retouchSourceBytes != null && _retouchSourceImageIdentity == id) {
+      return _retouchSourceBytes;
+    }
+    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (bd == null) return null;
+    final bytes = bd.buffer.asUint8List();
+    _retouchSourceBytes = bytes;
+    _retouchSourceImageIdentity = id;
+    return bytes;
+  }
+
+  Future<void> _ensureRetouchFaceScan({bool force = false}) async {
+    if (!Platform.isAndroid) return;
+    if (_retouchDetectingFaces) return;
+    if (_retouchFaceScannedForImage && !force) return;
+    if (_decodedImage == null) return;
+    setState(() => _retouchDetectingFaces = true);
+    try {
+      final bytes = await _ensureRetouchSourceBytes();
+      if (bytes == null || !mounted) return;
+      final mesh = await RetouchNativeBridge.detectFaceMesh(bytes);
+      if (!mounted) return;
+      setState(() {
+        _retouchFaceMesh = mesh;
+        _retouchFaceScannedForImage = true;
+      });
+    } finally {
+      if (mounted) setState(() => _retouchDetectingFaces = false);
+    }
+  }
+
+  void _updateRetouchState(
+    RetouchState next, {
+    bool commitHistory = true,
+    bool immediate = false,
+  }) {
+    if (commitHistory) {
+      _retouchHistory.commit(next);
+    }
+    setState(() {});
+    _scheduleRetouchPreview(immediate: immediate);
+  }
+
+  void _undoRetouch() {
+    if (!_retouchHistory.canUndo) return;
+    _retouchHistory.undo();
+    setState(() {});
+    _scheduleRetouchPreview(immediate: true);
+  }
+
+  void _redoRetouch() {
+    if (!_retouchHistory.canRedo) return;
+    _retouchHistory.redo();
+    setState(() {});
+    _scheduleRetouchPreview(immediate: true);
+  }
+
+  void _applyPendingAiErase() {
+    if (_pendingAiEraseOps.isEmpty) return;
+    final opsToCommit = List<EraseStrokeOp>.from(_pendingAiEraseOps);
+    _pendingAiEraseOps = const [];
+    _updateRetouchState(
+      _retouchState.copyWith(
+        eraseOps: [..._retouchState.eraseOps, ...opsToCommit],
+      ),
+      immediate: true,
+    );
+  }
+
+  void _resetRetouchViewport() {
+    if (_retouchScale == 1.0 && _retouchPan == Offset.zero) return;
+    setState(() {
+      _retouchScale = 1.0;
+      _retouchPan = Offset.zero;
+    });
+  }
+
+  void _resetRetouch() {
+    _cleanupTempMatteFile(_retouchState.matteMaskPath);
+    _retouchHistory.clear();
+    _pendingAiEraseOps = const [];
+    _activePortraitPreset = null;
+    _activeEraseStroke = const [];
+    _liquifyDragStart = null;
+    _liquifyDragCurrent = null;
+    _retouchActivePointerNorm = null;
+    _retouchScale = 1.0;
+    _retouchPan = Offset.zero;
+    _retouchedPreviewImage?.dispose();
+    _retouchedPreviewImage = null;
+    setState(() {});
+    _syncFilmPreview();
+  }
+
+  void _cleanupTempMatteFile(String? path) {
+    if (path == null || path.isEmpty) return;
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
+  void _scheduleRetouchPreview({bool immediate = false}) {
+    _retouchDebounce?.cancel();
+    if (!_retouchState.isActive) {
+      _retouchRenderSeq++;
+      _retouchedPreviewImage?.dispose();
+      _retouchedPreviewImage = null;
+      _retouchRenderingPreview = false;
+      _syncFilmPreview();
+      setState(() {});
+      return;
+    }
+    if (immediate) {
+      _renderRetouchPreviewNow();
+    } else {
+      _retouchDebounce = Timer(
+        const Duration(milliseconds: 90),
+        _renderRetouchPreviewNow,
+      );
+    }
+  }
+
+  Future<void> _renderRetouchPreviewNow() async {
+    final stateSnapshot = _retouchState;
+    if (!stateSnapshot.isActive) return;
+    final seq = ++_retouchRenderSeq;
+    setState(() => _retouchRenderingPreview = true);
+    try {
+      final srcBytes = await _ensureRetouchSourceBytes();
+      if (srcBytes == null || !mounted || seq != _retouchRenderSeq) return;
+      final outBytes = await RetouchNativeBridge.applyRetouch(
+        imageBytes: srcBytes,
+        state: stateSnapshot,
+        faceMesh: _retouchFaceMesh,
+        jpegQuality: 90,
+      );
+      if (!mounted || seq != _retouchRenderSeq) return;
+      if (outBytes == null || outBytes.isEmpty) return;
+      final decoded = await WatermarkRenderer.decodeImageFromBytes(outBytes);
+      if (!mounted || seq != _retouchRenderSeq) {
+        decoded.dispose();
+        return;
+      }
+      final prev = _retouchedPreviewImage;
+      _retouchedPreviewImage = decoded;
+      prev?.dispose();
+      _syncFilmPreview();
+    } finally {
+      if (mounted && seq == _retouchRenderSeq) {
+        setState(() => _retouchRenderingPreview = false);
+      }
+    }
+  }
+
+  Future<void> _runRetouchMatting() async {
+    if (_retouchRunningMatte || _decodedImage == null) return;
+    setState(() => _retouchRunningMatte = true);
+    try {
+      final srcBytes = await _ensureRetouchSourceBytes();
+      if (srcBytes == null || !mounted) return;
+      final maskPath = await RetouchNativeBridge.runMatting(
+        modelId: _retouchMatteModel.id,
+        imageBytes: srcBytes,
+      );
+      if (!mounted || maskPath == null || maskPath.isEmpty) return;
+      final prevMask = _retouchState.matteMaskPath;
+      if (prevMask != null && prevMask != maskPath) {
+        _cleanupTempMatteFile(prevMask);
+      }
+      final next = _retouchState.copyWith(
+        matteMaskPath: maskPath,
+        matteModelId: _retouchMatteModel.id,
+        bokehStrength:
+            _retouchState.bokehStrength <= 0.01 ? 0.45 : _retouchState.bokehStrength,
+      );
+      _updateRetouchState(next, immediate: true);
+    } catch (e) {
+      if (mounted) {
+        showZToast(
+          context,
+          context.l10n.retouchModelFailedToast('$e'),
+          tone: ZStatusTone.danger,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retouchRunningMatte = false);
+    }
   }
 
   bool get _isFilmActive => _spektrafilm.isActive;
@@ -241,9 +524,18 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   bool get _filmPreviewActive => _isFilmActive && !_isComparingOriginal;
 
+  ui.Image? get _baseOrRetouchedImage {
+    if (_isComparingOriginal) return _decodedImage;
+    if (_retouchState.isActive && _retouchedPreviewImage != null) {
+      return _retouchedPreviewImage;
+    }
+    return _decodedImage;
+  }
+
   ui.Image? get _previewDisplayImage {
-    if (!_filmPreviewActive) return _decodedImage;
-    return _filmPreview?.image ?? _decodedImage;
+    final base = _baseOrRetouchedImage;
+    if (!_filmPreviewActive) return base;
+    return _filmPreview?.image ?? base;
   }
 
   bool _spektraCatalogRequested = false;
@@ -315,14 +607,32 @@ class WatermarkScreenState extends State<WatermarkScreen>
       }
       return;
     }
-    controller.update(_decodedImage, _spektrafilm);
+    controller.update(_baseOrRetouchedImage, _spektrafilm);
     final image = controller.image;
     if (image != null) _refreshFilmSamples(image);
   }
 
-  /// 新照片不应继承上一张的胶片效果；保留面板位置，但清空底片与介质选择。
+  /// 新照片不应继承上一张的胶片与精修效果；保留面板位置，但清空底片、介质与精修状态。
   void _resetFilmForNewImage() {
     _filmSampleRevision++;
+    _retouchRenderSeq++;
+    _retouchDebounce?.cancel();
+    _cleanupTempMatteFile(_retouchState.matteMaskPath);
+    _retouchHistory.clear();
+    _retouchedPreviewImage?.dispose();
+    _retouchedPreviewImage = null;
+    _retouchSourceBytes = null;
+    _retouchSourceImageIdentity = null;
+    _retouchFaceMesh = null;
+    _retouchFaceScannedForImage = false;
+    _pendingAiEraseOps = const [];
+    _activePortraitPreset = null;
+    _activeEraseStroke = const [];
+    _liquifyDragStart = null;
+    _liquifyDragCurrent = null;
+    _retouchActivePointerNorm = null;
+    _retouchScale = 1.0;
+    _retouchPan = Offset.zero;
     _updateState(() {
       _spektrafilm = const SpektrafilmSettings();
       _isComparingOriginal = false;
@@ -454,7 +764,17 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   void _onTabChanged() {
     if (_tabController.index == 2) _ensureSpektraCatalog();
-    _editController.setCropOverlay(_tabController.index == 3 &&
+    if (_tabController.index == 3) {
+      _refreshRetouchModels();
+      if (_retouchSubTool == RetouchSubTool.portrait) {
+        _ensureRetouchFaceScan();
+      }
+    } else {
+      _retouchScale = 1.0;
+      _retouchPan = Offset.zero;
+      _retouchActivePointerNorm = null;
+    }
+    _editController.setCropOverlay(_tabController.index == 4 &&
         (_editTool == PhotoEditTool.crop ||
             _editTool == PhotoEditTool.distort));
     if (mounted) setState(() {});
@@ -642,6 +962,17 @@ class WatermarkScreenState extends State<WatermarkScreen>
         }
       } else {
         bytes = await _editController.renderFull();
+      }
+      if (_retouchState.isActive) {
+        final retouched = await RetouchNativeBridge.applyRetouch(
+          imageBytes: bytes,
+          state: _retouchState,
+          faceMesh: _retouchFaceMesh,
+          jpegQuality: AppSettings.instance.exportQuality,
+        );
+        if (retouched != null && retouched.isNotEmpty) {
+          bytes = retouched;
+        }
       }
       fullImage = await WatermarkRenderer.decodeImageFromBytes(bytes);
       final result = await WatermarkRenderer.exportWatermarkedPhoto(
@@ -959,7 +1290,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                     children: [
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          if (_tabController.index == 3) {
+                          if (_tabController.index == 4) {
                             return PhotoEditPreview(
                               controller: _editController,
                               activeTool: _editTool,
@@ -969,6 +1300,12 @@ class WatermarkScreenState extends State<WatermarkScreen>
                           var canvasSize =
                               Size(constraints.maxWidth, constraints.maxHeight);
                           var logicalSize = const Size(1200, 800);
+                          var imageDisplayRect = Rect.fromLTWH(
+                            0,
+                            0,
+                            canvasSize.width,
+                            canvasSize.height,
+                          );
                           if (_decodedImage != null) {
                             final srcW = _decodedImage!.width.toDouble();
                             final srcH = _decodedImage!.height.toDouble();
@@ -989,16 +1326,62 @@ class WatermarkScreenState extends State<WatermarkScreen>
                               w = h * aspect;
                             }
                             canvasSize = Size(w, h);
+                            final sx = w / layout.totalWidth;
+                            final sy = h / layout.totalHeight;
+                            imageDisplayRect = Rect.fromLTRB(
+                              layout.imageRect.left * sx,
+                              layout.imageRect.top * sy,
+                              layout.imageRect.right * sx,
+                              layout.imageRect.bottom * sy,
+                            );
                           }
-                          return Center(
-                            child: SizedBox(
-                              width: canvasSize.width,
-                              height: canvasSize.height,
-                              child: Stack(
-                                children: [
-                                  CustomPaint(
-                                    size: canvasSize,
-                                    painter: WatermarkCanvasPainter(
+                          final inRetouchTab = _tabController.index == 3 &&
+                              _decodedImage != null;
+                          final interactiveRetouchCanvas = inRetouchTab &&
+                              (_retouchSubTool == RetouchSubTool.erase ||
+                                  _retouchSubTool == RetouchSubTool.liquify);
+                          final canvasCenter = Offset(
+                              canvasSize.width * 0.5, canvasSize.height * 0.5);
+                          Offset toCanvasLocal(Offset boxLocal) {
+                            if (!inRetouchTab ||
+                                (_retouchScale == 1.0 &&
+                                    _retouchPan == Offset.zero)) {
+                              return boxLocal;
+                            }
+                            return canvasCenter +
+                                (boxLocal - canvasCenter - _retouchPan) /
+                                    _retouchScale;
+                          }
+
+                          Offset normalizePoint(Offset boxLocal) {
+                            final local = toCanvasLocal(boxLocal);
+                            return Offset(
+                              ((local.dx - imageDisplayRect.left) /
+                                      math.max(1.0, imageDisplayRect.width))
+                                  .clamp(0.0, 1.0),
+                              ((local.dy - imageDisplayRect.top) /
+                                      math.max(1.0, imageDisplayRect.height))
+                                  .clamp(0.0, 1.0),
+                            );
+                          }
+
+                          Offset clampRetouchPan(Offset pan, double scale) {
+                            if (scale <= 1.001) return Offset.zero;
+                            final maxDx =
+                                canvasSize.width * (scale - 1.0) * 0.5;
+                            final maxDy =
+                                canvasSize.height * (scale - 1.0) * 0.5;
+                            return Offset(
+                              pan.dx.clamp(-maxDx, maxDx),
+                              pan.dy.clamp(-maxDy, maxDy),
+                            );
+                          }
+
+                          final canvasStack = Stack(
+                            children: [
+                              CustomPaint(
+                                size: canvasSize,
+                                painter: WatermarkCanvasPainter(
                                       image: _previewDisplayImage,
                                       metadata: _metadata,
                                       template: _selectedTemplate,
@@ -1058,7 +1441,8 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                       textLayers: _textLayers,
                                     ),
                                   ),
-                                  if (_textLayers.isNotEmpty)
+                                  if (_textLayers.isNotEmpty &&
+                                      !interactiveRetouchCanvas)
                                     WatermarkLayerEditorOverlay(
                                       previewSize: canvasSize,
                                       logicalCanvasSize: logicalSize,
@@ -1072,10 +1456,266 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                       onDeleteLayer: _deleteArtTextLayer,
                                       onEditLayerText: _editArtTextLayerDialog,
                                     ),
+                                  if (interactiveRetouchCanvas ||
+                                      _pendingAiEraseOps.isNotEmpty)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: CustomPaint(
+                                          size: canvasSize,
+                                          painter: _RetouchStrokeOverlayPainter(
+                                            imageRect: imageDisplayRect,
+                                            activeEraseStroke:
+                                                _activeEraseStroke,
+                                            activeIsLasso: _eraseSelectionMode ==
+                                                EraseSelectionMode.lasso,
+                                            eraseRadiusNorm:
+                                                _retouchEraseBrushNorm,
+                                            pendingAiEraseOps:
+                                                _pendingAiEraseOps,
+                                            liquifyStart: _liquifyDragStart,
+                                            liquifyCurrent: _liquifyDragCurrent,
+                                            liquifyRadiusNorm:
+                                                _retouchLiquifyRadiusNorm,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
-                              ),
-                            ),
+                              );
+
+                          Widget canvasSurface = SizedBox(
+                            width: canvasSize.width,
+                            height: canvasSize.height,
+                            child: canvasStack,
                           );
+
+                          if (inRetouchTab) {
+                            canvasSurface = SizedBox(
+                              width: canvasSize.width,
+                              height: canvasSize.height,
+                              child: Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: (_) => _retouchPointerCount++,
+                                onPointerUp: (_) => _retouchPointerCount =
+                                    math.max(0, _retouchPointerCount - 1),
+                                onPointerCancel: (_) => _retouchPointerCount =
+                                    math.max(0, _retouchPointerCount - 1),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onScaleStart: (d) {
+                                    _scaleGestureStartScale = _retouchScale;
+                                    _scaleBaseAtPinchStart = 1.0;
+                                    _scaleGestureStartPan = _retouchPan;
+                                    _scaleGestureStartFocal = d.localFocalPoint;
+                                    if (_retouchPointerCount >= 2 ||
+                                        d.pointerCount >= 2) {
+                                      setState(() {
+                                        _isPinchingRetouch = true;
+                                        _activeEraseStroke = const [];
+                                        _liquifyDragStart = null;
+                                        _liquifyDragCurrent = null;
+                                        _retouchActivePointerNorm = null;
+                                      });
+                                      return;
+                                    }
+                                    _isPinchingRetouch = false;
+                                    if (!interactiveRetouchCanvas) return;
+                                    final canvasLocal =
+                                        toCanvasLocal(d.localFocalPoint);
+                                    if (!imageDisplayRect
+                                        .contains(canvasLocal)) {
+                                      return;
+                                    }
+                                    final p = normalizePoint(d.localFocalPoint);
+                                    setState(() {
+                                      _retouchActivePointerNorm = p;
+                                      if (_retouchSubTool ==
+                                          RetouchSubTool.erase) {
+                                        _activeEraseStroke = [p];
+                                      } else {
+                                        _liquifyDragStart = p;
+                                        _liquifyDragCurrent = p;
+                                      }
+                                    });
+                                  },
+                                  onScaleUpdate: (d) {
+                                    final wantsPinch = _isPinchingRetouch ||
+                                        d.pointerCount >= 2 ||
+                                        _retouchPointerCount >= 2 ||
+                                        (d.scale - 1.0).abs() > 0.03;
+                                    if (wantsPinch) {
+                                      if (!_isPinchingRetouch) {
+                                        _isPinchingRetouch = true;
+                                        _scaleGestureStartScale = _retouchScale;
+                                        _scaleBaseAtPinchStart =
+                                            d.scale <= 0.01 ? 1.0 : d.scale;
+                                        _scaleGestureStartPan = _retouchPan;
+                                        _scaleGestureStartFocal =
+                                            d.localFocalPoint;
+                                        _activeEraseStroke = const [];
+                                        _liquifyDragStart = null;
+                                        _liquifyDragCurrent = null;
+                                        _retouchActivePointerNorm = null;
+                                      }
+                                      final relScale =
+                                          d.scale / _scaleBaseAtPinchStart;
+                                      final nextScale =
+                                          (_scaleGestureStartScale * relScale)
+                                              .clamp(1.0, 5.0);
+                                      final nextPan = clampRetouchPan(
+                                        (d.localFocalPoint - canvasCenter) -
+                                            (_scaleGestureStartFocal -
+                                                    canvasCenter -
+                                                    _scaleGestureStartPan) *
+                                                (nextScale /
+                                                    _scaleGestureStartScale),
+                                        nextScale,
+                                      );
+                                      setState(() {
+                                        _retouchScale = nextScale;
+                                        _retouchPan = nextPan;
+                                      });
+                                      return;
+                                    }
+                                    if (!interactiveRetouchCanvas) {
+                                      if (_retouchScale > 1.001) {
+                                        final nextPan = clampRetouchPan(
+                                          _scaleGestureStartPan +
+                                              (d.localFocalPoint -
+                                                  _scaleGestureStartFocal),
+                                          _retouchScale,
+                                        );
+                                        setState(() => _retouchPan = nextPan);
+                                      }
+                                      return;
+                                    }
+                                    final p = normalizePoint(d.localFocalPoint);
+                                    setState(() {
+                                      _retouchActivePointerNorm = p;
+                                      if (_retouchSubTool ==
+                                              RetouchSubTool.erase &&
+                                          _activeEraseStroke.isNotEmpty) {
+                                        _activeEraseStroke = [
+                                          ..._activeEraseStroke,
+                                          p,
+                                        ];
+                                      } else if (_retouchSubTool ==
+                                              RetouchSubTool.liquify &&
+                                          _liquifyDragStart != null) {
+                                        _liquifyDragCurrent = p;
+                                      }
+                                    });
+                                  },
+                                  onScaleEnd: (_) {
+                                    if (_isPinchingRetouch) {
+                                      setState(() {
+                                        _isPinchingRetouch = false;
+                                        _retouchActivePointerNorm = null;
+                                        if (_retouchScale <= 1.02) {
+                                          _retouchScale = 1.0;
+                                          _retouchPan = Offset.zero;
+                                        }
+                                      });
+                                      return;
+                                    }
+                                    _retouchActivePointerNorm = null;
+                                    if (_retouchSubTool ==
+                                            RetouchSubTool.erase &&
+                                        _activeEraseStroke.isNotEmpty) {
+                                      final flat = <double>[];
+                                      for (final p in _activeEraseStroke) {
+                                        flat.add(p.dx);
+                                        flat.add(p.dy);
+                                      }
+                                      final isLasso = _eraseSelectionMode ==
+                                              EraseSelectionMode.lasso &&
+                                          _activeEraseStroke.length >= 3;
+                                      final op = EraseStrokeOp(
+                                        id: '${DateTime.now().microsecondsSinceEpoch}',
+                                        engine: _retouchEraseEngine,
+                                        points: flat,
+                                        brushRadiusNorm:
+                                            _retouchEraseBrushNorm,
+                                        isLasso: isLasso,
+                                      );
+                                      _activeEraseStroke = const [];
+                                      if (_retouchEraseEngine ==
+                                          EraseEngine.aiLama) {
+                                        setState(() {
+                                          _pendingAiEraseOps = [
+                                            ..._pendingAiEraseOps,
+                                            op,
+                                          ];
+                                        });
+                                      } else {
+                                        _updateRetouchState(
+                                          _retouchState.copyWith(
+                                            eraseOps: [
+                                              ..._retouchState.eraseOps,
+                                              op,
+                                            ],
+                                          ),
+                                          immediate: true,
+                                        );
+                                      }
+                                    } else if (_retouchSubTool ==
+                                            RetouchSubTool.liquify &&
+                                        _liquifyDragStart != null &&
+                                        _liquifyDragCurrent != null) {
+                                      final s = _liquifyDragStart!;
+                                      final e = _liquifyDragCurrent!;
+                                      _liquifyDragStart = null;
+                                      _liquifyDragCurrent = null;
+                                      final dist = (e - s).distance;
+                                      if (_retouchLiquifyMode !=
+                                              LiquifyToolMode.push ||
+                                          dist > 0.002) {
+                                        final stroke = LiquifyStroke(
+                                          mode: _retouchLiquifyMode,
+                                          startX: s.dx,
+                                          startY: s.dy,
+                                          endX: e.dx,
+                                          endY: e.dy,
+                                          radiusNorm: _retouchLiquifyRadiusNorm,
+                                          strength: _retouchLiquifyStrength,
+                                        );
+                                        _updateRetouchState(
+                                          _retouchState.copyWith(
+                                            liquifyStrokes: [
+                                              ..._retouchState.liquifyStrokes,
+                                              stroke,
+                                            ],
+                                          ),
+                                          immediate: true,
+                                        );
+                                      } else {
+                                        setState(() {});
+                                      }
+                                    } else {
+                                      setState(() {});
+                                    }
+                                  },
+                                  child: ClipRect(
+                                    child: Transform(
+                                      alignment: Alignment.center,
+                                      transform: Matrix4.translationValues(
+                                        _retouchPan.dx,
+                                        _retouchPan.dy,
+                                        0.0,
+                                      )..multiply(Matrix4.diagonal3Values(
+                                          _retouchScale,
+                                          _retouchScale,
+                                          1.0,
+                                        )),
+                                      child: canvasStack,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+
+                          return Center(child: canvasSurface);
                         },
                       ),
 
@@ -1172,7 +1812,9 @@ class WatermarkScreenState extends State<WatermarkScreen>
                       // 右上角按住对比原片胶囊
                       if (_decodedImage != null &&
                           (!_adjustments.isDefault ||
-                              _selectedFilter != PhotoFilterType.original))
+                              _selectedFilter != PhotoFilterType.original ||
+                              _retouchState.isActive ||
+                              _isFilmActive))
                         Positioned(
                           top: 10,
                           right: 10,
@@ -1226,6 +1868,97 @@ class WatermarkScreenState extends State<WatermarkScreen>
                           ),
                         ),
 
+                      if (_tabController.index == 3 &&
+                          (_retouchSubTool == RetouchSubTool.erase ||
+                              _retouchSubTool == RetouchSubTool.liquify) &&
+                          _retouchActivePointerNorm != null &&
+                          _previewDisplayImage != null)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: _RetouchMagnifierPainter(
+                                image: _previewDisplayImage!,
+                                pointerNorm: _retouchActivePointerNorm!,
+                                showBrushRing:
+                                    _retouchSubTool == RetouchSubTool.erase &&
+                                        _eraseSelectionMode ==
+                                            EraseSelectionMode.brush,
+                                brushRadiusNorm: _retouchEraseBrushNorm,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      if (_tabController.index == 3 &&
+                          _retouchScale > 1.05 &&
+                          !_isLoadingImage)
+                        Positioned(
+                          bottom: _retouchRenderingPreview ? 46 : 12,
+                          child: GestureDetector(
+                            onTap: _resetRetouchViewport,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: zc.surfaceElevated.withAlpha(235),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: zc.outline),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.zoom_out_map,
+                                      size: 13, color: zc.accent),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${_retouchScale.toStringAsFixed(1)}× · ${l10n.retouchZoomReset}',
+                                    style: TextStyle(
+                                      color: zc.textPrimary,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      if (_retouchRenderingPreview && !_isLoadingImage)
+                        Positioned(
+                          bottom: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: zc.surfaceElevated.withAlpha(230),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: zc.outline),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                    color: zc.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  l10n.retouchProcessingHint,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: zc.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
                       if (_isLoadingImage)
                         Center(
                           child: CircularProgressIndicator(color: zc.accent),
@@ -1264,11 +1997,13 @@ class WatermarkScreenState extends State<WatermarkScreen>
               ),
             ),
 
-            // 2. 中间功能切换 4 栏 TabBar
+            // 2. 中间功能切换横向可滑动 5 栏 TabBar
             Container(
               color: zc.surface,
               child: TabBar(
                 controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 indicatorColor: zc.accent,
                 indicatorWeight: 2.5,
                 labelColor: zc.accent,
@@ -1279,6 +2014,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                   Tab(text: l10n.wmDockTemplate),
                   Tab(text: l10n.wmDockPresetGrade),
                   Tab(text: l10n.wmDockSpektrafilm),
+                  Tab(text: l10n.wmDockRetouch),
                   Tab(text: l10n.wmDockGeometry),
                 ],
               ),
@@ -1289,10 +2025,12 @@ class WatermarkScreenState extends State<WatermarkScreen>
               height: _panelHeight(context),
               child: TabBarView(
                 controller: _tabController,
+                physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _buildTemplateSelectorPanel(wide: false),
                   _buildPresetGradePanel(wide: false),
                   _buildSpektrafilmPanel(),
+                  _buildRetouchPanel(),
                   _buildEditPanel(),
                 ],
               ),
@@ -1318,10 +2056,12 @@ class WatermarkScreenState extends State<WatermarkScreen>
                       Expanded(
                         child: TabBarView(
                           controller: _tabController,
+                          physics: const NeverScrollableScrollPhysics(),
                           children: [
                             _buildTemplateSelectorPanel(wide: true),
                             _buildPresetGradePanel(wide: true),
                             _buildSpektrafilmPanel(),
+                            _buildRetouchPanel(),
                             _buildEditPanel(),
                           ],
                         ),

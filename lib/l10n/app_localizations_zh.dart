@@ -859,7 +859,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get galleryNoPhotos => '暂无照片';
 
   @override
-  String get galleryActionGradeShort => '调色';
+  String get galleryActionGradeShort => '处理';
 
   @override
   String get galleryDeleteSingleTitle => '删除这张照片？';
@@ -2493,6 +2493,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wmDockSpektrafilm => '胶片模拟';
 
   @override
+  String get wmDockRetouch => '精修消除';
+
+  @override
   String get wmDockGeometry => '裁切几何';
 
   @override
@@ -4033,7 +4036,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '接入你自己的视觉大模型密钥（BYOK），解锁 AI 实时取景构图与 AI 智能识图调色；密钥仅用系统硬件加密存储在本地。';
 
   @override
-  String get aiGuideModalTitle => 'Zync 3.0.1 · 配置 AI API Key 指南';
+  String get aiGuideModalTitle => 'AI API Key 配置指南';
 
   @override
   String get aiGuideModalSubtitle =>
@@ -4099,4 +4102,241 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pcFavoritesEmptyHint => '暂无收藏配方，点击配方卡片上的星标即可加入收藏';
+
+  @override
+  String get retouchSubPortrait => '人像精修';
+
+  @override
+  String get retouchSubErase => '魔法消除';
+
+  @override
+  String get retouchSubLiquify => '手推液化';
+
+  @override
+  String get retouchSubMatte => '抠图虚化';
+
+  @override
+  String get retouchModelsManage => '模型管理';
+
+  @override
+  String get retouchFaceDetecting => '正在离线检测 468 点人脸网格...';
+
+  @override
+  String retouchFaceDetected(int count) {
+    return '已识别 $count 张人脸 · 468 点网格就绪';
+  }
+
+  @override
+  String get retouchFaceNone => '未检测到人脸 · 已启用基础磨皮与降噪';
+
+  @override
+  String get retouchFaceUnavailable => '人脸网格仅支持手机端实时运行';
+
+  @override
+  String get retouchRedetectFace => '重检人脸';
+
+  @override
+  String get retouchSliderSkinSmooth => '自然磨皮';
+
+  @override
+  String get retouchSliderShine => '去油光';
+
+  @override
+  String get retouchSliderDenoise => '高感降噪';
+
+  @override
+  String get retouchSliderFaceSlim => '自然瘦脸';
+
+  @override
+  String get retouchSliderEyeEnlarge => '放大双眼';
+
+  @override
+  String get retouchSliderDarkCircle => '淡化黑眼圈';
+
+  @override
+  String get retouchSliderTeethWhiten => '牙齿亮白';
+
+  @override
+  String get retouchEraseEngineFast => '无痕点修（纹理合成）';
+
+  @override
+  String get retouchEraseEngineAi => 'AI 深度消除（LaMa）';
+
+  @override
+  String get retouchEraseModeBrush => '画笔涂抹';
+
+  @override
+  String get retouchEraseModeLasso => '套索圈选';
+
+  @override
+  String retouchEraseApplyAi(int count) {
+    return '立即 AI 消除 ($count)';
+  }
+
+  @override
+  String get retouchEraseUndoStroke => '撤回上一笔';
+
+  @override
+  String get retouchEraseBrushSize => '画笔大小';
+
+  @override
+  String get retouchEraseCanvasHint => '单指涂抹或圈选要消除的区域，双指捏合可放大精准操作';
+
+  @override
+  String get retouchZoomReset => '复位缩放';
+
+  @override
+  String get retouchPortraitCatSkin => '美肤匀净';
+
+  @override
+  String get retouchPortraitCatFeature => '五官精雕';
+
+  @override
+  String get retouchPortraitCatSculpt => '骨相美型';
+
+  @override
+  String get retouchPresetReset => '原图';
+
+  @override
+  String get retouchPresetNatural => '原生质感';
+
+  @override
+  String get retouchPresetPorcelain => '清透冷白';
+
+  @override
+  String get retouchPresetSculpted => '立体上镜';
+
+  @override
+  String get retouchPresetMenClean => '男士清爽';
+
+  @override
+  String get retouchSliderSkinWhiten => '冷白提亮';
+
+  @override
+  String get retouchSliderSkinRosy => '红润气色';
+
+  @override
+  String get retouchSliderNasolabial => '淡化法令纹';
+
+  @override
+  String get retouchSliderEyeBrighten => '亮眼眼神光';
+
+  @override
+  String get retouchSliderLipEnhance => '自然润唇';
+
+  @override
+  String get retouchSliderChinShrink => '精致小脸';
+
+  @override
+  String get retouchSliderNoseSlim => '立体瘦鼻';
+
+  @override
+  String get retouchModelConnecting => '正在测速匹配高速节点...';
+
+  @override
+  String get retouchLiquifyPush => '推拉';
+
+  @override
+  String get retouchLiquifyPinch => '收缩';
+
+  @override
+  String get retouchLiquifyBloat => '膨胀';
+
+  @override
+  String get retouchLiquifyRadius => '笔刷半径';
+
+  @override
+  String get retouchLiquifyStrength => '推拉力度';
+
+  @override
+  String get retouchLiquifyCanvasHint => '在上方照片上拖动即可微调轮廓';
+
+  @override
+  String get retouchMatteRunBtn => '一键智能抠图';
+
+  @override
+  String get retouchMatteRunning => '正在抠图提取主体...';
+
+  @override
+  String get retouchMatteReady => '主体遮罩已就绪';
+
+  @override
+  String get retouchMatteBokeh => '大光圈虚化';
+
+  @override
+  String get retouchMatteSubjectExp => '主体亮度';
+
+  @override
+  String get retouchMatteBgExp => '背景亮度';
+
+  @override
+  String get retouchMatteBgBokeh => '原图虚化';
+
+  @override
+  String get retouchMatteBgWhite => '纯白';
+
+  @override
+  String get retouchMatteBgGray => '浅灰';
+
+  @override
+  String get retouchMatteBgBlue => '证件蓝';
+
+  @override
+  String get retouchMatteBgTransparent => '透明';
+
+  @override
+  String retouchModelNotDownloaded(String sizeMb, String license) {
+    return '尚未下载端侧模型（约 $sizeMb MB · $license）';
+  }
+
+  @override
+  String get retouchModelDownloadBtn => '按需下载';
+
+  @override
+  String retouchModelDownloading(int percent) {
+    return '下载中 $percent%';
+  }
+
+  @override
+  String get retouchModelImportBtn => '导入本地模型';
+
+  @override
+  String get retouchModelDeleteBtn => '清理缓存';
+
+  @override
+  String get retouchModelDownloadedBadge => '已就绪';
+
+  @override
+  String get retouchModelManagerTitle => '端侧 AI 模型管理';
+
+  @override
+  String get retouchModelManagerSubtitle =>
+      '所有模型均按需下载至本机私有目录，不占用安装包体积；支持国内镜像与本地 .onnx/.ort 导入。';
+
+  @override
+  String retouchModelFailedToast(String error) {
+    return '模型下载或加载失败: $error';
+  }
+
+  @override
+  String get retouchProcessingHint => '正在精修渲染...';
+
+  @override
+  String get galleryCollageVideosSkippedToast =>
+      '已自动跳过视频文件，请至少选择 2 张静态照片（支持 JPG/PNG/NEF）';
+
+  @override
+  String get retouchPortraitSummary => '人像精修 · 14 项精雕';
+
+  @override
+  String get retouchMatteModnetTitle => 'MODNet 人像';
+
+  @override
+  String get retouchMatteModnetSub => '25 MB · 快速发丝';
+
+  @override
+  String get retouchMatteBirefTitle => 'BiRefNet 高精';
+
+  @override
+  String get retouchMatteBirefSub => '109 MB · 全品类物体';
 }
