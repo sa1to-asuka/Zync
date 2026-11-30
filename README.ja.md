@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Nikon Z シリーズ向けの無線／USB 連携・AI 撮影／補正・物理フィルム・ウォーターマークスタジオ。</strong>
+  <strong>Nikon Z シリーズ向けの無線／USB 連携・AI 撮影／補正・オンデバイス AI レタッチ＆消去・物理フィルム・ウォーターマークスタジオ。</strong>
 </p>
 
 <p align="center">
@@ -14,10 +14,10 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）の撮影から仕上げまでを一つの流れにまとめた、Flutter ＋ Kotlin/C++ 製のオープンソースフォトスタジオです。Wi-Fi PTP/IP（カメラ AP / STA モード両対応）または USB OTG PTP でカメラと直接通信し、メーカーアカウント、クラウドサービス、専用 SDK を一切必要としません。
+Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）の撮影から仕上げまでを一つの流れにまとめた、Flutter ＋ Kotlin/C++ 製のオープンソースフォトスタジオです。Wi-Fi PTP/IP（カメラ AP / LAN STA モード両対応）または USB OTG PTP でカメラと直接通信し、ライブビュー遠隔撮影、AI 構図コーチ、レジューム対応転送、カメラ内 `.NP3` ピクチャーコントロール 208 種＆クラウド 11 シーンサンプル、16-bit RAW・SpektraFilm 分光フィルム処理、オンデバイス AI レタッチ＆消去スタジオ（人物 14 項目ウェーブレット/468 点美肌、PatchMatch/LaMa マジック消去、ゆがみ補正、MODNet/BiRefNet FP16 切り抜き）、AI スマート補正、自由配置ウォーターマーク、JPG/NEF 混在コラージュまでを完結。メーカーアカウントや専用 SDK は一切不要です。
 
 - プロジェクト: <https://github.com/sa1to-asuka/Zync>
-- バージョン: `3.0.1`
+- バージョン: `3.2.0`
 - ライセンス: MIT
 - 主な対象プラットフォーム: Android（スマートフォン／タブレット 2 ペイン対応）
 - 対応言語: English / 简体中文 / 日本語
@@ -29,16 +29,17 @@ Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）
 | カメラ接続 | Wi-Fi PTP/IP（AP＋STA）、USB OTG PTP、BLE GPS `0x2007` 位置情報注入 |
 | AI 構図コーチ 2.0 | BYOK ビジョン／推論モデルが雑然とした画面から最適なトリミング範囲と縦横比を発見し、光線・構図・タイミングの助言、ワンタップ AF、露出/`.NP3` 同期を実行 |
 | 撮影台（ライブビュー） | ライブビュー、リモートシャッター、露出スライダー、タップ／マニュアルフォーカス、インターバル撮影、ブラケット撮影、カメラ内 HDR、録画制御、ピーキング、ゼブラ、ヒストグラム |
-| ギャラリー＆転送 | 撮影日時順の統合カード表示（JPG/NEF/NRW）、512 KB レジューム転送、`0x9431` 4 GiB 超動画転送、撮影同時転送、フォアグラウンド維持、コマ別ズーム＆パン対応コラージュ |
+| ギャラリー＆転送 | 撮影日時順の統合カード表示（JPG/NEF/NRW）、512 KB レジューム転送、`0x9431` 4 GiB 超動画転送、撮影同時転送、フォアグラウンド維持、ビューアから「現像」直通、JPG/PNG/NEF 混在対応コラージュ |
+| オンデバイス AI レタッチ | 人物美肌 14 項目（ML Kit 468 点顔メッシュ＋C++17 3 帯域ウェーブレット美肌＋5 プリセット）、マジック消去（マルチスケール PatchMatch テクスチャ合成＋LaMa 512 AI 消去、ブラシ／投げ縄、`1.0×–5.0×` ピンチ拡大、2.5× 拡大鏡ルーペ）、ゆがみ補正、MODNet/BiRefNet FP16 背景ボケ・切り抜き（ModelScope 優先＋6 スレッド分割高速オンデマンド取得） |
 | AI スマート補正 2.0 | 縮小プレビューと Zync 内蔵フィルター・SpektraFilm・プリセット一覧を AI に送り、最適な 3 案と微調整パラメーターを提案。長押し比較や自然言語微調整に対応 |
-| ウォーターマーク | 16 種類のテンプレート、詳細パラメータ編集、自由配置アートテキスト・SVG ロゴ、クラウド商用可中国語フォント、コンパクトプリセット帯、SpektraFilm 20 種物理フィルム |
-| ピクチャーコントロール | PTP/IP 経由で C1–C9 スロットの `.NP3`/`.NCP` を読み書き（Flexible Color 0310 変換対応）、257 点トーンカーブ確認 |
+| ウォーターマーク | 5 タブ統合ワークベンチ（フレーム／プリセット／フィルム／レタッチ／ジオメトリ）、16 種類のテンプレート、詳細パラメータ編集、自由配置アートテキスト・SVG ロゴ、クラウド商用可中国語フォント、SpektraFilm 20 種物理フィルム |
+| ピクチャーコントロール | 8 カテゴリ **208 種**の内蔵レシピ（`1dlut-z30-filters` 121 種収録）、「お気に入り」優先表示、**GitHub クラウド 11 シーン高精細サンプル**（APK 容量ゼロ、SHA-256 二層キャッシュ検証、Isolate 非同期ゼロ遅延描画）、PTP/IP 経由の C1–C9 読み書き（Flexible Color 0310 変換対応）と 257 点トーンカーブ確認 |
 | 動画エディター | マルチクリップタイムライン、`.cube` 3D LUT、キーフレーム、ウェーブフォーム／ベクトルスコープ／ヒストグラム、1080p/4K 書き出し |
-| 導入＆セキュリティ | API キー設定ガイド含む 4 ステップオンボーディング、Android Keystore（AES-256-GCM）暗号化保存、AP 接続時のモバイル回線バイパス、SHA-256 更新検証 |
+| 導入＆セキュリティ | 4 ステップオンボーディング、非侵入型オンデマンド API キー設定ガイド、Android Keystore（AES-256-GCM）暗号化保存、AP 接続時のモバイル回線バイパス、SHA-256 更新検証 |
 
 ## AI エンジン（BYOK）
 
-Zync 3.0.1 は **OpenAI 互換** と **Anthropic 互換** の双方に対応し、ご自身の API キーを登録して利用できます。
+Zync は **OpenAI 互換** と **Anthropic 互換** の双方に対応し、ご自身の API キーでクラウド **AI 構図コーチ** と **AI スマート補正** を利用できます（オンデバイスのオフライン ONNX Runtime / Google ML Kit レタッチ・消去モデルとは完全に独立して動作します）：
 
 - **クイックプリセット**: DeepSeek 公式、Alibaba Bailian (Qwen-VL)、Zhipu (GLM-4V)、SiliconFlow、Volcengine Ark、Google Gemini、OpenAI 公式、Anthropic Claude、OpenRouter、ローカル Ollama。
 - **カメラ AP 接続時のモバイル回線バイパス**: カメラの Wi-Fi AP に接続中も Android `CellularHttpBridge` で AI リクエストのみ 4G/5G 経由で送信し、カメラ接続を維持します。
@@ -48,7 +49,7 @@ Zync 3.0.1 は **OpenAI 互換** と **Anthropic 互換** の双方に対応し�
 
 ### Wi-Fi PTP/IP
 
-カメラが作成するアクセスポイントにスマートフォンを接続し、Zync からセッションを開始します。Command と Event に分かれた TCP チャネルを使用し、ポート、ハートビート間隔、セッション維持を設定できます。転送中のカメラ休止を減らすためのキープアライブにも対応しています。
+**カメラ AP モード**（カメラが作成するアクセスポイントへの直接接続）と **LAN STA モード**（`_ptp._tcp` Bonjour 検出と無線ペアリング手順による同一 LAN 内接続）の双方に対応します。Command と Event に分かれた TCP チャネルを使用し、ポート、ハートビート間隔、`0x000D` キープアライブ確認を設定して転送中のカメラ休止を防ぎます。
 
 ### USB PTP
 
@@ -87,7 +88,7 @@ Bluetooth Low Energy の LSS 経路は実験的機能で、既定では非表示
 - ファイル形式、サイズ、書き出し済み状態を表示し、重複ダウンロードを減らします。
 - EXIF の向きを反映し、ピンチズーム、ダブルタップズーム、下方向スワイプによる閉じる操作に対応します。
 - 接続中のカメラが対応している場合、ローカルまたはカメラ側のファイルを削除できます。
-- 選択した写真からコラージュを作成できます。
+- 画像ビューア右上の「現像」ボタンから編集スタジオへ即座に遷移でき、JPG / PNG / NEF（RAW）が混在した選択から自由にズーム・パンできるコラージュを作成できます（動画は自動スキップ）。
 
 ### 転送エンジン
 
@@ -103,24 +104,27 @@ Bluetooth Low Energy の LSS 経路は実験的機能で、既定では非表示
 
 ### ウォーターマークスタジオ
 
+- 誤スワイプを防止した横長 5 タブワークベンチ（**フレーム／プリセット／フィルム／レタッチ／ジオメトリ**）を採用し、スライダー調整やモデル選択中の意図しないページ切り替えを防ぎます。
 - ぼかし枠、ポラロイド風ペーパー、ダークグラス、雑誌風キャプション、フィルムパーフォレーション、グラデーションキャプション、ミニマルラインなど、16 種類のレイアウトを用意しています。
-- 枠の比率、アクセントカラー、カード色、角丸、不透明度、書体、余白を調整できます。
-- カメラ機種、レンズ、露出情報、撮影日を個別に表示または非表示にできます。
-- EXIF から機種、レンズ、絞り、シャッター速度、ISO、撮影日時を自動入力します。
-- 最大 2 行のカスタム文字を追加できます。
-- JPEG 画質は 95、92、85 の 3 段階から選択できます。
-- 書き出し時にサイズ、向き、機種、レンズ、露出、焦点距離、日時を EXIF に書き戻します。
+- 枠の比率、アクセントカラー、カード色、角丸、不透明度、書体、余白を調整でき、自由ドラッグ・拡大縮小・回転に対応したアート文字や SVG ブランドロゴレイヤーを配置できます（内蔵 SIL OFL 欧文 4 書体＋クラウド中国語アートフォント 6 書体）。
+- カメラ機種、レンズ、露出情報、GPS、撮影日を個別に表示／非表示でき、EXIF 自動読み込みと書き出し時の EXIF 書き戻しに対応（JPEG 95/92/85 および PNG 出力）。
 - 「フィルムプリセット」と「パラメーター調整」を統合した**プリセット調整**パネル：上部プリセットストリップ、折りたたみ式のパラメーターグループ、250ms のスムーズなプリセット遷移、自作プリセットの保存・名前変更・上書き・削除に対応。
 - **フィルムシミュレーション**は [spektrafilm](https://github.com/andreavolpato/spektrafilm) の物理エンジンを独立ネイティブ移植：20 種類の実フィルム、8 種類の印画紙、ネガ直接スキャン、実測 H&D 濃度曲線、DIR カプラー、ハレーション、銀塩粒子、引き伸ばし機のフィルターバランスに対応。
+
+### オンデバイス AI レタッチ＆消去スタジオ
+
+- **人物美肌レタッチ（3 カテゴリ × 14 項目調整 + 5 プリセット）**：Google ML Kit のオフライン 468 点 3D 顔メッシュと C++17 3 帯域ウェーブレット美肌パイプラインにより、毛穴の自然な質感を保ったまま肌トラブルやテカリを抑えます。**美肌均一**（ウェーブレット美肌・美白トーン・血色感・テカリ軽減・ノイズ低減）、**パーツ補正**（クマ軽減・ほうれい線軽減・瞳輝き・歯のホワイトニング・ナチュラルリップ）、**輪郭小顔**（小顔・アゴ先補正・デカ目・鼻筋すっきり）および 5 種プリセット（`元画像 / ナチュラル肌 / クール透明感 / 立体小顔 / メンズ清潔`）を搭載。
+- **マジック消去（テクスチャ合成＋LaMa AI）**：C++17 マルチスケール Coarse-to-Fine PatchMatch テクスチャ合成（オフライン・モデル不要でモザイク状のぼやけを防止）と ONNX Runtime `LaMa 512` の二系統エンジンを搭載。**ブラシ／投げ縄**切替、AI 複数ストローク一括適用、キャンバス **1.0×–5.0× ピンチ拡大・移動**、指位置を自動回避する **2.5× 拡大鏡ルーペ**に対応。
+- **ゆがみ補正**：押し出し・縮小・膨張の 3 種ブラシで、半径・強度を調節しながら細部の輪郭を微調整できます。
+- **被写体切り抜き＆背景ボケ（MODNet + BiRefNet FP16）**：`MODNet 人物（24.7 MB）` と汎用高精度 `BiRefNet 高精細 FP16（109.2 MB）` をサポート。被写体抽出後、背景ボケ強度・被写体露出・背景露出の調整や、白背景・グレー・証明写真ブルー・透過へのワンタップ切替が可能です。
+- **高速オンデマンドモデル管理**：大容量 AI モデルは APK に同梱せず、アプリ専用領域へオンデマンド保存します。`MODNet` と `BiRefNet FP16` は高速ミラー（ModelScope 等）を優先し、複数ミラー速度競合・**6 スレッド HTTP `Range` 分割並列ダウンロード**・`MB/s` リアルタイム速度表示・ローカル `.onnx/.ort` 読み込み・最大 10 ステップのアンドゥ／リドゥに対応。
 
 ### ピクチャーコントロール
 
 - PTP/IP（`0x90CC` / `0x90CD`）経由でカメラ内カスタムピクチャーコントロールを読み書きし、C1–C9 スロットへ書き込んで読み戻し検証します。
-- NP3/NCP レシピのローカルライブラリを管理し、ファイルマネージャー、WeChat、QQ からの読み込み、名前変更、共有、削除に対応します。
-- 1 スロットへの書き込み、または複数レシピの C1–C9 への一括割り当て書き込みに対応します。
-- 保存済みスロットをカメラの現在のピクチャーコントロール（`0xD200`）として有効化し、カメラ側スロットをスマートフォンへバックアップできます。
-- Flexible Color（0310）レシピを解析し、標準 NP3 へ変換してから書き込めます。
-- 内蔵サンプルシーンでレシピをプレビューし、左右ドラッグ比較、257 点トーンカーブ、全パラメーター調整に対応します。
+- 8 カテゴリ **208 種**の内蔵レシピ（`1dlut-z30-filters` 全 121 種を含む）、「お気に入り」優先表示・削除・ワンタップ復元、ローカル NP3/NCP ライブラリ管理（ファイル／WeChat／QQ 読み込み、名前変更、共有、C1–C9 一括割り当て）に対応します。
+- 保存済みスロットをカメラの現在のピクチャーコントロール（`0xD200`）として有効化、カメラ側スロットのバックアップ、Flexible Color（0310）レシピの標準 NP3 変換に対応します。
+- **GitHub クラウド 11 シーン高精細サンプル**（APK 容量増加ゼロ、バージョン＋SHA-256 二層キャッシュ整合、バックグラウンド `compute` Isolate 描画＋GPU `ColorMatrix` 即時切替によるゼロ遅延プレビュー）上で、左右ドラッグ比較と 257 点トーンカーブを確認できます。
 
 ### 動画エディター
 
@@ -154,7 +158,7 @@ Bluetooth Low Energy の LSS 経路は実験的機能で、既定では非表示
 
 - Nikon Z シリーズのミラーレスカメラを対象としています。
 - Android 7.0（API 24）以降。
-- Wi-Fi モードでは、スマートフォンをカメラが作成するアクセスポイントへ接続する必要があります。
+- Wi-Fi モードではカメラ AP ホットスポットおよび同一 LAN 上の STA ネットワーク接続（対応機種）に対応します。
 - USB モードでは、スマートフォンの OTG 対応と、カメラ側の標準 PTP Still Image インターフェースおよび Bulk IN/OUT エンドポイントが必要です。
 - 動作はカメラ機種、ファームウェア、ケーブル、Android の USB コントローラによって異なる場合があります。実機でのフィードバックを歓迎します。
 - iOS とデスクトップ環境は十分に検証されていません。
@@ -166,7 +170,7 @@ Zync は独立したサードパーティ製プロジェクトです。Nikon と
 - Dart 3.0 以降を含む Flutter SDK。プロジェクトの宣言上の最低バージョンは Flutter 3.10 です。
 - Android compile SDK 36。
 - JDK 17。
-- ネイティブ RAW 処理モジュール用の Android NDK `28.2.13676358`。
+- ネイティブ LibRaw・SpektraFilm・C++17 レタッチエンジン用の Android NDK `28.2.13676358` および CMake `3.22.1`。
 
 ## はじめに
 
@@ -179,17 +183,18 @@ flutter run
 
 ## ビルド
 
-スマートフォンには容量の小さい ABI 分割版（`arm64-v8a` 約 49 MB）を推奨します。`x86_64` を除いたデュアル ARM 版（約 75 MB）もビルド可能です。
+スマートフォンには容量の小さい ABI 分割版（`arm64-v8a` 約 95 MB、`armeabi-v7a` 約 80 MB）を推奨します。汎用 APK は約 224 MB です（大容量 ONNX モデルおよび 11 種のクラウドサンプル画像は APK に同梱せずオンデマンド取得します）。
 
 ```bash
 flutter build apk --release --split-per-abi
-flutter build apk --release --target-platform android-arm64,android-arm
+flutter build apk --release
 ```
 
 出力先:
 
 ```text
 build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -229,15 +234,16 @@ Android がインストールを拒否する場合:
 Zync は <https://github.com/sa1to-asuka/Zync/releases> を確認します。APK と SHA-256 ファイルを公開してください。
 
 ```text
-Zync-release-3.0.1.apk
-Zync-release-3.0.1-arm64-v8a.apk
-Zync-release-3.0.1.apk.sha256
+Zync-release-3.2.0.apk
+Zync-release-3.2.0-arm64-v8a.apk
+Zync-release-3.2.0-armeabi-v7a.apk
+Zync-release-3.2.0.apk.sha256
 ```
 
 チェックサムファイルの形式:
 
 ```text
-<sha256>  Zync-release-3.0.1.apk
+<sha256>  Zync-release-3.2.0.apk
 ```
 
 アプリ内アップデーターはインストール前にチェックサムを検証し、一致しない場合はインストールを中止します。
@@ -246,21 +252,25 @@ Zync-release-3.0.1.apk.sha256
 
 ```bash
 flutter test
-flutter analyze
+dart analyze
 ```
 
 ## プロジェクト構成
 
 ```text
 zync/
-├── assets/icons/              アプリアイコン
-├── android/                   Android ホスト、USB PTP、BLE、ネイティブ RAW モジュール
+├── assets/
+│   ├── fonts/               内蔵欧文アートフォント
+│   ├── icons/               アプリアイコン・カメラブランド SVG ロゴ
+│   └── recipes/             内蔵 NP3 / 1dlut-z30-filters レシピ集
+├── cloud_assets/pc_preview/ GitHub ホストの 11 シーン高精細サンプル画像とマニフェスト
+├── android/                 Android ホスト、USB PTP、BLE、ONNX/ML Kit 連携、C++ RAW/レタッチエンジン
 ├── lib/
-│   ├── core/                  定数、設定、テーマ、共通ユーティリティ
-│   ├── protocol/              PTP/IP、USB PTP、カメラドライバー層
-│   ├── engine/                転送、編集、ウォーターマーク、動画、更新ロジック
-│   └── ui/                    画面、ウィジェット、レスポンシブナビゲーション
-├── test/                      単体テストとウィジェットテスト
+│   ├── core/                定数、設定、テーマ、共通ユーティリティ
+│   ├── protocol/            PTP/IP、USB PTP、カメラドライバー層
+│   ├── engine/              転送、AI、オンデバイス補正、ピクチャーコントロール、ウォーターマーク、動画、更新ロジック
+│   └── ui/                  画面、ウィジェット、レスポンシブナビゲーション
+├── test/                    単体・ウィジェット・デザイン整合性テスト
 ├── docs/                      プロトコル資料とリリースノート
 └── pubspec.yaml
 ```
@@ -286,7 +296,7 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 
 | プロジェクト | 用途 | ライセンス |
 | --- | --- | --- |
-| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | 画像処理、フィルター、編集 UI の参考 | Apache-2.0 |
+| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | 画像処理、フィルター、オンデバイス ONNX モデル管理、LaMa 消去および切り抜き設計の参考 | Apache-2.0 |
 | [Recipe Lab](https://github.com/voxivoid/recipe-lab-sony-pmca) | カラーレシピとフィルムルックのデータ構造の参考 | GPL-3.0 |
 | [Spektrafilm](https://github.com/andreavolpato/spektrafilm) | 独立ネイティブ分光フィルムエンジン：H&D 濃度曲線、DIR カプラー、ハレーション、銀塩粒子、印画紙処理 | コード GPL-3.0 / プロファイル CC BY-SA 4.0 |
 | [NICO](https://github.com/haecksenwerk/nico) | USB ライブビュー、フォーカスポイント選択、露出プロパティ読み書きの参考 | MIT |
@@ -316,7 +326,10 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 | [openai-openapi](https://github.com/openai/openai-openapi) | Zync BYOK AI 撮影支援・スマート補正用 OpenAI 互換マルチモーダル視覚 API 仕様の参考 | MIT |
 | [anthropic-sdk-python](https://github.com/anthropics/anthropic-sdk-python) | Zync BYOK AI 撮影支援・スマート補正用 Anthropic Messages API プロトコルの参考 | Apache-2.0 |
 | [Google Fonts · English Artistic Fonts](https://github.com/google/fonts) | Playfair Display / Cinzel / Caveat / JetBrains Mono 内蔵欧文フォント | SIL OFL-1.1 |
-| [LXGW WenKai / Zhuque Fangsong / ZCOOL](https://github.com/lxgw/LxgwWenKai) | クラウドオンデマンド中国語アートフォント群 | SIL OFL-1.1 |
+| [LXGW WenKai / Zhuque Fangsong / ZCOOL / Ma Shan Zheng](https://github.com/lxgw/LxgwWenKai) | クラウドオンデマンド中国語アートフォント群 | SIL OFL-1.1 |
+| [LaMa (Large Mask Inpainting)](https://github.com/advimman/lama) | 高解像度フーリエ畳み込み画像補完モデル（AI マジック消去用にオンデマンド取得） | Apache-2.0 |
+| [MODNet](https://github.com/ZHKKKe/MODNet) | 軽量リアルタイム人物切り抜き＆髪の毛分離モデル（大口径ボケ・背景変更用にオンデマンド取得） | Apache-2.0 |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | 高精度二分割被写体セグメンテーションモデル（全ジャンル被写体切り抜き用にオンデマンド取得） | MIT |
 
 ### ピクチャーコントロールのレシピとプレビュー素材
 
@@ -348,6 +361,8 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 | [archive](https://github.com/brendan-duncan/archive) | NP3/NCP レシピパックおよびフォントアーカイブの ZIP 解凍処理 | MIT |
 | [flutter_localizations](https://github.com/flutter/flutter/tree/master/packages/flutter_localizations) | 多言語ローカライズ委譲とリソース読み込み | BSD-3-Clause |
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material トランジション（FadeThrough / SharedAxis） | BSD-3-Clause |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android オンデバイスニューラルネット推論ランタイム（XNNPACK） | MIT |
+| [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | オフライン 468 点 3D 顔メッシュ検出（人物美肌・小顔・デカ目補正を駆動） | Apache-2.0 |
 
 同じ謝辞データは、アプリ内の **設定 → Zync について → プロジェクトとライセンス → オープンソース謝辞** でも確認できます。ライセンスが宣言されていないプロジェクトは、その事実を明記し、オープンソースライセンス付きとして扱いません。
 

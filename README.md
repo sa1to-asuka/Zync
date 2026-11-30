@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Nikon Z-series wireless/USB tethering, AI framing &amp; grading, spectral film, and watermark studio.</strong>
+  <strong>Nikon Z-series wireless/USB tethering, AI framing &amp; grading, on-device AI retouch, spectral film, and watermark studio.</strong>
 </p>
 
 <p align="center">
@@ -14,10 +14,10 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, in-camera `.NP3` Picture Control slots, 16-bit RAW & SpektraFilm optical processing, AI Smart Color Grading, free-drag watermark layers, and pan/zoom photo collages.
+Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.0.1`
+- Version: `3.2.0`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -29,16 +29,17 @@ Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon
 | Camera connection | Wi-Fi PTP/IP (AP + STA modes), USB OTG PTP, and BLE GPS `0x2007` coordinate sync |
 | AI Live-View Coach 2.0 | BYOK vision/reasoning models highlight the best cropped composition (`portrait`/`landscape`) inside cluttered scenes, offer actionable lighting/timing tips, one-tap AF on subject, and exposure/`.NP3` sync |
 | Capture | Live view, remote shutter, exposure sliders, tap-to-focus, manual focus, interval shooting, focus bracketing, exposure bracketing, HDR, recording control, peaking, zebra & histogram |
-| Gallery & Transfer | Date-sorted unified storage card view for JPG/NEF/NRW, 512 KB resumable partial downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, and pan/zoom collage studio |
+| Gallery & Transfer | Date-sorted unified storage card view for JPG/NEF/NRW, 512 KB resumable partial downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, quick **Process** entry from the viewer, and mixed JPG/PNG/NEF pan/zoom collage studio |
+| On-Device AI Retouch | 14 portrait controls (ML Kit 468-point face mesh + C++17 3-band wavelet skin smoothing + 5 presets), Magic Erase (multi-scale PatchMatch texture synthesis + LaMa 512 AI inpainting, brush/lasso, `1.0×–5.0×` pinch-zoom, 2.5× magnifier loupe), interactive Liquify, and MODNet/BiRefNet FP16 matting with ModelScope-first 6-thread parallel downloads |
 | AI Smart Color Grading 2.0 | Sends a fast downscaled preview and Zync's built-in filter, SpektraFilm & preset catalog to AI for top 3 curated recipes with per-photo fine-tuning, hold-to-compare, and natural-language refinement |
-| Watermark studio | 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
-| Picture Control studio | Read/write custom `.NP3`/`.NCP` slots C1–C9 over PTP/IP, Flexible Color (`0310`) conversion, and 257-point tone curve previews |
+| Watermark studio | 5-tab studio (`Frames / Presets / Film / Retouch / Geometry`), 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
+| Picture Control studio | 208 built-in recipes across 8 categories (including 121 `1dlut-z30-filters` recipes), **Favorites** filter & pin-to-top, 11 GitHub-hosted cloud preview scenes (zero APK bloat, SHA-256 dual-layer cache invalidation, zero-lag Isolate rendering), PTP/IP C1–C9 read/write, Flexible Color (`0310`) conversion, and 257-point curve previews |
 | Video editor | Multi-clip timeline, `.cube` 3D LUT grading, keyframes, waveform/vectorscope/RGB parade/histogram, and 1080p/4K export |
-| Security & Onboarding | 4-step onboarding including API Key setup tutorial, Android Keystore (AES-256-GCM) key vault, cellular bypass in camera AP, and SHA-256 release verification |
+| Security & Onboarding | 4-step onboarding, non-intrusive on-demand AI API Key setup tutorial, Android Keystore (AES-256-GCM) key vault, cellular bypass in camera AP, and SHA-256 release verification |
 
 ## AI Engine (BYOK)
 
-Zync 3.0.1 supports both **OpenAI-compatible** and **Anthropic-compatible** endpoints with user-supplied API keys:
+Zync supports both **OpenAI-compatible** and **Anthropic-compatible** endpoints with user-supplied API keys for cloud **AI Composition Coach** and **AI Smart Color Grading** (strictly decoupled from the offline ONNX Runtime / Google ML Kit retouch & inpainting models):
 
 - **Quick provider templates**: DeepSeek Official, Alibaba Bailian (Qwen-VL), Zhipu (GLM-4V), SiliconFlow, Volcengine Ark, Google Gemini, OpenAI Official, Anthropic Claude, OpenRouter, and local Ollama.
 - **Cellular Bypass on Camera AP**: Android `CellularHttpBridge` routes single AI HTTP calls over mobile data when the phone is joined to a camera's offline Wi-Fi hotspot without breaking PTP/IP.
@@ -49,7 +50,7 @@ Zync 3.0.1 supports both **OpenAI-compatible** and **Anthropic-compatible** endp
 
 ### Wi-Fi PTP/IP
 
-Join the access point created by the camera, then connect from Zync. The Wi-Fi transport uses separate command and event TCP channels, configurable port and heartbeat settings, and a keep-alive path intended to prevent the camera from sleeping during a session.
+Supports both **camera AP mode** (join the access point created by the camera) and **LAN STA mode** (discover and pair over `_ptp._tcp` Bonjour on the same local network). The Wi-Fi transport uses separate command and event TCP channels, configurable port and heartbeat settings, and `0x000D` keep-alive probing intended to prevent the camera from sleeping during a session.
 
 ### USB PTP
 
@@ -88,7 +89,7 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 - Show file type, size, and exported state to reduce duplicate downloads.
 - Apply EXIF orientation and browse large images with pinch zoom, double-tap zoom, and pull-to-close gestures.
 - Delete local or camera-side items when supported by the connected camera.
-- Create collages from selected photos.
+- Jump straight from the image viewer via the **Process** action, and create pan/zoom collages from mixed JPG / PNG / NEF (RAW) selections (videos are automatically skipped).
 
 ### Transfer engine
 
@@ -104,24 +105,27 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 
 ### Watermark studio
 
+- Built around a swipe-guarded 5-tab editing dock (**Frames / Presets / Film / Retouch / Geometry**), preventing accidental tab switches while dragging sliders or switching AI models.
 - Choose from 16 gallery-oriented watermark layouts, including blurred borders, Polaroid paper, dark glass, editorial caption, film perforation, gradient caption, and minimal line styles.
-- Adjust border scale, accent color, card color, corner radius, opacity, typography, and spacing.
-- Toggle camera model, lens, exposure settings, and capture date independently.
-- Read EXIF values and populate watermark fields automatically.
-- Add up to two custom text lines.
-- Export a high-quality JPEG at 95, 92, or 85 quality.
-- Write dimensions, orientation, camera, lens, exposure, focal length, and timestamp back to the exported EXIF block.
+- Adjust border scale, accent color, card color, corner radius, opacity, typography, and spacing, and place free-drag, scalable, rotatable artistic text and SVG brand emblem layers (4 bundled SIL OFL English fonts + 6 cloud-downloadable Chinese artistic fonts).
+- Toggle camera model, lens, exposure settings, GPS metadata, and capture date independently; read EXIF automatically and write dimensions, orientation, camera, lens, exposure, focal length, and timestamp back on export (JPEG 95/92/85 or lossless PNG).
 - Merge film presets and manual adjustments into one **Presets** panel: horizontal preset strip, collapsible slider groups, animated preset transitions, and personal presets with save, rename, overwrite, and delete.
 - **Film Simulation** uses a standalone native port of the [spektrafilm](https://github.com/andreavolpato/spektrafilm) spectral engine: 20 real film profiles, 8 print papers, negative direct scan, measured H&D density curves, DIR couplers, halation, silver-halide grain, and enlarger filter balance.
+
+### On-Device AI Retouch Studio
+
+- **Portrait Retouch (3 categories × 14 studio controls + 5 presets)**: Uses offline Google ML Kit 468-point 3D Face Mesh landmarks and a C++17 3-band wavelet skin pipeline that flattens mid-frequency blemishes while preserving natural micro-pore texture. Covers **Skin** (smooth, cool whiten, rosy, de-shine, denoise), **Features** (dark circle, nasolabial softening, eye brighten, teeth whiten, lip enhance), **Sculpt** (face slim, chin shrink, eye enlarge, nose slim), and one-tap presets (`Reset / Natural / Porcelain / Sculpted / Men Clean`).
+- **Magic Erase (PatchMatch + LaMa AI)**: Dual engines featuring C++17 multi-scale coarse-to-fine PatchMatch exemplar texture synthesis (offline, zero model required, avoiding mosaic blur) and ONNX Runtime `LaMa 512` inpainting. Supports **Brush** and **Lasso** modes, queued multi-stroke AI confirmation, **1.0×–5.0× pinch-zoom & pan**, and an auto-dodging **2.5× floating magnifier loupe**.
+- **Liquify**: Interactive push, pinch, and bloat warps with adjustable radius and strength alongside zoom inspection.
+- **Subject Matting & Bokeh (MODNet + BiRefNet FP16)**: Extract subjects with `MODNet Portrait (24.7 MB)` or universal `BiRefNet HD FP16 (109.2 MB)`, adjust aperture bokeh, subject exposure, and background exposure, or swap to white, light gray, ID blue, or transparent backgrounds.
+- **Fast On-Demand Model Manager**: Large AI models are never bundled in the APK. `MODNet` and `BiRefNet FP16` prioritize ModelScope mirrors with concurrent mirror speed racing, **6-thread HTTP `Range` parallel chunk downloads**, live `MB/s` speed telemetry, local `.onnx/.ort` file import, and a 10-step undo/redo history.
 
 ### Picture Control studio
 
 - Read and write in-camera custom Picture Controls over PTP/IP (`0x90CC` / `0x90CD`) into slots C1–C9, with read-back verification.
-- Manage a local NP3/NCP recipe library; import from Files, WeChat, or QQ, then rename, share, or delete recipes.
-- Write one recipe to a single slot or batch-assign recipes across C1–C9.
-- Activate a stored slot as the camera's current Picture Control (`0xD200`) and back up camera slots to the phone.
-- Parse Flexible Color (0310) recipes and convert them to standard NP3 before writing.
-- Preview recipes on bundled sample scenes with a draggable before/after split, a 257-point tone curve, and full parameter controls.
+- Includes **208 built-in recipes** across 8 categories (incorporating all 121 community/tonal recipes from `1dlut-z30-filters`), **Favorites** pin-to-top filtering, quick remove & restore, and local NP3/NCP library management (import from Files/WeChat/QQ, rename, share, or batch-assign across C1–C9).
+- Activate a stored slot as the camera's current Picture Control (`0xD200`), back up camera slots to the phone, and parse Flexible Color (`0310`) recipes into standard NP3 before writing.
+- Preview recipes on **11 GitHub-hosted cloud sample scenes** (zero APK size overhead, dual-layer revision + SHA-256 cache validation, background `compute` Isolate rendering + GPU `ColorMatrix` instant switching) with a draggable before/after split and a 257-point tone curve.
 
 ### Video editor
 
@@ -155,7 +159,7 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 
 - Intended for Nikon Z-series mirrorless cameras.
 - Android 7.0 (API 24) or later.
-- Wi-Fi mode requires the phone to join the access point created by the camera.
+- Wi-Fi mode supports both camera AP hotspots and LAN STA networks (on cameras supporting wireless LAN pairing).
 - USB mode requires OTG support and a camera that exposes a standard PTP Still Image interface with Bulk IN/OUT endpoints.
 - Behavior can vary by camera model, firmware, cable, and Android USB controller. Real-device feedback is welcome.
 - iOS and desktop targets have not been fully validated.
@@ -167,7 +171,7 @@ Zync is an independent third-party project. It is not affiliated with Nikon, doe
 - Flutter with Dart 3.0 or later. The project declares Flutter 3.10 or later.
 - Android SDK with compile SDK 36.
 - JDK 17.
-- Android NDK `28.2.13676358` for the native RAW processing module.
+- Android NDK `28.2.13676358` and CMake `3.22.1` for the native LibRaw, SpektraFilm, and C++17 Retouch engines.
 
 ## Getting started
 
@@ -180,17 +184,18 @@ flutter run
 
 ## Build
 
-Recommended for phones: build split-per-ABI APKs (`arm64-v8a` ~49 MB), or build an ARM-only universal APK (`android-arm64,android-arm` ~75 MB, omitting emulator `x86_64`):
+Recommended for phones: build split-per-ABI APKs (`arm64-v8a` ~95 MB, `armeabi-v7a` ~80 MB), or a universal APK (~224 MB). Large ONNX retouch models and 11 Picture Control sample images are downloaded on demand rather than bundled into the APK:
 
 ```bash
 flutter build apk --release --split-per-abi
-flutter build apk --release --target-platform android-arm64,android-arm
+flutter build apk --release
 ```
 
 Outputs are written to:
 
 ```text
 build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -217,7 +222,7 @@ Fill in the generated passwords and paths in `android/key.properties`. Both the 
 
 ### Installation troubleshooting
 
-Three APKs are produced: `Zync-release-<ver>-arm64-v8a.apk` (recommended for modern 64-bit phones), `Zync-release-<ver>.apk` (dual-ARM universal), and `Zync-release-<ver>-armeabi-v7a.apk` (older 32-bit devices).
+Three APKs are produced: `Zync-release-<ver>-arm64-v8a.apk` (recommended for modern 64-bit phones), `Zync-release-<ver>.apk` (universal), and `Zync-release-<ver>-armeabi-v7a.apk` (older 32-bit devices).
 
 If Android refuses to install:
 
@@ -230,15 +235,16 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.0.1.apk
-Zync-release-3.0.1-arm64-v8a.apk
-Zync-release-3.0.1.apk.sha256
+Zync-release-3.2.0.apk
+Zync-release-3.2.0-arm64-v8a.apk
+Zync-release-3.2.0-armeabi-v7a.apk
+Zync-release-3.2.0.apk.sha256
 ```
 
 The checksum file should contain the hash and filename:
 
 ```text
-<sha256>  Zync-release-3.0.1.apk
+<sha256>  Zync-release-3.2.0.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.
@@ -247,22 +253,26 @@ The in-app updater verifies the checksum before installation and refuses to inst
 
 ```bash
 flutter test
-flutter analyze
+dart analyze
 ```
 
 ## Project layout
 
 ```text
 zync/
-├── assets/icons/              Application icon assets
-├── android/                   Android host, USB PTP, BLE, and native RAW module
+├── assets/
+│   ├── fonts/               Bundled English artistic fonts
+│   ├── icons/               Application icon & camera brand SVG emblems
+│   └── recipes/             Built-in NP3 & 1dlut-z30-filters recipe catalogs
+├── cloud_assets/pc_preview/ 11 GitHub-hosted Picture Control cloud sample photos + manifest
+├── android/                 Android host, USB PTP, BLE, ONNX/ML Kit bridge & C++ RAW/Retouch engines
 ├── lib/
-│   ├── core/                  Constants, settings, theme, and utilities
-│   ├── protocol/              PTP/IP, USB PTP, and camera driver layers
-│   ├── engine/                Transfer, editing, watermark, video, and update logic
-│   └── ui/                    Screens, widgets, and adaptive navigation
-├── test/                      Unit and widget tests
-├── docs/                      Protocol and release notes
+│   ├── core/                Constants, settings, theme, and utilities
+│   ├── protocol/            PTP/IP, USB PTP, and camera driver layers
+│   ├── engine/              Transfer, AI, on-device retouch, Picture Control, watermark, video & update logic
+│   └── ui/                  Screens, widgets, and adaptive navigation
+├── test/                    Unit, widget, and design consistency gate tests
+├── docs/                    Protocol and release notes
 └── pubspec.yaml
 ```
 
@@ -287,7 +297,7 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 
 | Project | Purpose | License |
 | --- | --- | --- |
-| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | Image processing, filters, and editor interaction reference | Apache-2.0 |
+| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | Image processing, filters, on-device ONNX model management, LaMa inpainting, and matting architecture reference | Apache-2.0 |
 | [Recipe Lab](https://github.com/voxivoid/recipe-lab-sony-pmca) | Color-recipe and film-look data structure reference | GPL-3.0 |
 | [Spektrafilm](https://github.com/andreavolpato/spektrafilm) | Standalone native spectral film engine: H&D density curves, DIR couplers, halation, silver-halide grain, print paper rendering | Code GPL-3.0 / profiles CC BY-SA 4.0 |
 | [NICO](https://github.com/haecksenwerk/nico) | USB live view, focus-point selection, and exposure property read/write reference | MIT |
@@ -317,7 +327,10 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [openai-openapi](https://github.com/openai/openai-openapi) | OpenAI-compatible multimodal vision API specification reference for Zync BYOK AI Coach & Grading | MIT |
 | [anthropic-sdk-python](https://github.com/anthropics/anthropic-sdk-python) | Anthropic Messages API protocol reference for Zync BYOK AI Coach & Grading | Apache-2.0 |
 | [Google Fonts · English Artistic Fonts](https://github.com/google/fonts) | Bundled Playfair Display, Cinzel, Caveat & JetBrains Mono typefaces | SIL OFL-1.1 |
-| [LXGW WenKai / Zhuque Fangsong / ZCOOL](https://github.com/lxgw/LxgwWenKai) | On-demand cloud Chinese artistic fonts (LXGW WenKai, Zhuque Fangsong, ZCOOL XiaoWei, etc.) | SIL OFL-1.1 |
+| [LXGW WenKai / Zhuque Fangsong / ZCOOL / Ma Shan Zheng](https://github.com/lxgw/LxgwWenKai) | On-demand cloud Chinese artistic fonts (LXGW WenKai, Zhuque Fangsong, ZCOOL XiaoWei, etc.) | SIL OFL-1.1 |
+| [LaMa (Large Mask Inpainting)](https://github.com/advimman/lama) | High-resolution Fourier convolution image inpainting model (on-demand download for AI magic erase) | Apache-2.0 |
+| [MODNet](https://github.com/ZHKKKe/MODNet) | Lightweight real-time portrait & hair matting model (on-demand download for aperture bokeh & background swap) | Apache-2.0 |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | High-precision bilateral dichotomous image segmentation model (on-demand download for universal subject matting) | MIT |
 
 ### Picture Control recipes and preview material
 
@@ -349,6 +362,8 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [archive](https://github.com/brendan-duncan/archive) | ZIP archive extraction for recipe packs & font bundles | MIT |
 | [flutter_localizations](https://github.com/flutter/flutter/tree/master/packages/flutter_localizations) | Localization delegates & multi-language resource loading | BSD-3-Clause |
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material motion transitions (FadeThrough / SharedAxis) | BSD-3-Clause |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | On-device neural network inference runtime for Android (XNNPACK) | MIT |
+| [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | Offline 468-point 3D face mesh detection driving portrait retouch & sculpt | Apache-2.0 |
 
 The same acknowledgement data is available in the app under **Settings → About Zync → Project & Licenses → Open-source Acknowledgements**. Projects without a declared license are listed for transparency and are not described as open source.
 

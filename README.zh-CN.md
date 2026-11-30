@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>面向尼康 Z 系列的无线/有线联机、AI 取景与调色、物理胶片与水印工坊。</strong>
+  <strong>面向尼康 Z 系列的无线/有线联机、AI 取景与调色、端侧 AI 精修消除、物理胶片与水印工坊。</strong>
 </p>
 
 <p align="center">
@@ -14,10 +14,10 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、机内 `.NP3` 优化校准写入、16-Bit RAW 与物理胶片调色、AI 智能识图调色、自由排版艺术水印与拼图导出。全程无需厂商账号或专用闭源 SDK。
+Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.0.1`
+- 当前版本：`3.2.0`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -29,16 +29,17 @@ Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站
 | 相机连接 | Wi-Fi PTP/IP（AP 直连 + STA 局域网）、USB OTG PTP、BLE 蓝牙 GPS 0x2007 定位注入 |
 | AI 取景指导 2.0 | BYOK 视觉/推理大模型识图分析，框选杂乱画面中最值得拍的局部构图与横竖屏比例，提供光影/机位/抓拍时机建议、一键对焦与曝光/.NP3 同步 |
 | 拍摄台（实时取景） | 实时图传、触控/手动对焦、曝光三要素、包围曝光、焦点堆叠、机内 HDR、间隔拍摄、录像控制、峰值对焦、斑马纹与直方图 |
-| 相机相册 & 传输 | 支持多存储卡统一视图按拍摄时间倒序浏览 JPG/NEF/NRW、内嵌预览秒开、512 KB 断点续传、`0x9431` 4 GiB+ 视频传输、边拍边传、前景保活与拼图工坊（支持每格独立拖拽缩放） |
+| 相机相册 & 传输 | 支持多存储卡统一视图按拍摄时间倒序浏览 JPG/NEF/NRW、内嵌预览秒开、512 KB 断点续传、`0x9431` 4 GiB+ 视频传输、边拍边传、前景保活、大图快捷「处理」及支持 JPG/PNG/NEF 混选的自由缩放拖拽拼图 |
+| 端侧精修消除 | 人像 14 项精雕（ML Kit 468 点人脸网格 + C++17 三频段小波磨皮 + 5 套预设）、魔法消除（多尺度 PatchMatch 纹理合成 + LaMa 512 AI 去路人、画笔/套索、1.0×–5.0× 双指缩放与 2.5× 实时放大镜）、手推液化、MODNet/BiRefNet FP16 主体抠图虚化，支持国内 ModelScope 优先与 6 线程分块高速按需下载 |
 | AI 智能调色 2.0 | 将压缩画面与 Zync 大师滤镜 / SpektraFilm 物理胶片 / 内置预设目录发送给 AI，精选 Top 3 中文方案及本图微调参数，支持长按对比原图与自然语言微调 |
-| 水印工坊 & 调色 | 16 款画廊模板、EXIF 自动解析与详细参数编辑、自由拖拽与旋转艺术字/SVG 标识图层、云端免费商用中文字体、紧凑流式预设与 20 款 SpektraFilm 光学胶片模拟 |
-| 色彩优化工作室 | 通过 PTP/IP 读写机内 C1–C9 自定义 `.NP3`/`.NCP` 优化校准（含 Flexible Color 0310 转码）、实时 257 点曲线预览 |
+| 水印工坊 & 调色 | 横向 5 栏后期工作台（画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 裁切几何）、16 款画廊模板、EXIF 自动解析与详细参数编辑、自由拖拽旋转艺术字/SVG 标识图层、云端免费商用中文字体、20 款 SpektraFilm 光学胶片模拟 |
+| 色彩优化工作室 | 内置 **208 套** 8 大分类配方（含 121 套 `1dlut-z30-filters` 配方）、支持「我的收藏」置顶筛选、**11 场景云端高清样片**（APK 零占用、SHA-256 双层缓存刷新与后台 Isolate 零卡顿预览），支持 PTP/IP 读写机内 C1–C9 槽位（含 Flexible Color 0310 转码）与 257 点曲线预览 |
 | 视频编辑器 | 多段剪辑时间线、`.cube` 3D LUT、色轮/关键帧调色、波形/矢量/直方图监看与 H.264/HEVC 4K 导出 |
-| 系统体验 | 4 步首次启动引导（含 API Key 配置教程）、AP 热点下 4G/5G 蜂窝穿透、Android Keystore 硬件加密密钥库、GitHub Release SHA-256 校验更新 |
+| 系统体验 | 4 步首次启动引导、按需非打扰式 AI API Key 配置指南（设置页内直达添加档案）、AP 热点下 4G/5G 蜂窝穿透、Android Keystore 硬件加密密钥库、GitHub Release SHA-256 校验更新 |
 
 ## AI 引擎（BYOK 自带密钥）
 
-Zync 3.0.1 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态接口客户端，支持用户填入自己的 API Key：
+Zync 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态接口客户端，支持用户填入自己的 API Key 驱动云端「AI 取景指导」与「AI 智能调色」（与端侧离线 ONNX Runtime / Google ML Kit 人像精修及魔法消除完全解耦、互不依赖）：
 
 - **快捷服务商模板**：一键填入 DeepSeek 官方、阿里云百炼（Qwen-VL）、智谱清言（GLM-4V）、硅基流动（SiliconFlow）、火山方舟（豆包视觉）、Google Gemini、OpenAI 官方、Anthropic Claude、OpenRouter 与本地局域网 Ollama。
 - **相机热点蜂窝穿透**：当手机连接相机纯内网 Wi-Fi AP 时，可通过 Android 原生 `CellularHttpBridge` 单请求借道 4G/5G 移动数据调用云端 AI，不打断相机 PTP 连接。
@@ -49,7 +50,7 @@ Zync 3.0.1 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态�
 
 ### Wi-Fi PTP/IP
 
-手机先加入相机创建的无线热点，再从 Zync 建立连接。Wi-Fi 传输使用独立的 Command 与 Event TCP 通道，并支持配置端口、心跳间隔和会话保活，以降低相机在传输过程中休眠的概率。
+支持两种连接方式：**相机热点（AP 直连）**由手机直接加入相机开启的 Wi-Fi 热点，以及 **局域网（STA 配对）**通过 `_ptp._tcp` Bonjour 发现与无线配对握手序列接入已有局域网。Wi-Fi 传输使用独立的 Command 与 Event TCP 通道，支持配置端口、心跳间隔与 `0x000D` 探活保活，以降低相机在传输过程中休眠的概率。
 
 ### USB PTP
 
@@ -88,7 +89,7 @@ Zync 3.0.1 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态�
 - 显示文件类型、大小和已导出状态，减少重复下载。
 - 根据 EXIF 方向正确显示照片，支持双指缩放、双击缩放与下拉关闭。
 - 在相机能力支持时删除本地或相机侧文件。
-- 将多张照片合成为拼图。
+- 大图查看器右上角提供「处理」快捷入口，一键直达后期工作台；支持从 JPG / PNG / NEF（RAW）混选照片创建自由拖拽缩放拼图，并自动跳过视频文件。
 
 ### 传输引擎
 
@@ -104,24 +105,28 @@ Zync 3.0.1 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态�
 
 ### 水印工坊
 
+- 采用防误滑的横向 5 栏后期工作台（**画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 裁切几何**），调节滑杆或切换模型时不会误切标签页。
 - 提供 16 款画廊风格模板，包括高斯虚化边框、拍立得相纸、暗色玻璃、杂志字幕、胶片齿孔、渐变字幕和极简细线等样式。
-- 可调整边框比例、强调色、卡片底色、圆角、透明度、字体与间距。
-- 分别控制机型、镜头、曝光参数和拍摄日期的显示状态。
-- 从 EXIF 自动读取机身、镜头、光圈、快门、ISO 与拍摄时间。
-- 支持最多两行自定义文字。
-- 提供 95、92、85 三档 JPEG 导出质量。
-- 将尺寸、方向、机型、镜头、曝光、焦距与时间写回导出图片的 EXIF。
+- 可调整边框比例、强调色、卡片底色、圆角、透明度、字体与间距，并支持自由拖拽、缩放与旋转艺术文字与 SVG 品牌标识图层（内置 4 款 SIL OFL 英文字体 + 云端按需下载 6 款免费商用艺术中文字体）。
+- 分别控制机型、镜头、曝光参数、拍摄日期与地理信息的显示状态，从 EXIF 自动读取机身、镜头、光圈、快门、ISO 与拍摄时间，并在导出时写回 EXIF 块。
+- 提供 95、92、85 三档 JPEG 导出质量及 PNG 无损/透明输出。
 - 将「胶片滤镜」与「参数精调」合并为统一的**预设调节**面板：顶部预设流、可折叠分组滑块、预设切换 250ms 平滑过渡，并支持自建预设的保存、重命名、覆盖与删除。
 - **胶片模拟**使用独立的原生 [spektrafilm](https://github.com/andreavolpato/spektrafilm) 光谱引擎移植：20 款真实底片、8 种印相纸、负片直扫，包含实测 H&D 密度曲线、DIR 抑制剂、红光晕、银盐颗粒与放大机滤色配光。
+
+### 端侧精修消除工作室
+
+- **人像精修（3 大分类 × 14 项精雕参数 + 5 套一键预设）**：通过 Google ML Kit 离线 468 点 3D 人脸网格精确定位面部区域，结合 C++17 三频段小波皮肤分离保留毛孔微纹理的同时柔化瑕疵。支持 **美肤匀净**（频域磨皮、冷白提亮、红润气色、去油光、皮肤降噪）、**五官精雕**（淡化黑眼圈、淡化法令纹、亮眼眼神光、牙齿美白、自然润唇）、**骨相美型**（自然瘦脸、精致小脸、自然大眼、立体瘦鼻）及 `原图 / 原生质感 / 清透冷白 / 立体上镜 / 男士清爽` 预设。
+- **魔法消除（纹理合成点修 + LaMa AI 去路人）**：内置 C++17 多尺度金字塔 Coarse-to-Fine PatchMatch 纹理合成点修（离线免模型即用，消除大块杂物不糊成马赛克）与 ONNX Runtime `LaMa 512` 端侧 AI 消除双引擎；支持 **画笔涂抹 / 套索圈选**、AI 多笔叠加待确认应用、画布 **双指捏合缩放与拖拽（1.0×–5.0×）** 及涂抹时自动避让的 **2.5× 实时放大镜浮窗**。
+- **手推液化**：提供推拉、收缩、膨胀三种物理形变笔刷，支持笔刷半径与推拉力度自由调节，可配合双指缩放进行精细轮廓微调。
+- **主体抠图与背景虚化（MODNet + BiRefNet FP16）**：支持 `MODNet 人像（24.7 MB）` 与 `BiRefNet 高精全品类（109.2 MB FP16）` 双端侧分割模型；提取主体后可调节大光圈背景虚化、主体亮度与背景亮度，或一键切换纯白、浅灰、证件蓝与透明背景。
+- **端侧模型按需高速管理**：所有端侧 AI 大模型均不打入安装包，按需下载至应用私有目录；`MODNet` 与 `BiRefNet FP16` 优先使用国内阿里云 ModelScope 镜像并搭配 hf-mirror / HuggingFace 并发测速选路，底层采用 6 线程 HTTP `Range` 并行分块下载与 `MB/s` 实时速率显示，同时支持本地 `.onnx / .ort` 导入与最多 10 步无损撤销/重做。
 
 ### 色彩优化工作室
 
 - 通过 PTP/IP（`0x90CC` / `0x90CD`）读写机内自定义优化校准，写入 C1–C9 槽位并回读校验。
-- 管理本地 NP3/NCP 配方库，支持从文件管理器、微信、QQ 导入，并可重命名、分享导出和删除。
-- 支持单槽写入，或将多个配方批量分配到 C1–C9。
-- 可将已有槽位设为相机当前优化校准（`0xD200`），或把机内槽位读回手机备份。
-- 解析 Flexible Color（0310）配方，并可一键转换为标准 NP3 后写入。
-- 使用内置场景样片预览配方，支持左右拖拽对比、257 点阶调曲线与完整参数调整。
+- 内置 **208 套**覆盖人像写真、风光自然、街拍纪实、胶片复古、电影感、日系清新、城市夜景、经典黑白 8 大分类的 `.NP3` 配方（其中收录开源项目 `1dlut-z30-filters` 全部 121 套社区/影调配方），支持 **「我的收藏」** 筛选置顶、快捷移除与一键恢复内置配方，并支持从文件管理器、微信、QQ 导入 NP3/NCP、重命名、分享导出或批量分配写入 C1–C9。
+- 可将已有槽位设为相机当前优化校准（`0xD200`），或把机内槽位读回手机备份，支持解析 Flexible Color（0310）配方并一键转换为标准 NP3 后写入。
+- 提供 **11 场景 GitHub 云端高清样片**（APK 零体积占用，覆盖人像、街景、樱花、自然、大海、星空、夕日、风景、夜景、猫咪、美食），采用本地版本号 + SHA-256 双层缓存更新与后台 Isolate（`compute`）+ GPU `ColorMatrix` 零卡顿渲染，支持左右拖拽对比与 257 点阶调曲线实时预览。
 
 ### 视频编辑器
 
@@ -155,7 +160,7 @@ Zync 3.0.1 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态�
 
 - 面向尼康 Z 系列微单相机。
 - Android 7.0（API 24）及以上。
-- Wi-Fi 模式要求手机加入相机创建的无线热点。
+- Wi-Fi 模式支持相机热点 AP 直连，以及与相机处于同一局域网下的 STA 模式（需相机支持并开启无线网络配置）。
 - USB 模式要求手机支持 OTG，且相机提供标准 PTP Still Image 接口与 Bulk IN/OUT 端点。
 - 实际表现可能随机型、固件、数据线和 Android USB 控制器而异，欢迎提交真机反馈。
 - iOS 与桌面端尚未完整验证。
@@ -167,7 +172,7 @@ Zync 是独立开发的第三方项目，与尼康官方无关联，不使用尼
 - 支持 Dart 3.0 及以上的 Flutter SDK；项目声明最低 Flutter 版本为 3.10。
 - Android compile SDK 36。
 - JDK 17。
-- 原生 RAW 处理模块使用 Android NDK `28.2.13676358`。
+- Android NDK `28.2.13676358` 与 CMake `3.22.1`（用于原生 LibRaw RAW 解码、SpektraFilm 光谱胶片及 C++17 精修消除引擎）。
 
 ## 快速开始
 
@@ -180,20 +185,21 @@ flutter run
 
 ## 构建应用
 
-推荐在 Android 手机端使用分架构包（`arm64-v8a`，约 49 MB）以减小安装体积；也可构建双 ARM 通用包（约 75 MB）：
+推荐在 Android 手机端使用分架构包（`arm64-v8a` 约 95 MB，`armeabi-v7a` 约 80 MB）；也可构建全架构通用包（约 224 MB，云端高清样片与端侧 AI 大模型均按需下载、不计入安装包体积）：
 
 ```bash
-# 分架构构建 Release APK（arm64-v8a / armeabi-v7a）
+# 分架构构建 Release APK（arm64-v8a / armeabi-v7a / x86_64）
 flutter build apk --release --split-per-abi
 
-# 构建仅含真机 ARM 架构的通用 Release APK（剔除 x86_64）
-flutter build apk --release --target-platform android-arm64,android-arm
+# 构建通用 Release APK（或添加 --target-platform android-arm64,android-arm 剔除 x86_64）
+flutter build apk --release
 ```
 
 产物位置：
 
 ```text
 build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -220,7 +226,7 @@ cp android/key.properties.example android/key.properties
 
 ### 安装失败排查
 
-发布主要包体：`Zync-release-<ver>-arm64-v8a.apk`（arm64，现代手机推荐）、`Zync-release-<ver>.apk`（双 ARM 通用包）以及 `Zync-release-<ver>-armeabi-v7a.apk`（老旧 32 位设备）。在仅支持 64 位的手机上安装 32 位包会因架构不匹配失败。
+发布主要包体：`Zync-release-<ver>-arm64-v8a.apk`（arm64，现代 64 位手机推荐）、`Zync-release-<ver>.apk`（通用版）以及 `Zync-release-<ver>-armeabi-v7a.apk`（老旧 32 位设备）。在仅支持 64 位的手机上安装 32 位包会因架构不匹配失败。
 
 如果 Android 拒绝安装：
 
@@ -233,15 +239,16 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-3.0.1.apk
-Zync-release-3.0.1-arm64-v8a.apk
-Zync-release-3.0.1.apk.sha256
+Zync-release-3.2.0.apk
+Zync-release-3.2.0-arm64-v8a.apk
+Zync-release-3.2.0-armeabi-v7a.apk
+Zync-release-3.2.0.apk.sha256
 ```
 
 校验文件内容格式：
 
 ```text
-<sha256>  Zync-release-3.0.1.apk
+<sha256>  Zync-release-3.2.0.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。
@@ -250,22 +257,26 @@ Zync-release-3.0.1.apk.sha256
 
 ```bash
 flutter test
-flutter analyze
+dart analyze
 ```
 
 ## 项目结构
 
 ```text
 zync/
-├── assets/icons/              应用图标资源
-├── android/                   Android 宿主、USB PTP、BLE 与原生 RAW 模块
+├── assets/
+│   ├── fonts/               内置英文字体
+│   ├── icons/               应用图标与相机品牌 SVG 标识
+│   └── recipes/             内置 NP3 / 1dlut-z30-filters 配方库
+├── cloud_assets/pc_preview/ GitHub 托管的 11 场景色彩优化云端高清样片与清单
+├── android/                 Android 宿主、USB PTP、BLE、ONNX/ML Kit 桥接及 C++ RAW/精修引擎
 ├── lib/
-│   ├── core/                  常量、设置、主题与通用工具
-│   ├── protocol/              PTP/IP、USB PTP 与相机驱动层
-│   ├── engine/                传输、编辑、水印、视频与更新逻辑
-│   └── ui/                    页面、组件与自适应导航
-├── test/                      单元测试与组件测试
-├── docs/                      协议说明与版本记录
+│   ├── core/                常量、设置、主题与通用工具
+│   ├── protocol/            PTP/IP、USB PTP 与相机驱动层
+│   ├── engine/              传输、AI 引擎、端侧精修、色彩优化、水印、视频与更新逻辑
+│   └── ui/                  页面、组件与自适应导航
+├── test/                    单元测试、组件测试与设计门禁测试
+├── docs/                    协议说明与版本记录
 └── pubspec.yaml
 ```
 
@@ -290,7 +301,7 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 
 | 项目 | 用途 | 许可证 |
 | --- | --- | --- |
-| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | 图像处理、滤镜与编辑交互参考 | Apache-2.0 |
+| [ImageToolbox](https://github.com/T8RIN/ImageToolbox) | 图像处理、滤镜、端侧 ONNX 模型管理、LaMa 消除与抠图架构参考 | Apache-2.0 |
 | [Recipe Lab](https://github.com/voxivoid/recipe-lab-sony-pmca) | 色彩配方与胶片外观数据结构参考 | GPL-3.0 |
 | [Spektrafilm](https://github.com/andreavolpato/spektrafilm) | 独立原生光谱胶片引擎：H&D 密度曲线、DIR 抑制剂、红光晕、银盐颗粒与印相纸冲印 | 代码 GPL-3.0 / 档案 CC BY-SA 4.0 |
 | [NICO](https://github.com/haecksenwerk/nico) | USB 实时取景、对焦点选择与曝光属性读写参考 | MIT |
@@ -320,7 +331,10 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 | [openai-openapi](https://github.com/openai/openai-openapi) | Zync AI 实时取景指导与智能识图调色 OpenAI 兼容多模态接口规范参考 | MIT |
 | [anthropic-sdk-python](https://github.com/anthropics/anthropic-sdk-python) | Zync AI 实时取景指导与智能识图调色 Anthropic Messages 接口协议参考 | Apache-2.0 |
 | [Google Fonts · English Artistic Fonts](https://github.com/google/fonts) | Playfair Display、Cinzel、Caveat、JetBrains Mono 内置英文字体资源 | SIL OFL-1.1 |
-| [LXGW WenKai / Zhuque Fangsong / ZCOOL](https://github.com/lxgw/LxgwWenKai) | 云端按需艺术中文字体商店（霞鹜文楷、朱雀仿宋、站酷小薇、马善政、龙藏体、钟齐志莽行书） | SIL OFL-1.1 |
+| [LXGW WenKai / Zhuque Fangsong / ZCOOL / Ma Shan Zheng](https://github.com/lxgw/LxgwWenKai) | 云端按需艺术中文字体商店（霞鹜文楷、朱雀仿宋、站酷小薇、马善政、龙藏体、钟齐志莽行书） | SIL OFL-1.1 |
+| [LaMa (Large Mask Inpainting)](https://github.com/advimman/lama) | 高分辨率傅里叶卷积图像补全模型（按需下载用于 AI 魔法消除/去路人） | Apache-2.0 |
+| [MODNet](https://github.com/ZHKKKe/MODNet) | 轻量实时人像抠图与发丝分离模型（按需下载用于大光圈景深虚化与换背景） | Apache-2.0 |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | 高精度二分图像主体分割模型（按需下载用于全品类物体高精抠图） | MIT |
 
 ### 色彩优化配方与预览素材
 
@@ -352,6 +366,8 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 | [archive](https://github.com/brendan-duncan/archive) | ZIP 压缩包与配方合集归档解压 | MIT |
 | [flutter_localizations](https://github.com/flutter/flutter/tree/master/packages/flutter_localizations) | 多语言本地化委托与资源加载 | BSD-3-Clause |
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material 动效转场组件库（FadeThrough / SharedAxis） | BSD-3-Clause |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android 端侧神经网络推理运行时（XNNPACK） | MIT |
+| [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | 离线 468 点 3D 人脸网格检测（驱动自然瘦脸、大眼、黑眼圈与牙齿精修） | Apache-2.0 |
 
 应用内也可通过 **设置 → 关于 Zync → 项目与许可 → 开源致谢** 查看同一份致谢数据。当前未声明许可证的项目会如实标注，不会被描述为已开源许可。
 
