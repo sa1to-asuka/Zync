@@ -98,7 +98,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Future<void> _handleSave() async {
     if (_controller.loading || _isSaving) return;
 
-    final mode = await showModalBottomSheet<PhotoEditSaveMode>(
+    final mode = _controller.denoiseEnabled ? PhotoEditSaveMode.saveAsCopy : await showModalBottomSheet<PhotoEditSaveMode>(
       context: context,
       backgroundColor: context.zc.surfaceHigh,
       shape: const RoundedRectangleBorder(
@@ -221,7 +221,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   Future<PhotoEditResult> _renderAndSave(PhotoEditSaveMode mode) async {
-    final isPng = widget.item.fileName.toLowerCase().endsWith('.png');
+    final denoise = _controller.value.hasDenoise;
+    final isPng = !denoise && widget.item.fileName.toLowerCase().endsWith('.png');
     final ext = isPng
         ? 'png'
         : widget.item.fileName.toLowerCase().endsWith('.jpeg')
@@ -231,13 +232,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
 
     final tempDir = await getTemporaryDirectory();
     final tempName =
-        'zync_edit_${DateTime.now().millisecondsSinceEpoch}${isPng ? '.png' : '.jpg'}';
+        'zync_${denoise ? 'denoise_' : ''}edit_${DateTime.now().millisecondsSinceEpoch}${isPng ? '.png' : '.jpg'}';
     final tempFile = File('${tempDir.path}/$tempName');
     await tempFile.writeAsBytes(encoded, flush: true);
 
     final history = ExportHistoryManager();
     try {
-      if (mode == PhotoEditSaveMode.overwrite) {
+      if (mode == PhotoEditSaveMode.overwrite && !denoise) {
         final uri = widget.item.mediaUri;
         var ok = false;
         if (uri != null && uri.isNotEmpty) {
@@ -280,7 +281,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             .substring(0, widget.item.fileName.lastIndexOf('.'))
         : widget.item.fileName;
     final newName =
-        '${base}_edit_${DateTime.now().millisecondsSinceEpoch}.$ext';
+        '${base}_${_controller.denoiseEnabled ? 'denoise_' : ''}edit_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
     final tempDir = await getTemporaryDirectory();
     final tempFile = File('${tempDir.path}/$newName');
@@ -379,6 +380,14 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         docked: isAdaptiveWide(context),
         onToolChanged: (t) {
           setState(() => _activeTool = t);
+          if (t == PhotoEditTool.denoise) {
+            _controller.analyzeDenoise(
+              widget.bytes,
+              inputType: widget.item.fileName.toLowerCase().endsWith('.png')
+                  ? 'png'
+                  : 'jpeg',
+            );
+          }
           _controller.setCropOverlay(
             t == PhotoEditTool.crop || t == PhotoEditTool.distort,
           );

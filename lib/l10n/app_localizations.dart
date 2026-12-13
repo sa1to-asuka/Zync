@@ -100,6 +100,36 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @denoiseLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get denoiseLoading;
+
+  /// No description provided for @denoiseProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Denoising'**
+  String get denoiseProcessing;
+
+  /// No description provided for @denoiseCooling.
+  ///
+  /// In en, this message translates to:
+  /// **'Device is warm. Denoising is paused and will resume after cooling.'**
+  String get denoiseCooling;
+
+  /// No description provided for @denoiseThermalLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Denoising · Reducing load to control temperature'**
+  String get denoiseThermalLimited;
+
+  /// No description provided for @denoiseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing could not finish. Please retry.'**
+  String get denoiseFailed;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
@@ -1931,6 +1961,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transform'**
   String get editorToolFreeTransform;
+
+  /// No description provided for @editorToolDenoise.
+  ///
+  /// In en, this message translates to:
+  /// **'Denoise'**
+  String get editorToolDenoise;
+
+  /// No description provided for @editorDenoiseEnableAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to enable auto denoise'**
+  String get editorDenoiseEnableAuto;
+
+  /// No description provided for @editorDenoiseEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get editorDenoiseEnabled;
+
+  /// No description provided for @editorDenoiseAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get editorDenoiseAuto;
+
+  /// No description provided for @editorDenoiseLocalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing stays on this device and uses the original resolution when saved.'**
+  String get editorDenoiseLocalHint;
+
+  /// No description provided for @editorDenoiseBackendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SCUNet real-photo denoising at original resolution. NEF is fully decoded first. Initial processing may take several minutes. Adjust strength, compare details, then Export.'**
+  String get editorDenoiseBackendHint;
+
+  /// No description provided for @denoiseRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Process again'**
+  String get denoiseRetry;
+
+  /// No description provided for @denoiseBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before denoise'**
+  String get denoiseBefore;
+
+  /// No description provided for @denoiseAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'After denoise'**
+  String get denoiseAfter;
+
+  /// No description provided for @denoiseViewOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'View original'**
+  String get denoiseViewOriginal;
+
+  /// No description provided for @denoiseBackOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to original'**
+  String get denoiseBackOriginal;
+
+  /// No description provided for @denoiseSelectRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a region to inspect; drag either side to move both views'**
+  String get denoiseSelectRegion;
 
   /// No description provided for @editorToolCrop.
   ///

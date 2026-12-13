@@ -7,7 +7,7 @@ import '../../l10n/l10n.dart';
 import '../design/design.dart';
 
 /// 编辑工具类型（编辑器与水印工坊共用）。
-enum PhotoEditTool { rotate, flip, perspective, distort, free, crop }
+enum PhotoEditTool { rotate, flip, perspective, distort, free, denoise, crop }
 
 extension PhotoEditToolInfo on PhotoEditTool {
   String get label => switch (this) {
@@ -16,6 +16,7 @@ extension PhotoEditToolInfo on PhotoEditTool {
         PhotoEditTool.perspective => L10n.current.editorToolPerspective,
         PhotoEditTool.distort => L10n.current.editorToolDistortion,
         PhotoEditTool.free => L10n.current.editorToolFreeTransform,
+        PhotoEditTool.denoise => L10n.current.editorToolDenoise,
         PhotoEditTool.crop => L10n.current.editorToolCrop,
       };
 
@@ -25,6 +26,7 @@ extension PhotoEditToolInfo on PhotoEditTool {
         PhotoEditTool.perspective => context.l10n.editorToolPerspective,
         PhotoEditTool.distort => context.l10n.editorToolDistortion,
         PhotoEditTool.free => context.l10n.editorToolFreeTransform,
+        PhotoEditTool.denoise => context.l10n.editorToolDenoise,
         PhotoEditTool.crop => context.l10n.editorToolCrop,
       };
 
@@ -34,6 +36,7 @@ extension PhotoEditToolInfo on PhotoEditTool {
         PhotoEditTool.perspective => Icons.picture_in_picture_alt,
         PhotoEditTool.distort => Icons.grid_on,
         PhotoEditTool.free => Icons.open_with,
+        PhotoEditTool.denoise => Icons.blur_on,
         PhotoEditTool.crop => Icons.crop,
       };
 }
@@ -112,7 +115,7 @@ class PhotoEditToolsPanel extends StatelessWidget {
       builder: (context, constraints) {
         return Column(
           children: [
-            SizedBox(height: 112, child: _toolGrid(context)),
+            SizedBox(height: 168, child: _toolGrid(context)),
             Expanded(
               child: ColoredBox(
                 color: zc.surface,
@@ -139,8 +142,42 @@ class PhotoEditToolsPanel extends StatelessWidget {
         PhotoEditTool.perspective => _perspectivePanel(context, t),
         PhotoEditTool.distort => const SizedBox.shrink(),
         PhotoEditTool.free => _freePanel(context, t),
+        PhotoEditTool.denoise => _denoisePanel(context, t),
         PhotoEditTool.crop => _cropPanel(context),
       };
+
+  Widget _denoisePanel(BuildContext context, PhotoEditTransform t) {
+    final enabled = t.denoiseStrength > 0.001;
+    final value = t.denoiseStrength.clamp(0.0, 100.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _title(context, enabled ? '${context.l10n.editorToolDenoise} ${value.round()}%' : context.l10n.editorDenoiseEnableAuto)),
+            TextButton.icon(
+              onPressed: () {
+                if (enabled) {
+                  controller.cancelDenoise();
+                } else {
+                  controller.analyzeDenoise(null);
+                }
+              },
+              icon: Icon(enabled ? Icons.check_circle : Icons.auto_awesome, size: 17),
+              label: Text(enabled ? context.l10n.editorDenoiseEnabled : context.l10n.editorDenoiseAuto),
+            ),
+          ],
+        ),
+        if (enabled)
+          _slider(context, value, 0, 100, 20,
+              (v) => _commit(t.copyWith(denoiseStrength: v))),
+        if (enabled)
+          Text(context.l10n.editorDenoiseLocalHint,
+              style: TextStyle(color: context.zc.textSecondary, fontSize: 11)),
+      ],
+    );
+  }
 
   Widget _title(BuildContext context, String text) {
     final zc = context.zc;
@@ -408,6 +445,7 @@ class PhotoEditToolsPanel extends StatelessWidget {
   Widget _toolGrid(BuildContext context) {
     final zc = context.zc;
     final tools = PhotoEditTool.values;
+    final rows = (tools.length + 2) ~/ 3;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: zc.surface,
@@ -418,12 +456,16 @@ class PhotoEditToolsPanel extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (var r = 0; r < 2; r++)
+            for (var r = 0; r < rows; r++)
               Expanded(
                 child: Row(
                   children: [
                     for (var c = 0; c < 3; c++)
-                      Expanded(child: _toolButton(context, tools[r * 3 + c])),
+                      Expanded(
+                        child: r * 3 + c < tools.length
+                            ? _toolButton(context, tools[r * 3 + c])
+                            : const SizedBox.shrink(),
+                      ),
                   ],
                 ),
               ),

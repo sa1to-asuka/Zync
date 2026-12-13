@@ -17,7 +17,7 @@
 Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）の撮影から仕上げまでを一つの流れにまとめた、Flutter ＋ Kotlin/C++ 製のオープンソースフォトスタジオです。Wi-Fi PTP/IP（カメラ AP / LAN STA モード両対応）または USB OTG PTP でカメラと直接通信し、ライブビュー遠隔撮影、AI 構図コーチ、レジューム対応転送、カメラ内 `.NP3` ピクチャーコントロール 208 種＆クラウド 11 シーンサンプル、16-bit RAW・SpektraFilm 分光フィルム処理、オンデバイス AI レタッチ＆消去スタジオ（人物 14 項目ウェーブレット/468 点美肌、PatchMatch/LaMa マジック消去、ゆがみ補正、MODNet/BiRefNet FP16 切り抜き）、AI スマート補正、自由配置ウォーターマーク、JPG/NEF 混在コラージュまでを完結。メーカーアカウントや専用 SDK は一切不要です。
 
 - プロジェクト: <https://github.com/sa1to-asuka/Zync>
-- バージョン: `3.2.0`
+- バージョン: `3.3.0`
 - ライセンス: MIT
 - 主な対象プラットフォーム: Android（スマートフォン／タブレット 2 ペイン対応）
 - 対応言語: English / 简体中文 / 日本語
@@ -104,12 +104,18 @@ Bluetooth Low Energy の LSS 経路は実験的機能で、既定では非表示
 
 ### ウォーターマークスタジオ
 
-- 誤スワイプを防止した横長 5 タブワークベンチ（**フレーム／プリセット／フィルム／レタッチ／ジオメトリ**）を採用し、スライダー調整やモデル選択中の意図しないページ切り替えを防ぎます。
+- 誤スワイプを防止した横長 6 タブワークベンチ（**フレーム／プリセット／フィルム／レタッチ／ノイズ除去／ジオメトリ**）を採用し、スライダー調整やモデル選択中の意図しないページ切り替えを防ぎます。
 - ぼかし枠、ポラロイド風ペーパー、ダークグラス、雑誌風キャプション、フィルムパーフォレーション、グラデーションキャプション、ミニマルラインなど、16 種類のレイアウトを用意しています。
 - 枠の比率、アクセントカラー、カード色、角丸、不透明度、書体、余白を調整でき、自由ドラッグ・拡大縮小・回転に対応したアート文字や SVG ブランドロゴレイヤーを配置できます（内蔵 SIL OFL 欧文 4 書体＋クラウド中国語アートフォント 6 書体）。
 - カメラ機種、レンズ、露出情報、GPS、撮影日を個別に表示／非表示でき、EXIF 自動読み込みと書き出し時の EXIF 書き戻しに対応（JPEG 95/92/85 および PNG 出力）。
 - 「フィルムプリセット」と「パラメーター調整」を統合した**プリセット調整**パネル：上部プリセットストリップ、折りたたみ式のパラメーターグループ、250ms のスムーズなプリセット遷移、自作プリセットの保存・名前変更・上書き・削除に対応。
 - **フィルムシミュレーション**は [spektrafilm](https://github.com/andreavolpato/spektrafilm) の物理エンジンを独立ネイティブ移植：20 種類の実フィルム、8 種類の印画紙、ネガ直接スキャン、実測 H&D 濃度曲線、DIR カプラー、ハレーション、銀塩粒子、引き伸ばし機のフィルターバランスに対応。
+
+### 端末内写真ノイズ除去
+
+Build 27 では 384 ピクセルのタイルと 256 ピクセルの移動幅で重複推論を減らし、入出力バッファを再利用します。CPU は 2 スレッドで待機時のスピンを無効化し、システムの温度状態とバッテリー温度に応じて負荷を抑えます。過熱時は一時停止し、冷却後に自動再開します。重みと元の解像度は変更しません。PC 上のベンチマークでは従来の 4 スレッド構成より画素あたりの処理時間が約 35% 減りました。端末上の速度や温度の実測値ではなく、冷却待ちは総処理時間を延ばします。
+
+**ウォーターマーク → ノイズ除去**（レタッチとジオメトリの間）で有効化し、強度を調整して書き出します。公式 **SCUNet 実写 PSNR** 重み（約1795万パラメータ、約71 MiB ONNX）を同梱し、ONNX Runtime CPU でオフラインのフル解像度推論を行います。タイルを内部グリッドに合わせ、重複領域を加重合成します。プレビュー・強度調整・部分比較は処理済み画像を再利用します。初回処理は数分かかる場合があり、端末実測値は未確認です。NEF/NRW は LibRaw で完全にデコードした後の RGB AI 処理で、Bayer RAW モデルや埋め込み JPEG の処理ではありません。**元画像を見る → 領域をタップ** で正方形の左右比較を開き、どちらかをドラッグすると両側が同じ領域に移動します。中立 RAW 書き出しではデコード結果をキャッシュし、中間 PNG/JPEG 変換を省きます。FFDNet・NAFNet・MIRNetv2・ncnn は研究参考です。
 
 ### オンデバイス AI レタッチ＆消去スタジオ
 
@@ -349,6 +355,11 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 | [Flutter](https://github.com/flutter/flutter) | クロスプラットフォーム UI とランタイム | BSD-3-Clause |
 | [Dart SDK](https://github.com/dart-lang/sdk) | Dart 言語とランタイム | BSD-3-Clause |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | カメラ RAW デコード | LGPL-2.1 / CDDL-1.0 |
+| [SCUNet](https://github.com/cszn/SCUNet) | 実写 PSNR 重みとフル解像度タイル推論 | Apache-2.0 |
+| [FFDNet](https://github.com/cszn/FFDNet) | 端末内ノイズ除去の高速・柔軟な画像ノイズ除去アルゴリズム参考 | ライセンス未宣言 |
+| [NAFNet](https://github.com/megvii-research/NAFNet) | 画像復元・ノイズ除去ネットワーク構造参考 | [MIT / Apache-2.0（BasicSR）](https://github.com/megvii-research/NAFNet/blob/main/LICENSE) |
+| [MIRNetv2](https://github.com/swz30/MIRNetv2) | 低照度補正・画像ノイズ除去の研究参考 | [Academic Public License（非商用）](https://github.com/swz30/MIRNetv2/blob/main/LICENSE.md) |
+| [ncnn](https://github.com/Tencent/ncnn) | Android Vulkan/CPU ニューラルネット推論バックエンド参考 | BSD-3-Clause |
 | [AndroidX Media3](https://github.com/androidx/media) | 動画再生、フレーム抽出、編集 | Apache-2.0 |
 | [Kotlin](https://github.com/JetBrains/kotlin) | Android ネイティブ言語とランタイム | Apache-2.0 |
 | [flutter_svg](https://github.com/dnfield/flutter_svg) | SVG レンダリング | MIT |

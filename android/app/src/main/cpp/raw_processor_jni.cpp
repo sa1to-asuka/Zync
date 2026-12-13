@@ -564,7 +564,10 @@ RenderResult renderRaw(const std::string& path, int maxEdge, const GradeParams& 
     }
     LibRaw::dcraw_clear_mem(image);
 
-    if (!encodeJpeg(rgba, outWidth, outHeight, quality, result.jpeg)) {
+    if (quality == 0) {
+        // Uncompressed, oriented sRGB for the original-resolution AI pipeline.
+        result.jpeg = std::move(rgba);
+    } else if (!encodeJpeg(rgba, outWidth, outHeight, quality, result.jpeg)) {
         result.error = "JPEG 编码失败";
         return result;
     }

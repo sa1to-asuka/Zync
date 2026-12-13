@@ -46,6 +46,37 @@ void main() {
     expect(find.text('github.com/sa1to-asuka/Zync'), findsOneWidget);
   });
 
+  for (final language in ['zh', 'en', 'ja']) {
+    testWidgets('settings shows 3.3.0 and readable denoise credits ($language)', (tester) async {
+      tester.view.physicalSize = const Size(390, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => L10n.syncWithLocale(const Locale('zh')));
+      L10n.syncWithLocale(Locale(language));
+      final l10n = L10n.current;
+      await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+      await tester.pumpAndSettle();
+      final about = find.byKey(const ValueKey<String>('settings_tile_about'));
+      await tester.scrollUntilVisible(about, 180,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('v3.3.0'), findsOneWidget);
+      await tester.ensureVisible(about);
+      await tester.tap(about);
+      await tester.pumpAndSettle();
+      expect(find.text('v3.3.0 (Build 27)'), findsOneWidget);
+      final credits = find.text(l10n.settingsOpenSourceCreditsTile);
+      await tester.ensureVisible(credits);
+      await tester.tap(credits);
+      await tester.pumpAndSettle();
+      expect(find.text('FFDNet'), findsOneWidget);
+      expect(find.widgetWithText(ZTag, 'MIT / Apache-2.0'), findsOneWidget);
+      expect(find.widgetWithText(ZTag, 'Academic Public License'), findsOneWidget);
+      expect(find.text('https://github.com/cszn/FFDNet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('开源致谢页展示重点项目和真实地址', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
     await tester.pumpAndSettle();
@@ -64,11 +95,16 @@ void main() {
       'Recipe Lab',
       'SnapBridge-Enhanced',
       'nsg',
+      'FFDNet',
+      'NAFNet',
+      'MIRNetv2',
     ]) {
       expect(find.text(name), findsOneWidget);
     }
     expect(find.text('https://github.com/T8RIN/ImageToolbox'), findsOneWidget);
     expect(find.text('https://github.com/hurui200320/nsg'), findsOneWidget);
+    expect(find.text('https://github.com/cszn/FFDNet'), findsOneWidget);
+    expect(find.text('https://github.com/megvii-research/NAFNet'), findsOneWidget);
   });
 
   testWidgets('外观详情可切换主题模式', (tester) async {

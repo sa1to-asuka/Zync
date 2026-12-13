@@ -1,0 +1,26 @@
+{
+  "256-4": {
+    "secondsPerTile": 2.5711773999992147,
+    "secondsPerMegapixel": 156.93221435542083,
+    "threads": 4,
+    "allowSpinning": true
+  },
+  "384-2": {
+    "secondsPerTile": 6.67588699999942,
+    "secondsPerMegapixel": 101.8659515380771,
+    "threads": 2,
+    "allowSpinning": false
+  },
+  "384-3": {
+    "secondsPerTile": 5.413134200000059,
+    "secondsPerMegapixel": 82.59787292480559,
+    "threads": 3,
+    "allowSpinning": false
+  },
+  "384-4": {
+    "secondsPerTile": 4.451158100000612,
+    "secondsPerMegapixel": 67.91928253174761,
+    "threads": 4,
+    "allowSpinning": false
+  }
+}

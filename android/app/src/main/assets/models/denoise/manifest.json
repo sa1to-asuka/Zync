@@ -1,0 +1,49 @@
+{
+  "id": "scunet-color-real-psnr",
+  "source": "https://github.com/cszn/SCUNet",
+  "weights": "https://github.com/cszn/KAIR/releases/download/v1.0/scunet_color_real_psnr.pth",
+  "license": "Apache-2.0",
+  "input": "RGB float32 NCHW [0,1]",
+  "tile": 384,
+  "halo": 32,
+  "core": 320,
+  "parameters": 17946072,
+  "sha256": "29d5cdecd49a635624d7b49c92eb9ee099fd9e87061fdd1899711705b9760f8e",
+  "pytorchMaxError": 2.086162567138672e-06,
+  "stride": 256,
+  "overlap": 64,
+  "gridAlignment": 64,
+  "validation": {
+    "noisyMse": 0.0016012085834518075,
+    "tiledMse": 1.9790355509030633e-05,
+    "fullMse": 1.4505788385577034e-05,
+    "tiledVsFullMae": 0.0010436055017635226,
+    "seamJump": 0.005373361986130476
+  },
+  "optimization": {
+    "256": {
+      "secondsPerTile": 3.407797899999423,
+      "stride": 128,
+      "secondsPerMegapixel": 207.99547729488665,
+      "pytorchMaxError": 1.519918441772461e-06,
+      "sha256": "051c3603440c2d1dc74e9574d26c97e3df4767b2aaf802e1630525fafc4b52e1"
+    },
+    "384": {
+      "secondsPerTile": 8.064914500000668,
+      "stride": 256,
+      "secondsPerMegapixel": 123.06082916260786,
+      "pytorchMaxError": 2.086162567138672e-06,
+      "sha256": "29d5cdecd49a635624d7b49c92eb9ee099fd9e87061fdd1899711705b9760f8e"
+    },
+    "validation": {
+      "noisyMse": 0.0016012085834518075,
+      "tiledMse": 1.9790355509030633e-05,
+      "fullMse": 1.4505788385577034e-05,
+      "tiledVsFullMae": 0.0010436055017635226,
+      "seamJump": 0.005373361986130476
+    },
+    "desktopSpeedup": 1.6901842666771683
+  },
+  "threads": 2,
+  "allowSpinning": false
+}

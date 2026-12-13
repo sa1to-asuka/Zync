@@ -17,7 +17,7 @@
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.2.0`
+- Version: `3.3.0`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -32,7 +32,7 @@ Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon
 | Gallery & Transfer | Date-sorted unified storage card view for JPG/NEF/NRW, 512 KB resumable partial downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, quick **Process** entry from the viewer, and mixed JPG/PNG/NEF pan/zoom collage studio |
 | On-Device AI Retouch | 14 portrait controls (ML Kit 468-point face mesh + C++17 3-band wavelet skin smoothing + 5 presets), Magic Erase (multi-scale PatchMatch texture synthesis + LaMa 512 AI inpainting, brush/lasso, `1.0×–5.0×` pinch-zoom, 2.5× magnifier loupe), interactive Liquify, and MODNet/BiRefNet FP16 matting with ModelScope-first 6-thread parallel downloads |
 | AI Smart Color Grading 2.0 | Sends a fast downscaled preview and Zync's built-in filter, SpektraFilm & preset catalog to AI for top 3 curated recipes with per-photo fine-tuning, hold-to-compare, and natural-language refinement |
-| Watermark studio | 5-tab studio (`Frames / Presets / Film / Retouch / Geometry`), 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
+| Watermark studio | 6-tab studio (`Frames / Presets / Film / Retouch / Denoise / Geometry`), 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
 | Picture Control studio | 208 built-in recipes across 8 categories (including 121 `1dlut-z30-filters` recipes), **Favorites** filter & pin-to-top, 11 GitHub-hosted cloud preview scenes (zero APK bloat, SHA-256 dual-layer cache invalidation, zero-lag Isolate rendering), PTP/IP C1–C9 read/write, Flexible Color (`0310`) conversion, and 257-point curve previews |
 | Video editor | Multi-clip timeline, `.cube` 3D LUT grading, keyframes, waveform/vectorscope/RGB parade/histogram, and 1080p/4K export |
 | Security & Onboarding | 4-step onboarding, non-intrusive on-demand AI API Key setup tutorial, Android Keystore (AES-256-GCM) key vault, cellular bypass in camera AP, and SHA-256 release verification |
@@ -111,6 +111,12 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 - Toggle camera model, lens, exposure settings, GPS metadata, and capture date independently; read EXIF automatically and write dimensions, orientation, camera, lens, exposure, focal length, and timestamp back on export (JPEG 95/92/85 or lossless PNG).
 - Merge film presets and manual adjustments into one **Presets** panel: horizontal preset strip, collapsible slider groups, animated preset transitions, and personal presets with save, rename, overwrite, and delete.
 - **Film Simulation** uses a standalone native port of the [spektrafilm](https://github.com/andreavolpato/spektrafilm) spectral engine: 20 real film profiles, 8 print papers, negative direct scan, measured H&D density curves, DIR couplers, halation, silver-halide grain, and enlarger filter balance.
+
+### Local photo denoising
+
+Build 27 reduces repeated inference with 384-pixel tiles and a 256-pixel stride, reuses input/output buffers, and uses two CPU threads with spinning disabled. OS thermal status and battery temperature control sustained load; overheating pauses processing, with automatic resume after cooling. The weights and original resolution are unchanged. Desktop time per usable pixel fell by about 35% against the previous four-thread configuration. This is not a phone speed or temperature measurement; cooling pauses increase total elapsed time.
+
+Open **Watermark Studio → Denoise** (between Retouch and Geometry), enable denoising, then adjust strength and export. Official **SCUNet real-photo PSNR** weights (17.95M parameters, ~71 MiB ONNX) are bundled for offline ONNX Runtime CPU inference at original resolution. Aligned tiles use overlapping weighted blending; previews, strength changes and comparisons reuse the full-resolution result. First processing can take minutes; phone timing has not been measured. NEF/NRW uses full LibRaw decoding followed by RGB AI denoising, rather than a Bayer model or embedded JPEG. Use **View original → tap an area** to open the square comparison; drag either half to move both views. Neutral RAW exports cache decoded pixels and avoid intermediate PNG/JPEG encoding. FFDNet, NAFNet, MIRNetv2 and ncnn remain research references.
 
 ### On-Device AI Retouch Studio
 
@@ -350,6 +356,11 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [Flutter](https://github.com/flutter/flutter) | Cross-platform UI and runtime | BSD-3-Clause |
 | [Dart SDK](https://github.com/dart-lang/sdk) | Dart language and runtime | BSD-3-Clause |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | Camera RAW decoding | LGPL-2.1 / CDDL-1.0 |
+| [SCUNet](https://github.com/cszn/SCUNet) | Bundled real-photo PSNR weights and full-resolution neural denoising | Apache-2.0 |
+| [FFDNet](https://github.com/cszn/FFDNet) | Fast and flexible image denoising algorithm reference for the on-device denoise tool | License not declared |
+| [NAFNet](https://github.com/megvii-research/NAFNet) | Image restoration and denoising network architecture reference | [MIT / Apache-2.0 (BasicSR)](https://github.com/megvii-research/NAFNet/blob/main/LICENSE) |
+| [MIRNetv2](https://github.com/swz30/MIRNetv2) | Low-light enhancement and image denoising research reference | [Academic Public License (noncommercial)](https://github.com/swz30/MIRNetv2/blob/main/LICENSE.md) |
+| [ncnn](https://github.com/Tencent/ncnn) | Android Vulkan/CPU neural-network inference backend reference | BSD-3-Clause |
 | [AndroidX Media3](https://github.com/androidx/media) | Video playback, frame extraction, and editing | Apache-2.0 |
 | [Kotlin](https://github.com/JetBrains/kotlin) | Android native language and runtime | Apache-2.0 |
 | [flutter_svg](https://github.com/dnfield/flutter_svg) | SVG rendering | MIT |
