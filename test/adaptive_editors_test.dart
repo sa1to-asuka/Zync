@@ -41,7 +41,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 /// 按标签文字点击 TabBar 上的对应页签。
 Future<void> _tapTab(WidgetTester tester, String label) async {
-  const tabs = ['画框版式', '预设调节', '胶片模拟', '精修消除', '裁切几何'];
+  const tabs = ['画框版式', '预设调节', '胶片模拟', '精修消除', '降噪', '裁切几何'];
   final index = tabs.indexOf(label);
   final tab = find
       .descendant(of: find.byType(TabBar), matching: find.byType(Tab))

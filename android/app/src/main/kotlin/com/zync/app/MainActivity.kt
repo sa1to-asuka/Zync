@@ -111,6 +111,7 @@ class MainActivity: FlutterActivity() {
     private val pendingIncomingFilePaths = mutableListOf<String>()
     private var methodChannel: MethodChannel? = null
     private var retouchBridge: RetouchBridge? = null
+    private var denoiseBridge: DenoiseBridge? = null
     private lateinit var secureStorage: SecureStorageBridge
     private lateinit var cellularHttp: CellularHttpBridge
 
@@ -661,6 +662,7 @@ class MainActivity: FlutterActivity() {
         RawProcessorBridge(flutterEngine.dartExecutor.binaryMessenger)
         SpektrafilmBridge(flutterEngine.dartExecutor.binaryMessenger)
         retouchBridge = RetouchBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        denoiseBridge = DenoiseBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         VideoEditorBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
     // ==================== USB PTP over OTG ====================
@@ -2602,6 +2604,8 @@ class MainActivity: FlutterActivity() {
     override fun onDestroy() {
         retouchBridge?.dispose()
         retouchBridge = null
+        denoiseBridge?.dispose()
+        denoiseBridge = null
         mediaExecutor.shutdown()
         super.onDestroy()
         if (cameraNetworkCallback != null) {

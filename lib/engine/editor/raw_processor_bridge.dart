@@ -200,6 +200,15 @@ class RawProcessorBridge {
     return RawRenderResult.fromMap(map ?? const {});
   }
 
+  /// Full-size, oriented sRGB pixels. Never encodes an intermediate JPEG.
+  static Future<RawRenderResult> renderPixels(String path) async {
+    final map = await _invokeRender('renderFull', {
+      'path': path, 'jpegQuality': 0,
+      'recipe': const PhotoEditRecipe().toJsonString(),
+    }, timeout: const Duration(minutes: 5));
+    return RawRenderResult.fromMap(map ?? const {});
+  }
+
   /// 输出 scene-linear ProPhoto RGB，供 Spektrafilm 光谱引擎直接使用。
   static Future<RawLinearResult?> extractLinear({
     required String path,

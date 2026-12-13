@@ -22,8 +22,9 @@ abstract final class EngineL10n {
   static String gpsSetCoords(String lang) => tr('设置坐标', lang);
   static String gpsSheetTitle(String lang) => tr('拍摄经纬度参数与 BLE 定位同步', lang);
   static String gpsSheetDesc(String lang) => tr(
-      '基于 furble / nsg 协议构造 41 字节 WGS-84 定位负载 (0x2007)，支持写入尼康相机 BLE 定位特征并自动注入照片 EXIF 与水印。',
-      lang);
+    '基于 furble / nsg 协议构造 41 字节 WGS-84 定位负载 (0x2007)，支持写入尼康相机 BLE 定位特征并自动注入照片 EXIF 与水印。',
+    lang,
+  );
   static String gpsLatitudeLabel(String lang) => tr('拍摄纬度 (Latitude)', lang);
   static String gpsLongitudeLabel(String lang) => tr('拍摄经度 (Longitude)', lang);
   static String gpsAltitudeLabel(String lang) => tr('海拔 (m)', lang);
@@ -44,10 +45,7 @@ abstract final class EngineL10n {
   static String gpsSavedSuccessPrefix(String lang) => tr('已保存拍摄经纬度', lang);
 
   /// 滤镜 ID -> (en, ja) 名称与简介映射。
-  static ({String label, String desc})? filterById(
-    String id,
-    String langCode,
-  ) {
+  static ({String label, String desc})? filterById(String id, String langCode) {
     if (langCode == 'zh') return null;
     final item = kFilterTable[id];
     if (item == null) return null;
@@ -57,34 +55,54 @@ abstract final class EngineL10n {
   }
 
   static const Map<String, ({String en, String ja})> kPhraseTable = {
+    '真实照片降噪模型，官方 PSNR 权重与离线原尺寸分块推理': (
+      en: 'Real-photo denoising with official PSNR weights and offline full-resolution tiled inference',
+      ja: '公式 PSNR 重みを使用する実写ノイズ除去モデルとオフラインのフル解像度タイル推論',
+    ),
+    '快速灵活的图像降噪算法研究与移动端模型设计参考': (
+      en: 'Fast image denoising research and mobile model design reference (weights not bundled)',
+      ja: '高速画像ノイズ除去とモバイルモデル設計の研究参考（重み未同梱）',
+    ),
+    '图像恢复与降噪网络结构研究参考': (
+      en: 'Image restoration and denoising architecture research reference (weights not bundled)',
+      ja: '画像復元・ノイズ除去ネットワークの研究参考（重み未同梱）',
+    ),
+    '低光增强与图像降噪网络研究参考': (
+      en: 'Low-light enhancement and image denoising research reference (weights not bundled)',
+      ja: '低照度補正・画像ノイズ除去の研究参考（重み未同梱）',
+    ),
+    'Android 端 Vulkan/CPU 神经网络推理后端参考': (
+      en: 'Android Vulkan/CPU inference research reference (runtime not bundled)',
+      ja: 'Android Vulkan/CPU 推論の研究参考（ランタイム未同梱）',
+    ),
     // ==================== 开源致谢 ====================
     'USB 实时取景、AF/MF 驱动、对焦点与峰值对焦参考': (
       en: 'USB live view, AF/MF drive, focus point and focus peaking reference',
-      ja: 'USB ライブビュー、AF/MF 駆動、フォーカスポイント、ピーキングの参考'
+      ja: 'USB ライブビュー、AF/MF 駆動、フォーカスポイント、ピーキングの参考',
     ),
     'Wi-Fi PTP/IP 导入行为参考': (
       en: 'Wi-Fi PTP/IP import behavior reference',
-      ja: 'Wi-Fi PTP/IP 取り込み動作の参考'
+      ja: 'Wi-Fi PTP/IP 取り込み動作の参考',
     ),
     'Android 遥控与传输流程参考': (
       en: 'Android remote-control and transfer flow reference',
-      ja: 'Android リモート操作と転送フローの参考'
+      ja: 'Android リモート操作と転送フローの参考',
     ),
     '取景循环与拍摄落盘确认行为参考': (
       en: 'Live-view loop and capture confirmation behavior reference',
-      ja: 'ライブビューループと撮影確定動作の参考'
+      ja: 'ライブビューループと撮影確定動作の参考',
     ),
     'PTP/IP 取景与连接边界参考': (
       en: 'PTP/IP live view and connection boundary reference',
-      ja: 'PTP/IP ライブビューと接続境界の参考'
+      ja: 'PTP/IP ライブビューと接続境界の参考',
     ),
     'Z 30 影调曲线负载结构、121 套社区/影调配方与 C1–C9 回读校验参考': (
       en: 'Z 30 tone-curve payload layout, 121 community/tonal recipes, and C1-C9 write-back verification reference',
-      ja: 'Z 30 トーンカーブ構造、121 種のコミュニティ/階調レシピおよび C1–C9 書込検証の参考'
+      ja: 'Z 30 トーンカーブ構造、121 種のコミュニティ/階調レシピおよび C1–C9 書込検証の参考',
     ),
     'PTP/IP、尼康操作码与响应码表参考': (
       en: 'PTP/IP, Nikon opcode and response-code table reference',
-      ja: 'PTP/IP、Nikon オペコードとレスポンスコード表の参考'
+      ja: 'PTP/IP、Nikon オペコードとレスポンスコード表の参考',
     ),
 
     // ==================== 水印模板与枚举 ====================
@@ -104,10 +122,7 @@ abstract final class EngineL10n {
     '左下': (en: 'Bottom Left', ja: '左下'),
     '右下': (en: 'Bottom Right', ja: '右下'),
 
-    '纯调色 · 无水印': (
-      en: 'Color Grade Only · No Watermark',
-      ja: 'カラー調整のみ・透かしなし',
-    ),
+    '纯调色 · 无水印': (en: 'Color Grade Only · No Watermark', ja: 'カラー調整のみ・透かしなし'),
     '保持原图尺寸与比例 · 不加任何边框与文字 · 仅导出直出胶片调色效果': (
       en: 'Keep original dimensions · No frame or text · Export color grading only',
       ja: '元のサイズと比率を維持・枠や文字を追加せずカラー調整のみ書き出し',
@@ -120,10 +135,7 @@ abstract final class EngineL10n {
       en: 'Borderless full bleed · Camera model and EXIF overlaid inside the photo',
       ja: 'フチなし全面表示・カメラ名と露出情報を写真内に配置',
     ),
-    '高斯虚化 · 纯下边框': (
-      en: 'Gaussian Blur · Bottom Banner',
-      ja: 'ガウスぼかし・下部バナー',
-    ),
+    '高斯虚化 · 纯下边框': (en: 'Gaussian Blur · Bottom Banner', ja: 'ガウスぼかし・下部バナー'),
     '朋友圈神图 · 周围全幅高斯虚化 · 悬浮立体阴影卡片 · 仅下边框无多余白边 · 品牌与参数双列精排': (
       en: 'Ambient Gaussian blur backdrop · Floating shadow card with clean bottom EXIF banner',
       ja: '全面ガウスぼかし背景・立体シャドウカードと下部2列EXIFバナー',
@@ -184,10 +196,7 @@ abstract final class EngineL10n {
       en: 'Full photo with delicate inset hairline border and understated corner EXIF',
       ja: '写真内に極細ラインフレームと控えめな右下EXIFを配置した上品なスタイル',
     ),
-    '经典白边 · 品牌框': (
-      en: 'Classic White · Brand Frame',
-      ja: 'クラシック白枠・ブランドフレーム',
-    ),
+    '经典白边 · 品牌框': (en: 'Classic White · Brand Frame', ja: 'クラシック白枠・ブランドフレーム'),
     '致敬 Copicseal / PicSeal · 经典白底信息栏 · 左侧机型镜头 + 右侧自动匹配相机品牌标识与曝光参数': (
       en: 'Inspired by Copicseal / PicSeal · Classic white bar · Left model/lens + Right auto-matched camera brand emblem & EXIF',
       ja: 'Copicseal / PicSeal 着想・クラシック白帯・左に機材名＋右にカメラブランド徽章と露出パラメータ',
@@ -200,26 +209,17 @@ abstract final class EngineL10n {
       en: 'Inspired by semi-utils · Surrounded mat frame · Bottom-centered vector camera emblem, EXIF & GPS coordinates',
       ja: 'semi-utils 着想・四辺余白アートフレーム・下部中央にカメラブランド徽章とEXIF・経緯度',
     ),
-    '圆角阴影 · 品牌悬浮': (
-      en: 'Floating Shadow · Brand Blur',
-      ja: '角丸シャドウ・ブランドフロート',
-    ),
+    '圆角阴影 · 品牌悬浮': (en: 'Floating Shadow · Brand Blur', ja: '角丸シャドウ・ブランドフロート'),
     '致敬 semi-utils / camera-watermark · 全幅高斯模糊背景 + 圆角立体阴影 + 底部悬浮品牌徽标与参数': (
       en: 'Inspired by semi-utils / camera-watermark · Full Gaussian blur + rounded shadow + floating brand emblem & EXIF',
       ja: 'semi-utils / camera-watermark 着想・全面ガウスぼかし＋角丸立体シャドウ＋下部ブランド徽章とEXIF',
     ),
-    '右下角 · 极简参数': (
-      en: 'Bottom-Right · Minimal Capsule',
-      ja: '右下・ミニマルパラメータ',
-    ),
+    '右下角 · 极简参数': (en: 'Bottom-Right · Minimal Capsule', ja: '右下・ミニマルパラメータ'),
     '致敬 semi-utils · 零外框不裁切 · 右下角磨砂胶囊呈现相机品牌徽标与核心曝光参数': (
       en: 'Inspired by semi-utils · Borderless uncropped · Bottom-right frosted capsule with camera emblem & core EXIF',
       ja: 'semi-utils 着想・トリミングなし全面写真・右下にすりガラスカプセルでブランド徽章とEXIFを表示',
     ),
-    '复古胶片 · 日期戳': (
-      en: 'Retro Film · Quartz Date Stamp',
-      ja: 'レトロフィルム・日付スタンプ',
-    ),
+    '复古胶片 · 日期戳': (en: 'Retro Film · Quartz Date Stamp', ja: 'レトロフィルム・日付スタンプ'),
     '致敬 Copicseal · 经典暖橙发光数码胶片日期戳 · 左下角极简机型与 GPS 坐标': (
       en: 'Inspired by Copicseal · Classic glowing orange quartz film date stamp · Bottom-left minimal model & GPS',
       ja: 'Copicseal 着想・クラシックな暖色発光フィルム日付スタンプ・左下に機材名とGPS座標',
@@ -240,18 +240,12 @@ abstract final class EngineL10n {
       en: 'Designed for travel & landscape · Highlights DMS shooting coordinates, camera brand emblem & lens EXIF',
       ja: '風景・旅スナップ専用・撮影経緯度DMS座標とカメラブランド徽章・露出パラメータを強調表示',
     ),
-    '宽银幕 · 电影黑边': (
-      en: 'Widescreen · Cinema Letterbox',
-      ja: 'ワイドスクリーン・映画黒帯',
-    ),
+    '宽银幕 · 电影黑边': (en: 'Widescreen · Cinema Letterbox', ja: 'ワイドスクリーン・映画黒帯'),
     '2.39:1 宽银幕上下黑边 · 居中剧场字幕位与拍摄参数 · 叙事胶片感': (
       en: '2.39:1 cinema letterbox matte with centered subtitle slot & camera specs',
       ja: '2.39:1 シネマ黒帯・中央シアター字幕枠と撮影パラメータの物語的ルック',
     ),
-    '东方画轴 · 留白印章': (
-      en: 'Oriental Scroll · Vermilion Seal',
-      ja: '和風掛軸・余白と朱印',
-    ),
+    '东方画轴 · 留白印章': (en: 'Oriental Scroll · Vermilion Seal', ja: '和風掛軸・余白と朱印'),
     '宣纸米白宽留白画框 · 右侧竖排诗行与朱红印章格调 · 适配书法艺术字': (
       en: 'Warm rice-paper wide mat frame accented for vertical poetry & vermilion seals',
       ja: '和紙調オフホワイトの広余白額縁・縦書き詩行と朱印に最適な書道スタイル',
@@ -264,10 +258,7 @@ abstract final class EngineL10n {
       en: 'Classic thick lower matte signature space paired with subtle side EXIF specs',
       ja: 'クラシック厚手下部サイン余白・右側に控えめな撮影スペック表示',
     ),
-    '美术馆 · 策展宽裱框': (
-      en: 'Gallery · Exhibition Mat',
-      ja: '美術館・キュレーション額装',
-    ),
+    '美术馆 · 策展宽裱框': (en: 'Gallery · Exhibition Mat', ja: '美術館・キュレーション額装'),
     '艺术展大面积留白卡纸 · 极细内线框与策展焦段铭牌 · 高级画册感': (
       en: 'Expansive museum mat board with fine inner keyline and exhibition plaque',
       ja: '美術展覧会風の広いマット台紙・極細内線枠と展示キャプション',
@@ -295,16 +286,13 @@ abstract final class EngineL10n {
     ),
     '基于 furble / nsg 协议构造 41 字节 WGS-84 定位负载 (0x2007)，支持写入尼康相机 BLE 定位特征并自动注入照片 EXIF 与水印。':
         (
-      en: 'Builds 41-byte WGS-84 location payload (0x2007) per furble / nsg protocol for Nikon BLE LSS and EXIF/watermark.',
-      ja: 'furble / nsg プロトコルに基づき 41 バイト WGS-84 位置ペイロード (0x2007) を生成し、ニコン BLE および EXIF・透かしに反映します。',
-    ),
+          en: 'Builds 41-byte WGS-84 location payload (0x2007) per furble / nsg protocol for Nikon BLE LSS and EXIF/watermark.',
+          ja: 'furble / nsg プロトコルに基づき 41 バイト WGS-84 位置ペイロード (0x2007) を生成し、ニコン BLE および EXIF・透かしに反映します。',
+        ),
     '拍摄纬度 (Latitude)': (en: 'Latitude', ja: '緯度 (Latitude)'),
     '拍摄经度 (Longitude)': (en: 'Longitude', ja: '経度 (Longitude)'),
     '海拔 (m)': (en: 'Altitude (m)', ja: '標高 (m)'),
-    '获取手机当前定位': (
-      en: 'Use Phone GPS Location',
-      ja: 'スマホの現在地を取得',
-    ),
+    '获取手机当前定位': (en: 'Use Phone GPS Location', ja: 'スマホの現在地を取得'),
     '未能获取手机定位，请检查定位权限或手动输入坐标': (
       en: 'Could not get phone location; check permissions or enter coordinates manually',
       ja: '位置情報を取得できませんでした。権限を確認するか手動で入力してください',
@@ -332,10 +320,7 @@ abstract final class EngineL10n {
       en: 'Injected BLE 0x2007 to camera and saved shooting coordinates',
       ja: 'カメラ BLE 0x2007 へ注入し、撮影座標として保存しました',
     ),
-    '已保存拍摄经纬度': (
-      en: 'Saved shooting coordinates',
-      ja: '撮影座標を保存しました',
-    ),
+    '已保存拍摄经纬度': (en: 'Saved shooting coordinates', ja: '撮影座標を保存しました'),
 
     // ==================== 拼图版式 ====================
     '无': (en: 'None', ja: 'なし'),
@@ -394,10 +379,7 @@ abstract final class EngineL10n {
       en: 'Golden warm skin tones with gentle highlight roll-off',
       ja: '温かみのある肌色と柔らかなハイライトで室内ポートレートに最適',
     ),
-    '高反差黑白人像': (
-      en: 'Dramatic Mono Portrait',
-      ja: 'ハイコントラストB&W人物',
-    ),
+    '高反差黑白人像': (en: 'Dramatic Mono Portrait', ja: 'ハイコントラストB&W人物'),
     '去饱和加高反差，突出五官与轮廓': (
       en: 'High-contrast monochrome that sculpts facial structure',
       ja: '力強い明暗対比で表情と輪郭を際立たせるモノクロ',
@@ -632,10 +614,7 @@ abstract final class EngineL10n {
       en: 'Cross-platform UI toolkit and runtime',
       ja: 'クロスプラットフォーム UI フレームワーク',
     ),
-    'Dart 语言与运行时': (
-      en: 'Dart language and runtime SDK',
-      ja: 'Dart 言語およびランタイム',
-    ),
+    'Dart 语言与运行时': (en: 'Dart language and runtime SDK', ja: 'Dart 言語およびランタイム'),
     '相机 RAW 解码': (
       en: '16-bit camera RAW decoding library',
       ja: '16-bit カメラ RAW デコードライブラリ',
@@ -651,12 +630,12 @@ abstract final class EngineL10n {
     'SVG 图形渲染': (en: 'SVG vector graphics rendering', ja: 'SVG ベクター描画'),
     '图像编码与处理': (
       en: 'Pure Dart image encoding and processing',
-      ja: '画像エンコード・処理ライブラリ'
+      ja: '画像エンコード・処理ライブラリ',
     ),
     'EXIF 元数据读写': (en: 'EXIF metadata parser', ja: 'EXIF メタデータ解析'),
     'SHA-256 与摘要算法': (
       en: 'SHA-256 and cryptographic hashing',
-      ja: 'SHA-256 暗号学的ハッシュ計算'
+      ja: 'SHA-256 暗号学的ハッシュ計算',
     ),
     '国际化与日期格式化': (
       en: 'Internationalization and locale formatting',
@@ -683,10 +662,7 @@ abstract final class EngineL10n {
       en: 'Nikon NP3 Creative Picture Control recipe collection & category tag reference',
       ja: 'ニコン NP3 クリエイティブ色彩レシピ集およびカテゴリタグリファレンス',
     ),
-    '社区共享': (
-      en: 'Community Shared',
-      ja: 'コミュニティ共有',
-    ),
+    '社区共享': (en: 'Community Shared', ja: 'コミュニティ共有'),
     '尼康 Flexible Color NP3 (0310) 二进制偏移与色彩混合器结构解析参考': (
       en: 'Nikon Flexible Color NP3 (0310) binary layout & Color Blender parser reference',
       ja: 'ニコン Flexible Color NP3 (0310) バイナリ構造およびカラーブレンダー解析リファレンス',
@@ -723,10 +699,7 @@ abstract final class EngineL10n {
       en: 'Free landscape & nature sample photo credits for Picture Control preview',
       ja: 'ピクチャーコントロール近似プレビュー用風景・自然サンプル素材クレジット',
     ),
-    '免费样片素材许可': (
-      en: 'Free Sample Media License',
-      ja: '無料サンプル素材ライセンス',
-    ),
+    '免费样片素材许可': (en: 'Free Sample Media License', ja: '無料サンプル素材ライセンス'),
     '街景': (en: 'Street', ja: 'ストリート'),
     '风景': (en: 'Landscape', ja: '風景'),
     '樱花': (en: 'Sakura', ja: '桜'),
@@ -811,51 +784,29 @@ abstract final class EngineL10n {
       en: 'LGPL-2.1: only protocol constants and command ordering are referenced; no C code is copied',
       ja: 'LGPL-2.1：プロトコル定数とコマンド順序のみ参考にし、C コードは複製していません',
     ),
-    'DeepSeek 官方': (
-      en: 'DeepSeek Official',
-      ja: 'DeepSeek 公式',
-    ),
+    'DeepSeek 官方': (en: 'DeepSeek Official', ja: 'DeepSeek 公式'),
     '阿里云百炼 (Qwen-VL)': (
       en: 'Alibaba DashScope (Qwen)',
       ja: 'Alibaba DashScope (Qwen)',
     ),
-    '智谱清言 (GLM-4V)': (
-      en: 'Zhipu AI (GLM)',
-      ja: 'Zhipu AI (GLM)',
-    ),
-    '硅基流动 (SiliconFlow)': (
-      en: 'SiliconFlow',
-      ja: 'SiliconFlow',
-    ),
-    '火山方舟 (豆包视觉)': (
-      en: 'Volcengine Ark',
-      ja: 'Volcengine Ark',
-    ),
+    '智谱清言 (GLM-4V)': (en: 'Zhipu AI (GLM)', ja: 'Zhipu AI (GLM)'),
+    '硅基流动 (SiliconFlow)': (en: 'SiliconFlow', ja: 'SiliconFlow'),
+    '火山方舟 (豆包视觉)': (en: 'Volcengine Ark', ja: 'Volcengine Ark'),
     'Google Gemini (OpenAI兼容)': (
       en: 'Google Gemini (OpenAI Compat)',
       ja: 'Google Gemini (OpenAI 互換)',
     ),
-    'OpenAI 官方': (
-      en: 'OpenAI Official',
-      ja: 'OpenAI 公式',
-    ),
-    'Anthropic Claude': (
-      en: 'Anthropic Claude',
-      ja: 'Anthropic Claude',
-    ),
-    'OpenRouter': (
-      en: 'OpenRouter',
-      ja: 'OpenRouter',
-    ),
-    'Ollama 本地局域网': (
-      en: 'Ollama Local LAN',
-      ja: 'Ollama ローカル LAN',
-    ),
+    'OpenAI 官方': (en: 'OpenAI Official', ja: 'OpenAI 公式'),
+    'Anthropic Claude': (en: 'Anthropic Claude', ja: 'Anthropic Claude'),
+    'OpenRouter': (en: 'OpenRouter', ja: 'OpenRouter'),
+    'Ollama 本地局域网': (en: 'Ollama Local LAN', ja: 'Ollama ローカル LAN'),
   };
 
-  static const Map<String,
-          ({String labelEn, String labelJa, String descEn, String descJa})>
-      kFilterTable = {
+  static const Map<
+    String,
+    ({String labelEn, String labelJa, String descEn, String descJa})
+  >
+  kFilterTable = {
     'sonyFactoryST': (
       labelEn: 'Factory Standard',
       labelJa: 'ファクトリー ST',
@@ -1387,16 +1338,16 @@ abstract final class EngineL10n {
 
   // ==================== 传输与保活后台文案 ====================
   static String transferKeepAliveTitle(String langCode) => switch (langCode) {
-        'ja' => 'Zync 転送中',
-        'en' => 'Zync Transferring',
-        _ => 'Zync 正在传输',
-      };
+    'ja' => 'Zync 転送中',
+    'en' => 'Zync Transferring',
+    _ => 'Zync 正在传输',
+  };
 
   static String powerPausePowerSave(String langCode) => switch (langCode) {
-        'ja' => '省電力モードが有効なため、新規転送を一時停止しました',
-        'en' => 'Battery Saver is active; new transfers are paused',
-        _ => '手机已开启省电模式，已暂停新传输任务',
-      };
+    'ja' => '省電力モードが有効なため、新規転送を一時停止しました',
+    'en' => 'Battery Saver is active; new transfers are paused',
+    _ => '手机已开启省电模式，已暂停新传输任务',
+  };
 
   static String powerPausePhoneLow(String langCode, int level, int threshold) =>
       switch (langCode) {
@@ -1407,31 +1358,33 @@ abstract final class EngineL10n {
       };
 
   static String powerPauseCameraLow(
-          String langCode, int level, int threshold) =>
-      switch (langCode) {
-        'ja' => 'カメラのバッテリー残量が低下しています ($level% ≤ $threshold%)。新規転送を一時停止しました',
-        'en' =>
-          'Camera battery low ($level% ≤ $threshold%); new transfers paused',
-        _ => '相机电量较低 ($level% ≤ $threshold%)，已暂停新传输任务',
-      };
+    String langCode,
+    int level,
+    int threshold,
+  ) => switch (langCode) {
+    'ja' => 'カメラのバッテリー残量が低下しています ($level% ≤ $threshold%)。新規転送を一時停止しました',
+    'en' => 'Camera battery low ($level% ≤ $threshold%); new transfers paused',
+    _ => '相机电量较低 ($level% ≤ $threshold%)，已暂停新传输任务',
+  };
 
   static String transferRetryNotice(
-          String langCode, int delaySec, int retryCount) =>
-      switch (langCode) {
-        'ja' => '転送中断、$delaySec秒後に再試行します ($retryCount回目)...',
-        'en' =>
-          'Transfer interrupted; retrying (#$retryCount) in ${delaySec}s...',
-        _ => '下载遇阻，$delaySec秒后第$retryCount次重试...',
-      };
+    String langCode,
+    int delaySec,
+    int retryCount,
+  ) => switch (langCode) {
+    'ja' => '転送中断、$delaySec秒後に再試行します ($retryCount回目)...',
+    'en' => 'Transfer interrupted; retrying (#$retryCount) in ${delaySec}s...',
+    _ => '下载遇阻，$delaySec秒后第$retryCount次重试...',
+  };
 
   // ==================== v2.6.0 断线重连 ====================
 
   /// 队列项：等待重连后续传。
   static String transferWaitingReconnect(String langCode) => switch (langCode) {
-        'ja' => '再接続後に自動で続きから転送します',
-        'en' => 'Will resume automatically after reconnecting',
-        _ => '等待重连后自动续传',
-      };
+    'ja' => '再接続後に自動で続きから転送します',
+    'en' => 'Will resume automatically after reconnecting',
+    _ => '等待重连后自动续传',
+  };
 
   /// 传输中心顶部横幅：正在恢复连接。
   static String recoveryBanner(String langCode, String phase, int attempt) =>
@@ -1443,99 +1396,100 @@ abstract final class EngineL10n {
 
   /// 恢复阶段名。
   static String recoveryPhase(String langCode, String phase) => switch (phase) {
-        'waitingForNetwork' => switch (langCode) {
-            'ja' => 'ネットワーク待機',
-            'en' => 'waiting for network',
-            _ => '等待网络',
-          },
-        'probing' => switch (langCode) {
-            'ja' => 'ポート確認',
-            'en' => 'probing port',
-            _ => '探测端口',
-          },
-        'reconnecting' => switch (langCode) {
-            'ja' => '再接続中',
-            'en' => 'reconnecting',
-            _ => '重连中',
-          },
-        'restoringSession' => switch (langCode) {
-            'ja' => 'セッション復元',
-            'en' => 'restoring session',
-            _ => '恢复会话',
-          },
-        _ => phase,
-      };
+    'waitingForNetwork' => switch (langCode) {
+      'ja' => 'ネットワーク待機',
+      'en' => 'waiting for network',
+      _ => '等待网络',
+    },
+    'probing' => switch (langCode) {
+      'ja' => 'ポート確認',
+      'en' => 'probing port',
+      _ => '探测端口',
+    },
+    'reconnecting' => switch (langCode) {
+      'ja' => '再接続中',
+      'en' => 'reconnecting',
+      _ => '重连中',
+    },
+    'restoringSession' => switch (langCode) {
+      'ja' => 'セッション復元',
+      'en' => 'restoring session',
+      _ => '恢复会话',
+    },
+    _ => phase,
+  };
 
   /// 自动恢复最终失败。
-  static String recoveryExhausted(String langCode, String error) =>
-      switch (langCode) {
-        'ja' => '自動再接続を断念しました。カメラの Wi-Fi を確認してください ${error.isEmpty ? '' : '($error)'}',
-        'en' =>
-          'Automatic reconnect gave up. Check the camera Wi-Fi. ${error.isEmpty ? '' : '($error)'}',
-        _ => '自动重连已停止，请检查相机 Wi-Fi${error.isEmpty ? '' : '（$error）'}',
-      };
+  static String recoveryExhausted(
+    String langCode,
+    String error,
+  ) => switch (langCode) {
+    'ja' =>
+      '自動再接続を断念しました。カメラの Wi-Fi を確認してください ${error.isEmpty ? '' : '($error)'}',
+    'en' =>
+      'Automatic reconnect gave up. Check the camera Wi-Fi. ${error.isEmpty ? '' : '($error)'}',
+    _ => '自动重连已停止，请检查相机 Wi-Fi${error.isEmpty ? '' : '（$error）'}',
+  };
 
   /// 重连成功提示。
   static String recoverySucceeded(String langCode) => switch (langCode) {
-        'ja' => 'カメラに再接続しました',
-        'en' => 'Reconnected to the camera',
-        _ => '已重新连接相机',
-      };
+    'ja' => 'カメラに再接続しました',
+    'en' => 'Reconnected to the camera',
+    _ => '已重新连接相机',
+  };
 
   /// 重连后文件已不在相机上。
   static String transferObjectGone(String langCode) => switch (langCode) {
-        'ja' => '再接続後、このファイルはカメラ内に見つかりません',
-        'en' => 'File is no longer on the camera after reconnecting',
-        _ => '重连后相机端已找不到该文件',
-      };
+    'ja' => '再接続後、このファイルはカメラ内に見つかりません',
+    'en' => 'File is no longer on the camera after reconnecting',
+    _ => '重连后相机端已找不到该文件',
+  };
 
   // ==================== v2.6.0 录像控制 ====================
 
   static String capturePhotoMode(String langCode) => switch (langCode) {
-        'ja' => '静止画',
-        'en' => 'Photo',
-        _ => '拍照',
-      };
+    'ja' => '静止画',
+    'en' => 'Photo',
+    _ => '拍照',
+  };
 
   static String captureVideoMode(String langCode) => switch (langCode) {
-        'ja' => '動画',
-        'en' => 'Video',
-        _ => '录像',
-      };
+    'ja' => '動画',
+    'en' => 'Video',
+    _ => '录像',
+  };
 
   static String movieRecording(String langCode) => switch (langCode) {
-        'ja' => '録画中',
-        'en' => 'REC',
-        _ => '录制中',
-      };
+    'ja' => '録画中',
+    'en' => 'REC',
+    _ => '录制中',
+  };
 
   static String movieStartingHint(String langCode) => switch (langCode) {
-        'ja' => '録画を開始しています…',
-        'en' => 'Starting recording…',
-        _ => '正在开始录制…',
-      };
+    'ja' => '録画を開始しています…',
+    'en' => 'Starting recording…',
+    _ => '正在开始录制…',
+  };
 
   static String movieFinalizingHint(String langCode) => switch (langCode) {
-        'ja' => 'ファイルを書き込み中です。少々お待ちください…',
-        'en' => 'Finalizing the file, please wait…',
-        _ => '正在封盘，请稍候…',
-      };
+    'ja' => 'ファイルを書き込み中です。少々お待ちください…',
+    'en' => 'Finalizing the file, please wait…',
+    _ => '正在封盘，请稍候…',
+  };
 
   /// 0xA004 InvalidStatus：相机当前状态不接受开始录制。
   static String movieInvalidStatus(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラが現在の状態では録画を開始できません。本体が動画モードになっているか、再生／メニュー画面から戻っているかを確認してください',
-        'en' =>
-          'The camera will not start recording in its current state. Make sure the lever is on video and that you are not in playback or the menu.',
-        _ => '相机当前状态不接受开始录制：请确认机身已拨到录像档，并退出回放/菜单后再试',
-      };
+    'ja' => 'カメラが現在の状態では録画を開始できません。本体が動画モードになっているか、再生／メニュー画面から戻っているかを確認してください',
+    'en' => 'The camera will not start recording in its current state. Make sure the lever is on video and that you are not in playback or the menu.',
+    _ => '相机当前状态不接受开始录制：请确认机身已拨到录像档，并退出回放/菜单后再试',
+  };
 
   /// Z30 顶部拨杆不在视频档。
   static String movieNeedPhysicalLever(String langCode) => switch (langCode) {
-        'ja' => 'カメラ上部のレバーを動画アイコンに合わせてください',
-        'en' => 'Move the camera lever to the video icon',
-        _ => '请把机身顶部拨杆拨到视频档',
-      };
+    'ja' => 'カメラ上部のレバーを動画アイコンに合わせてください',
+    'en' => 'Move the camera lever to the video icon',
+    _ => '请把机身顶部拨杆拨到视频档',
+  };
 
   /// 要切回拍照，但拨杆仍在视频档。
   static String movieNeedPhysicalLeverToPhoto(String langCode) =>
@@ -1549,199 +1503,196 @@ abstract final class EngineL10n {
   static String movieProhibitionReason(String langCode, int bit) =>
       switch (bit) {
         0 => switch (langCode) {
-            'ja' => 'メモリーカードが入っていません',
-            'en' => 'No memory card',
-            _ => '未插入存储卡',
-          },
+          'ja' => 'メモリーカードが入っていません',
+          'en' => 'No memory card',
+          _ => '未插入存储卡',
+        },
         1 => switch (langCode) {
-            'ja' => 'メモリーカードに異常があります',
-            'en' => 'Memory card error',
-            _ => '存储卡异常',
-          },
+          'ja' => 'メモリーカードに異常があります',
+          'en' => 'Memory card error',
+          _ => '存储卡异常',
+        },
         2 => switch (langCode) {
-            'ja' => 'メモリーカードがフォーマットされていません',
-            'en' => 'Memory card is not formatted',
-            _ => '存储卡未格式化',
-          },
+          'ja' => 'メモリーカードがフォーマットされていません',
+          'en' => 'Memory card is not formatted',
+          _ => '存储卡未格式化',
+        },
         3 => switch (langCode) {
-            'ja' => 'メモリーカードがいっぱいです',
-            'en' => 'Memory card is full',
-            _ => '存储卡已满',
-          },
+          'ja' => 'メモリーカードがいっぱいです',
+          'en' => 'Memory card is full',
+          _ => '存储卡已满',
+        },
         9 => switch (langCode) {
-            'ja' => 'バッファ書き込み中です',
-            'en' => 'Still writing the buffer',
-            _ => '缓存尚未写完',
-          },
+          'ja' => 'バッファ書き込み中です',
+          'en' => 'Still writing the buffer',
+          _ => '缓存尚未写完',
+        },
         10 => switch (langCode) {
-            'ja' => 'すでに録画中です',
-            'en' => 'Already recording',
-            _ => '已经在录制中',
-          },
+          'ja' => 'すでに録画中です',
+          'en' => 'Already recording',
+          _ => '已经在录制中',
+        },
         11 => switch (langCode) {
-            'ja' => 'カードが書き込み禁止です',
-            'en' => 'Card is write-protected',
-            _ => '存储卡处于写保护',
-          },
+          'ja' => 'カードが書き込み禁止です',
+          'en' => 'Card is write-protected',
+          _ => '存储卡处于写保护',
+        },
         12 => switch (langCode) {
-            'ja' => 'ライブビュー拡大中は録画できません',
-            'en' => 'Cannot record while live view is magnified',
-            _ => '实时取景放大时不可录制',
-          },
+          'ja' => 'ライブビュー拡大中は録画できません',
+          'en' => 'Cannot record while live view is magnified',
+          _ => '实时取景放大时不可录制',
+        },
         13 => switch (langCode) {
-            'ja' => 'レバーが動画モードになっていません',
-            'en' => 'Lever is not in video mode',
-            _ => '切换杆未在录像档',
-          },
+          'ja' => 'レバーが動画モードになっていません',
+          'en' => 'Lever is not in video mode',
+          _ => '切换杆未在录像档',
+        },
         14 => switch (langCode) {
-            'ja' => '現在のアプリモードでは録画できません',
-            'en' => 'Recording is not allowed in this app mode',
-            _ => '当前应用模式不允许录制',
-          },
+          'ja' => '現在のアプリモードでは録画できません',
+          'en' => 'Recording is not allowed in this app mode',
+          _ => '当前应用模式不允许录制',
+        },
         _ => switch (langCode) {
-            'ja' => '録画できません (理由コード $bit)',
-            'en' => 'Recording not allowed (reason bit $bit)',
-            _ => '当前不可录制（原因位 $bit）',
-          },
+          'ja' => '録画できません (理由コード $bit)',
+          'en' => 'Recording not allowed (reason bit $bit)',
+          _ => '当前不可录制（原因位 $bit）',
+        },
       };
 
   // ==================== v2.6.0 包围曝光 / 焦点包围 ====================
 
   static String bracketTitle(String langCode) => switch (langCode) {
-        'ja' => '露出ブラケット',
-        'en' => 'Exposure Bracketing',
-        _ => '包围曝光',
-      };
+    'ja' => '露出ブラケット',
+    'en' => 'Exposure Bracketing',
+    _ => '包围曝光',
+  };
 
   static String focusStackTitle(String langCode) => switch (langCode) {
-        'ja' => 'フォーカスブラケット',
-        'en' => 'Focus Stacking',
-        _ => '焦点包围',
-      };
+    'ja' => 'フォーカスブラケット',
+    'en' => 'Focus Stacking',
+    _ => '焦点包围',
+  };
 
   static String bracketRunning(int current, int total) => '$current / $total';
 
   static String bracketRestored(String langCode) => switch (langCode) {
-        'ja' => '元の露出設定に戻しました',
-        'en' => 'Restored the original exposure settings',
-        _ => '已恢复拍摄前的曝光参数',
-      };
+    'ja' => '元の露出設定に戻しました',
+    'en' => 'Restored the original exposure settings',
+    _ => '已恢复拍摄前的曝光参数',
+  };
 
   static String bracketRestoreWarning(String langCode) => switch (langCode) {
-        'ja' => '元の露出パラメータを復元できませんでした。手動で確認してください',
-        'en' => 'Could not restore the original exposure settings; please check',
-        _ => '未能恢复原始曝光参数，请手动检查',
-      };
+    'ja' => '元の露出パラメータを復元できませんでした。手動で確認してください',
+    'en' => 'Could not restore the original exposure settings; please check',
+    _ => '未能恢复原始曝光参数，请手动检查',
+  };
 
   static String bracketBuiltinConflict(String langCode) => switch (langCode) {
-        'ja' => 'カメラ本体のブラケットが有効です。先にオフにしてください',
-        'en' => 'In-camera bracketing is on; turn it off first',
-        _ => '机身内置包围曝光已开启，请先在相机上关闭',
-      };
+    'ja' => 'カメラ本体のブラケットが有効です。先にオフにしてください',
+    'en' => 'In-camera bracketing is on; turn it off first',
+    _ => '机身内置包围曝光已开启，请先在相机上关闭',
+  };
 
   static String taskBusyHint(String langCode) => switch (langCode) {
-        'ja' => '他のシーケンスが実行中です',
-        'en' => 'Another sequence is running',
-        _ => '其他序列任务正在运行',
-      };
+    'ja' => '他のシーケンスが実行中です',
+    'en' => 'Another sequence is running',
+    _ => '其他序列任务正在运行',
+  };
 
   // ==================== v2.6.0 序列参数面板 ====================
 
   static String seqShotCount(String langCode, int n) => switch (langCode) {
-        'ja' => '$n 枚',
-        'en' => '$n shots',
-        _ => '$n 张',
-      };
+    'ja' => '$n 枚',
+    'en' => '$n shots',
+    _ => '$n 张',
+  };
 
   static String seqStepCount(String langCode, int n) => switch (langCode) {
-        'ja' => '間隔 $n 段',
-        'en' => 'Step $n stop(s)',
-        _ => '间隔 $n 档',
-      };
+    'ja' => '間隔 $n 段',
+    'en' => 'Step $n stop(s)',
+    _ => '间隔 $n 档',
+  };
 
   static String seqSettleMs(String langCode, int ms) => switch (langCode) {
-        'ja' => '安定 $ms ms',
-        'en' => 'Settle $ms ms',
-        _ => '稳定 $ms ms',
-      };
+    'ja' => '安定 $ms ms',
+    'en' => 'Settle $ms ms',
+    _ => '稳定 $ms ms',
+  };
 
   static String seqOrderNormalFirst(String langCode) => switch (langCode) {
-        'ja' => '標準 → 暗 → 明',
-        'en' => 'Normal → dark → bright',
-        _ => '正常 → 暗 → 亮',
-      };
+    'ja' => '標準 → 暗 → 明',
+    'en' => 'Normal → dark → bright',
+    _ => '正常 → 暗 → 亮',
+  };
 
   static String seqOrderDarkToLight(String langCode) => switch (langCode) {
-        'ja' => '暗 → 明',
-        'en' => 'Dark → bright',
-        _ => '暗 → 亮',
-      };
+    'ja' => '暗 → 明',
+    'en' => 'Dark → bright',
+    _ => '暗 → 亮',
+  };
 
   static String axisLabel(String langCode, String axis) => switch (axis) {
-        'exposureCompensation' => switch (langCode) {
-            'ja' => '露出補正',
-            'en' => 'EV',
-            _ => '曝光补偿',
-          },
-        'shutter' => switch (langCode) {
-            'ja' => 'シャッター',
-            'en' => 'Shutter',
-            _ => '快门',
-          },
-        _ => 'ISO',
-      };
+    'exposureCompensation' => switch (langCode) {
+      'ja' => '露出補正',
+      'en' => 'EV',
+      _ => '曝光补偿',
+    },
+    'shutter' => switch (langCode) {
+      'ja' => 'シャッター',
+      'en' => 'Shutter',
+      _ => '快门',
+    },
+    _ => 'ISO',
+  };
 
-  static String focusStepPerShot(String langCode, int n) =>
-      switch (langCode) {
-        'ja' => '1 枚あたり $n ステップ',
-        'en' => '$n steps per shot',
-        _ => '每张 $n 步',
-      };
+  static String focusStepPerShot(String langCode, int n) => switch (langCode) {
+    'ja' => '1 枚あたり $n ステップ',
+    'en' => '$n steps per shot',
+    _ => '每张 $n 步',
+  };
 
   static String focusFarToNear(String langCode) => switch (langCode) {
-        'ja' => '遠 → 近',
-        'en' => 'Far → near',
-        _ => '由远到近',
-      };
+    'ja' => '遠 → 近',
+    'en' => 'Far → near',
+    _ => '由远到近',
+  };
 
   static String focusNearToFar(String langCode) => switch (langCode) {
-        'ja' => '近 → 遠',
-        'en' => 'Near → far',
-        _ => '由近到远',
-      };
+    'ja' => '近 → 遠',
+    'en' => 'Near → far',
+    _ => '由近到远',
+  };
 
   static String focusReturnToStart(String langCode) => switch (langCode) {
-        'ja' => '完了後に起点へ戻す',
-        'en' => 'Return to start when done',
-        _ => '完成后回到起点',
-      };
+    'ja' => '完了後に起点へ戻す',
+    'en' => 'Return to start when done',
+    _ => '完成后回到起点',
+  };
 
   static String bracketSubtitle(String langCode) => switch (langCode) {
-        'ja' => 'EV / シャッター / ISO の3軸、撮影後に元の値へ戻します',
-        'en' => 'EV / shutter / ISO axes; restores the original values',
-        _ => 'EV / 快门 / ISO 三轴可选，自动还原原始参数',
-      };
+    'ja' => 'EV / シャッター / ISO の3軸、撮影後に元の値へ戻します',
+    'en' => 'EV / shutter / ISO axes; restores the original values',
+    _ => 'EV / 快门 / ISO 三轴可选，自动还原原始参数',
+  };
 
-  static String sequenceNeedsPhotoMode(String langCode) =>
-      switch (langCode) {
-        'ja' => 'この機能は静止画モードでのみ動作します。上部のレバーを静止画に合わせてください',
-        'en' => 'This works only in photo mode. Move the camera lever to still images.',
-        _ => '这个功能只能在拍照档使用，请把机身拨杆拨回拍照档',
-      };
+  static String sequenceNeedsPhotoMode(String langCode) => switch (langCode) {
+    'ja' => 'この機能は静止画モードでのみ動作します。上部のレバーを静止画に合わせてください',
+    'en' =>
+      'This works only in photo mode. Move the camera lever to still images.',
+    _ => '这个功能只能在拍照档使用，请把机身拨杆拨回拍照档',
+  };
 
   static String focusCaptureFailed(String langCode) => switch (langCode) {
-        'ja' =>
-          'シャッターが切れませんでした。カメラが静止画モードで、再生やメニュー画面になっていないか確認してください',
-        'en' =>
-          'The shutter did not fire. Check that the camera is in photo mode and not showing playback or the menu.',
-        _ => '快门没有触发：请确认相机在拍照档，且不在回放或菜单界面',
-      };
+    'ja' => 'シャッターが切れませんでした。カメラが静止画モードで、再生やメニュー画面になっていないか確認してください',
+    'en' => 'The shutter did not fire. Check that the camera is in photo mode and not showing playback or the menu.',
+    _ => '快门没有触发：请确认相机在拍照档，且不在回放或菜单界面',
+  };
 
   static String focusStackSubtitle(String langCode) => switch (langCode) {
-        'ja' => '一定ステップでピントを送り、後工程で合成できる連写を撮ります',
-        'en' => 'Steps the focus and captures a set for desktop stacking',
-        _ => '按固定步长推进焦点，拍完整组供桌面端合成',
-      };
+    'ja' => '一定ステップでピントを送り、後工程で合成できる連写を撮ります',
+    'en' => 'Steps the focus and captures a set for desktop stacking',
+    _ => '按固定步长推进焦点，拍完整组供桌面端合成',
+  };
 
   /// 序列拍摄期间关闭取景的提示。
   static String liveViewClosedForSequence(String langCode) =>
@@ -1754,138 +1705,141 @@ abstract final class EngineL10n {
   // ==================== v2.6.0 机内 HDR ====================
 
   static String hdrTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラ内 HDR',
-        'en' => 'In-camera HDR',
-        _ => '机内 HDR',
-      };
+    'ja' => 'カメラ内 HDR',
+    'en' => 'In-camera HDR',
+    _ => '机内 HDR',
+  };
 
   static String hdrSubtitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラが2枚撮影して1枚に合成します。元画像はカードに残せます',
-        'en' => 'The camera takes two frames and merges them; originals can stay on the card',
-        _ => '由相机拍两张并合成一张，原片可保留在存储卡',
-      };
+    'ja' => 'カメラが2枚撮影して1枚に合成します。元画像はカードに残せます',
+    'en' => 'The camera takes two frames and merges them; originals can stay on the card',
+    _ => '由相机拍两张并合成一张，原片可保留在存储卡',
+  };
 
   static String hdrEvAuto(String langCode) => switch (langCode) {
-        'ja' => '自動',
-        'en' => 'Auto',
-        _ => '自动',
-      };
+    'ja' => '自動',
+    'en' => 'Auto',
+    _ => '自动',
+  };
 
   static String hdrEv(int ev) => '±$ev EV';
 
   static String hdrSucceeded(String langCode) => switch (langCode) {
-        'ja' => 'カメラ内で合成しました',
-        'en' => 'Merged in the camera',
-        _ => '已由相机完成合成',
-      };
+    'ja' => 'カメラ内で合成しました',
+    'en' => 'Merged in the camera',
+    _ => '已由相机完成合成',
+  };
 
   static String hdrUnsupported(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラ内 HDR を USB から操作できませんでした。カメラのメニューで「HDR（ハイダイナミックレンジ）」をオンにしてから、通常のシャッターで撮影してください。合成はカメラが行います',
-        'en' =>
-          'In-camera HDR cannot be driven over USB on this body. Turn on HDR in the camera menu first, then use the normal shutter — the camera does the merge itself.',
-        _ => '无法通过数据线控制机内 HDR。请在相机菜单里开启「高动态范围」后再用普通快门拍摄，相机会自己合成。',
-      };
+    'ja' => 'カメラ内 HDR を USB から操作できませんでした。カメラのメニューで「HDR（ハイダイナミックレンジ）」をオンにしてから、通常のシャッターで撮影してください。合成はカメラが行います',
+    'en' => 'In-camera HDR cannot be driven over USB on this body. Turn on HDR in the camera menu first, then use the normal shutter — the camera does the merge itself.',
+    _ => '无法通过数据线控制机内 HDR。请在相机菜单里开启「高动态范围」后再用普通快门拍摄，相机会自己合成。',
+  };
 
   static String hdrCaptureFailed(String langCode) => switch (langCode) {
-        'ja' => 'カメラ内 HDR の撮影に失敗しました',
-        'en' => 'In-camera HDR capture failed',
-        _ => '机内 HDR 拍摄失败',
-      };
+    'ja' => 'カメラ内 HDR の撮影に失敗しました',
+    'en' => 'In-camera HDR capture failed',
+    _ => '机内 HDR 拍摄失败',
+  };
 
   static String hdrProbeAction(String langCode) => switch (langCode) {
-        'ja' => '診断: カメラのプロパティをスキャン',
-        'en' => 'Diagnose: scan camera properties',
-        _ => '诊断：扫描相机属性',
-      };
+    'ja' => '診断: カメラのプロパティをスキャン',
+    'en' => 'Diagnose: scan camera properties',
+    _ => '诊断：扫描相机属性',
+  };
 
   static String hdrProbeRunning(String langCode) => switch (langCode) {
-        'ja' => 'プロパティをスキャン中…',
-        'en' => 'Scanning camera properties…',
-        _ => '正在扫描相机属性…',
-      };
+    'ja' => 'プロパティをスキャン中…',
+    'en' => 'Scanning camera properties…',
+    _ => '正在扫描相机属性…',
+  };
 
   static String hdrProbeDone(String langCode, int count) => switch (langCode) {
-        'ja' => '$count 件のプロパティを検出し、ログに記録しました',
-        'en' => 'Found $count properties; written to the log',
-        _ => '扫描完成：检测到 $count 个属性，已写入日志',
-      };
+    'ja' => '$count 件のプロパティを検出し、ログに記録しました',
+    'en' => 'Found $count properties; written to the log',
+    _ => '扫描完成：检测到 $count 个属性，已写入日志',
+  };
 
   static String hdrKeepsOriginals(String langCode) => switch (langCode) {
-        'ja' => '元画像もカードに保存',
-        'en' => 'Keep the originals on the card',
-        _ => '同时在存储卡保留原片',
-      };
+    'ja' => '元画像もカードに保存',
+    'en' => 'Keep the originals on the card',
+    _ => '同时在存储卡保留原片',
+  };
 
   // ==================== v2.6.0 App 内序列合成 ====================
 
   static String compositeOfferTitle(String langCode) => switch (langCode) {
-        'ja' => '1枚に合成しますか？',
-        'en' => 'Merge into one image?',
-        _ => '合成一张？',
-      };
+    'ja' => '1枚に合成しますか？',
+    'en' => 'Merge into one image?',
+    _ => '合成一张？',
+  };
 
-  static String compositeOfferBody(String langCode, int count) =>
-      switch (langCode) {
-        'ja' => '今回は $count 枚撮影しました。元画像はカメラのカードに残っています。アプリ内で1枚に合成しますか？（共有向けの解像度になります）',
-        'en' =>
-          'You captured $count frames. The originals stay on the camera card. Merge them into one image in the app? (Share-resolution output)',
-        _ => '这次拍了 $count 张，原片都还在相机存储卡里。要在 App 内合成一张吗？（合成图是分享级分辨率）',
-      };
+  static String compositeOfferBody(
+    String langCode,
+    int count,
+  ) => switch (langCode) {
+    'ja' =>
+      '今回は $count 枚撮影しました。元画像はカメラのカードに残っています。アプリ内で1枚に合成しますか？（共有向けの解像度になります）',
+    'en' =>
+      'You captured $count frames. The originals stay on the camera card. Merge them into one image in the app? (Share-resolution output)',
+    _ => '这次拍了 $count 张，原片都还在相机存储卡里。要在 App 内合成一张吗？（合成图是分享级分辨率）',
+  };
 
   /// RAW 序列的合成说明：只能借内嵌预览图。
-  static String compositeOfferBodyRaw(String langCode, int count) =>
-      switch (langCode) {
-        'ja' =>
-          '今回は RAW を $count 枚撮影しました。元画像はカードに残ります。アプリ内合成は内蔵プレビュー画像を使うため解像度は低めです。合成しますか？',
-        'en' =>
-          'You captured $count RAW frames. The originals stay on the card. In-app merging uses the embedded previews, so the result is lower resolution. Merge anyway?',
-        _ => '这次拍了 $count 张 RAW，原片仍在存储卡里。App 合成只能借用 RAW 内嵌的预览图，分辨率会低一些。要合成吗？',
-      };
+  static String compositeOfferBodyRaw(
+    String langCode,
+    int count,
+  ) => switch (langCode) {
+    'ja' =>
+      '今回は RAW を $count 枚撮影しました。元画像はカードに残ります。アプリ内合成は内蔵プレビュー画像を使うため解像度は低めです。合成しますか？',
+    'en' =>
+      'You captured $count RAW frames. The originals stay on the card. In-app merging uses the embedded previews, so the result is lower resolution. Merge anyway?',
+    _ => '这次拍了 $count 张 RAW，原片仍在存储卡里。App 合成只能借用 RAW 内嵌的预览图，分辨率会低一些。要合成吗？',
+  };
 
   static String compositeConfirm(String langCode) => switch (langCode) {
-        'ja' => '合成する',
-        'en' => 'Merge',
-        _ => '合成',
-      };
+    'ja' => '合成する',
+    'en' => 'Merge',
+    _ => '合成',
+  };
 
   static String compositeKeepOriginals(String langCode) => switch (langCode) {
-        'ja' => '元画像のみ',
-        'en' => 'Originals only',
-        _ => '只保留原片',
-      };
+    'ja' => '元画像のみ',
+    'en' => 'Originals only',
+    _ => '只保留原片',
+  };
 
   static String compositeWorking(String langCode) => switch (langCode) {
-        'ja' => '合成中…',
-        'en' => 'Merging…',
-        _ => '正在合成…',
-      };
+    'ja' => '合成中…',
+    'en' => 'Merging…',
+    _ => '正在合成…',
+  };
 
   static String compositeSuccess(String langCode) => switch (langCode) {
-        'ja' => '合成して保存しました',
-        'en' => 'Merged and saved',
-        _ => '已合成并保存',
-      };
+    'ja' => '合成して保存しました',
+    'en' => 'Merged and saved',
+    _ => '已合成并保存',
+  };
 
   static String compositeFailed(String langCode) => switch (langCode) {
-        'ja' => '合成に失敗しました。元画像はカメラに残っています',
-        'en' => 'Merge failed; the originals are still on the camera',
-        _ => '合成失败，原片仍在相机里',
-      };
+    'ja' => '合成に失敗しました。元画像はカメラに残っています',
+    'en' => 'Merge failed; the originals are still on the camera',
+    _ => '合成失败，原片仍在相机里',
+  };
 
   static String compositeNeedTwo(String langCode) => switch (langCode) {
-        'ja' => '合成には2枚以上必要です',
-        'en' => 'At least two frames are needed to merge',
-        _ => '至少需要两张才能合成',
-      };
+    'ja' => '合成には2枚以上必要です',
+    'en' => 'At least two frames are needed to merge',
+    _ => '至少需要两张才能合成',
+  };
 
   // ==================== 相机端文件夹 ====================
 
   static String cameraFolderTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラ側フォルダー',
-        'en' => 'Camera folder',
-        _ => '相机文件夹',
-      };
+    'ja' => 'カメラ側フォルダー',
+    'en' => 'Camera folder',
+    _ => '相机文件夹',
+  };
 
   static String cameraFolderCurrent(String langCode, int folder) =>
       switch (langCode) {
@@ -1895,24 +1849,22 @@ abstract final class EngineL10n {
       };
 
   static String cameraFolderUnreadable(String langCode) => switch (langCode) {
-        'ja' => 'カメラ側フォルダーを読み取れません',
-        'en' => 'Cannot read the camera folder',
-        _ => '读不到相机文件夹',
-      };
+    'ja' => 'カメラ側フォルダーを読み取れません',
+    'en' => 'Cannot read the camera folder',
+    _ => '读不到相机文件夹',
+  };
 
   static String cameraFolderReadOnly(String langCode) => switch (langCode) {
-        'ja' =>
-          'この機種は外部からのフォルダー変更を受け付けません。カメラのメニューで作成・切り替えしてください',
-        'en' =>
-          'This body does not allow changing the folder over USB. Create or switch it in the camera menu.',
-        _ => '这台机身不允许通过数据线改文件夹，请在相机菜单里新建或切换',
-      };
+    'ja' => 'この機種は外部からのフォルダー変更を受け付けません。カメラのメニューで作成・切り替えしてください',
+    'en' => 'This body does not allow changing the folder over USB. Create or switch it in the camera menu.',
+    _ => '这台机身不允许通过数据线改文件夹，请在相机菜单里新建或切换',
+  };
 
   static String cameraFolderHint(String langCode) => switch (langCode) {
-        'ja' => 'フォルダー番号（100–999）',
-        'en' => 'Folder number (100–999)',
-        _ => '文件夹编号（100–999）',
-      };
+    'ja' => 'フォルダー番号（100–999）',
+    'en' => 'Folder number (100–999)',
+    _ => '文件夹编号（100–999）',
+  };
 
   static String cameraFolderApplied(String langCode, int folder) =>
       switch (langCode) {
@@ -1922,262 +1874,257 @@ abstract final class EngineL10n {
       };
 
   static String cameraFolderFailed(String langCode) => switch (langCode) {
-        'ja' => 'フォルダーの切り替えに失敗しました',
-        'en' => 'Failed to switch the camera folder',
-        _ => '切换相机文件夹失败',
-      };
+    'ja' => 'フォルダーの切り替えに失敗しました',
+    'en' => 'Failed to switch the camera folder',
+    _ => '切换相机文件夹失败',
+  };
 
   // ==================== USB 诊断 ====================
 
   static String usbDiagTitle(String langCode) => switch (langCode) {
-        'ja' => 'USB 接続診断',
-        'en' => 'USB connection diagnostics',
-        _ => 'USB 连接诊断',
-      };
+    'ja' => 'USB 接続診断',
+    'en' => 'USB connection diagnostics',
+    _ => 'USB 连接诊断',
+  };
 
   static String usbDiagSubtitle(String langCode) => switch (langCode) {
-        'ja' => '接続できないときに、端末が USB 機器を認識しているか確認します',
-        'en' => 'Check whether the phone even sees the camera as a USB device',
-        _ => '连不上时，先看手机有没有把相机识别成 USB 设备',
-      };
+    'ja' => '接続できないときに、端末が USB 機器を認識しているか確認します',
+    'en' => 'Check whether the phone even sees the camera as a USB device',
+    _ => '连不上时，先看手机有没有把相机识别成 USB 设备',
+  };
 
   static String usbDiagEmpty(String langCode) => switch (langCode) {
-        'ja' => 'USB 機器が1台も認識されていません',
-        'en' => 'No USB devices are enumerated at all',
-        _ => '系统没有枚举到任何 USB 设备',
-      };
+    'ja' => 'USB 機器が1台も認識されていません',
+    'en' => 'No USB devices are enumerated at all',
+    _ => '系统没有枚举到任何 USB 设备',
+  };
 
   static String usbDiagEmptyHint(String langCode) => switch (langCode) {
-        'ja' =>
-          '端末の設定で USB OTG（ホストモード）を有効にし、データ転送対応のケーブルで接続し直してください。それでも変わらない場合は端末側の制限です',
-        'en' =>
-          'Enable USB OTG / host mode in system settings and reconnect with a data-capable cable. If it still shows nothing, the phone is blocking host mode.',
-        _ => '请在系统设置里打开 USB OTG（主机模式），换一根支持数据传输的线重插。如果仍然是空的，说明是手机系统侧有限制。',
-      };
+    'ja' => '端末の設定で USB OTG（ホストモード）を有効にし、データ転送対応のケーブルで接続し直してください。それでも変わらない場合は端末側の制限です',
+    'en' => 'Enable USB OTG / host mode in system settings and reconnect with a data-capable cable. If it still shows nothing, the phone is blocking host mode.',
+    _ => '请在系统设置里打开 USB OTG（主机模式），换一根支持数据传输的线重插。如果仍然是空的，说明是手机系统侧有限制。',
+  };
 
   static String usbDiagNoPtp(String langCode) => switch (langCode) {
-        'ja' => '認識はされていますが、静止画(PTP)インターフェースがありません',
-        'en' => 'Enumerated, but it exposes no Still Image (PTP) interface',
-        _ => '设备已被识别，但没有静态图像（PTP）接口',
-      };
+    'ja' => '認識はされていますが、静止画(PTP)インターフェースがありません',
+    'en' => 'Enumerated, but it exposes no Still Image (PTP) interface',
+    _ => '设备已被识别，但没有静态图像（PTP）接口',
+  };
 
   static String usbDiagClose(String langCode) => switch (langCode) {
-        'ja' => '閉じる',
-        'en' => 'Close',
-        _ => '关闭',
-      };
+    'ja' => '閉じる',
+    'en' => 'Close',
+    _ => '关闭',
+  };
 
   /// 连接页：USB 插上却完全没有反应时的提示。
   static String usbNoDeviceHint(String langCode) => switch (langCode) {
-        'ja' =>
-          '新しい Android 端末では USB ホスト（OTG）が制限され、ケーブルを挿しても何も起きないことがあります。他社アプリでも同じ症状が出る場合は端末側の制限です。設定で OTG を確認し、データ転送対応のケーブルで試してください',
-        'en' =>
-          'Some recent Android phones restrict USB host (OTG), so plugging the cable does nothing at all. If other camera apps behave the same way, it is the phone. Check OTG in system settings and use a data-capable cable.',
-        _ => '较新的安卓机型可能限制了 USB 主机（OTG），插上线也不会有任何反应。如果其他相机 App 也一样，那就是手机系统侧的限制。请在系统设置里确认 OTG，并换一根支持数据传输的线再试。',
-      };
+    'ja' => '新しい Android 端末では USB ホスト（OTG）が制限され、ケーブルを挿しても何も起きないことがあります。他社アプリでも同じ症状が出る場合は端末側の制限です。設定で OTG を確認し、データ転送対応のケーブルで試してください',
+    'en' => 'Some recent Android phones restrict USB host (OTG), so plugging the cable does nothing at all. If other camera apps behave the same way, it is the phone. Check OTG in system settings and use a data-capable cable.',
+    _ => '较新的安卓机型可能限制了 USB 主机（OTG），插上线也不会有任何反应。如果其他相机 App 也一样，那就是手机系统侧的限制。请在系统设置里确认 OTG，并换一根支持数据传输的线再试。',
+  };
 
   static String usbOpenDiagnostics(String langCode) => switch (langCode) {
-        'ja' => 'USB 診断を見る',
-        'en' => 'Open USB diagnostics',
-        _ => '查看 USB 诊断',
-      };
+    'ja' => 'USB 診断を見る',
+    'en' => 'Open USB diagnostics',
+    _ => '查看 USB 诊断',
+  };
 
   // ==================== 2.7.0 连接方式页 ====================
 
   static String linkGoConnect(String langCode) => switch (langCode) {
-        'ja' => '接続へ',
-        'en' => 'Go to Connect',
-        _ => '前往连接',
-      };
+    'ja' => '接続へ',
+    'en' => 'Go to Connect',
+    _ => '前往连接',
+  };
 
   static String hubQuickActions(String langCode) => switch (langCode) {
-        'ja' => 'クイック操作',
-        'en' => 'Quick actions',
-        _ => '快捷功能',
-      };
+    'ja' => 'クイック操作',
+    'en' => 'Quick actions',
+    _ => '快捷功能',
+  };
 
   static String linkPageTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラに接続',
-        'en' => 'Connect Camera',
-        _ => '连接相机',
-      };
+    'ja' => 'カメラに接続',
+    'en' => 'Connect Camera',
+    _ => '连接相机',
+  };
 
   static String linkPageSubtitle(String langCode) => switch (langCode) {
-        'ja' => '3つの方法から1つ選んでカメラをつなぎます',
-        'en' => 'Pick one of three ways to bring your camera online',
-        _ => '三种方式，任选一种把相机接上',
-      };
+    'ja' => '3つの方法から1つ選んでカメラをつなぎます',
+    'en' => 'Pick one of three ways to bring your camera online',
+    _ => '三种方式，任选一种把相机接上',
+  };
 
   static String linkModeHotspot(String langCode) => switch (langCode) {
-        'ja' => 'カメラWi-Fi',
-        'en' => 'Camera Wi-Fi',
-        _ => '相机热点',
-      };
+    'ja' => 'カメラWi-Fi',
+    'en' => 'Camera Wi-Fi',
+    _ => '相机热点',
+  };
 
   static String linkModeLan(String langCode) => switch (langCode) {
-        'ja' => 'LAN',
-        'en' => 'LAN',
-        _ => '局域网',
-      };
+    'ja' => 'LAN',
+    'en' => 'LAN',
+    _ => '局域网',
+  };
 
   static String linkModeUsb(String langCode) => switch (langCode) {
-        'ja' => 'USB',
-        'en' => 'USB',
-        _ => 'USB',
-      };
+    'ja' => 'USB',
+    'en' => 'USB',
+    _ => 'USB',
+  };
 
   static String linkRecommended(String langCode) => switch (langCode) {
-        'ja' => 'おすすめ',
-        'en' => 'Recommended',
-        _ => '推荐',
-      };
+    'ja' => 'おすすめ',
+    'en' => 'Recommended',
+    _ => '推荐',
+  };
 
   static String linkConnectedBadge(String langCode) => switch (langCode) {
-        'ja' => '接続済み',
-        'en' => 'Connected',
-        _ => '已连接',
-      };
+    'ja' => '接続済み',
+    'en' => 'Connected',
+    _ => '已连接',
+  };
 
   static String linkDisconnect(String langCode) => switch (langCode) {
-        'ja' => '切断',
-        'en' => 'Disconnect',
-        _ => '断开连接',
-      };
+    'ja' => '切断',
+    'en' => 'Disconnect',
+    _ => '断开连接',
+  };
 
   // ---- 相机热点面板 ----
 
   static String linkHotspotCurrentWifi(String langCode) => switch (langCode) {
-        'ja' => '現在のWi-Fi',
-        'en' => 'Current Wi-Fi',
-        _ => '当前 Wi-Fi',
-      };
+    'ja' => '現在のWi-Fi',
+    'en' => 'Current Wi-Fi',
+    _ => '当前 Wi-Fi',
+  };
 
   static String linkHotspotDetected(String langCode) => switch (langCode) {
-        'ja' => 'カメラのアクセスポイントとして認識',
-        'en' => 'Looks like the camera hotspot',
-        _ => '识别为相机热点',
-      };
+    'ja' => 'カメラのアクセスポイントとして認識',
+    'en' => 'Looks like the camera hotspot',
+    _ => '识别为相机热点',
+  };
 
   static String linkHotspotNotCamera(String langCode) => switch (langCode) {
-        'ja' => 'カメラのアクセスポイントではない可能性があります',
-        'en' => 'This network does not look like a camera hotspot',
-        _ => '当前网络不像相机热点',
-      };
+    'ja' => 'カメラのアクセスポイントではない可能性があります',
+    'en' => 'This network does not look like a camera hotspot',
+    _ => '当前网络不像相机热点',
+  };
 
   static String linkHotspotConnect(String langCode) => switch (langCode) {
-        'ja' => 'カメラWi-Fiに接続',
-        'en' => 'Connect to Camera Wi-Fi',
-        _ => '连接相机热点',
-      };
+    'ja' => 'カメラWi-Fiに接続',
+    'en' => 'Connect to Camera Wi-Fi',
+    _ => '连接相机热点',
+  };
 
   static String linkHotspotOpenSettings(String langCode) => switch (langCode) {
-        'ja' => '端末のWi-Fi設定を開く',
-        'en' => 'Open system Wi-Fi settings',
-        _ => '打开系统 Wi-Fi 设置',
-      };
+    'ja' => '端末のWi-Fi設定を開く',
+    'en' => 'Open system Wi-Fi settings',
+    _ => '打开系统 Wi-Fi 设置',
+  };
 
   static String linkHotspotWarnTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラのWi-Fiではありませんか？',
-        'en' => 'Not a camera hotspot?',
-        _ => '可能不是相机热点',
-      };
+    'ja' => 'カメラのWi-Fiではありませんか？',
+    'en' => 'Not a camera hotspot?',
+    _ => '可能不是相机热点',
+  };
 
-  static String linkHotspotWarnBody(String ssid, String langCode) =>
-      switch (langCode) {
-        'ja' => '「$ssid」に接続しています。接続できない可能性があります。続行しますか？',
-        'en' =>
-          'You are connected to "$ssid". The connection may fail. Continue anyway?',
-        _ => '当前连接的是「$ssid」，可能无法连上相机。仍要尝试吗？',
-      };
+  static String linkHotspotWarnBody(
+    String ssid,
+    String langCode,
+  ) => switch (langCode) {
+    'ja' => '「$ssid」に接続しています。接続できない可能性があります。続行しますか？',
+    'en' =>
+      'You are connected to "$ssid". The connection may fail. Continue anyway?',
+    _ => '当前连接的是「$ssid」，可能无法连上相机。仍要尝试吗？',
+  };
 
   static String linkContinueAttempt(String langCode) => switch (langCode) {
-        'ja' => '続行',
-        'en' => 'Try anyway',
-        _ => '仍要尝试',
-      };
+    'ja' => '続行',
+    'en' => 'Try anyway',
+    _ => '仍要尝试',
+  };
 
   static String linkConnecting(String langCode) => switch (langCode) {
-        'ja' => '接続中…',
-        'en' => 'Connecting…',
-        _ => '正在连接…',
-      };
+    'ja' => '接続中…',
+    'en' => 'Connecting…',
+    _ => '正在连接…',
+  };
 
   // ---- 局域网 / STA 面板 ----
 
   static String linkLanIpLabel(String langCode) => switch (langCode) {
-        'ja' => 'カメラのIPアドレス',
-        'en' => 'Camera IP address',
-        _ => '相机 IP 地址',
-      };
+    'ja' => 'カメラのIPアドレス',
+    'en' => 'Camera IP address',
+    _ => '相机 IP 地址',
+  };
 
   static String linkLanPtpCamera(String langCode) => switch (langCode) {
-        'ja' => 'PTP/IP カメラ',
-        'en' => 'PTP/IP camera',
-        _ => 'PTP/IP 相机',
-      };
+    'ja' => 'PTP/IP カメラ',
+    'en' => 'PTP/IP camera',
+    _ => 'PTP/IP 相机',
+  };
 
   static String linkLanScan(String langCode) => switch (langCode) {
-        'ja' => '自動検索',
-        'en' => 'Auto-find',
-        _ => '自动查找',
-      };
+    'ja' => '自動検索',
+    'en' => 'Auto-find',
+    _ => '自动查找',
+  };
 
   static String linkLanScanning(String langCode) => switch (langCode) {
-        'ja' => '検索中…',
-        'en' => 'Searching…',
-        _ => '查找中…',
-      };
+    'ja' => '検索中…',
+    'en' => 'Searching…',
+    _ => '查找中…',
+  };
 
   static String linkLanFound(String langCode) => switch (langCode) {
-        'ja' => 'カメラが見つかりました',
-        'en' => 'Cameras found',
-        _ => '发现相机',
-      };
+    'ja' => 'カメラが見つかりました',
+    'en' => 'Cameras found',
+    _ => '发现相机',
+  };
 
   static String linkLanNoFound(String langCode) => switch (langCode) {
-        'ja' => '見つかりません。IPを手入力してください',
-        'en' => 'No camera found — enter the IP manually',
-        _ => '没有发现相机，请手动输入 IP',
-      };
+    'ja' => '見つかりません。IPを手入力してください',
+    'en' => 'No camera found — enter the IP manually',
+    _ => '没有发现相机，请手动输入 IP',
+  };
 
   static String linkLanScanFailed(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラが見つかりません。同じサブネットか、APアイソレーションが無効かを確認するか、カメラ画面のIPを手入力してください',
-        'en' =>
-          'No camera found. Check that both are on the same subnet, AP isolation is off, or enter the camera IP manually.',
-        _ => '没找到相机：确认手机和相机在同一网段、路由器未开 AP 隔离，或直接输入相机屏幕上的 IP。',
-      };
+    'ja' => 'カメラが見つかりません。同じサブネットか、APアイソレーションが無効かを確認するか、カメラ画面のIPを手入力してください',
+    'en' => 'No camera found. Check that both are on the same subnet, AP isolation is off, or enter the camera IP manually.',
+    _ => '没找到相机：确认手机和相机在同一网段、路由器未开 AP 隔离，或直接输入相机屏幕上的 IP。',
+  };
 
   static String linkLanPairingBadge(String langCode) => switch (langCode) {
-        'ja' => 'ペアリング待ち',
-        'en' => 'Awaiting pairing',
-        _ => '待配对',
-      };
+    'ja' => 'ペアリング待ち',
+    'en' => 'Awaiting pairing',
+    _ => '待配对',
+  };
 
   static String linkLanReadyBadge(String langCode) => switch (langCode) {
-        'ja' => '準備完了',
-        'en' => 'Ready',
-        _ => '就绪',
-      };
+    'ja' => '準備完了',
+    'en' => 'Ready',
+    _ => '就绪',
+  };
 
   static String linkLanConnect(String langCode) => switch (langCode) {
-        'ja' => 'LANで接続',
-        'en' => 'Connect over LAN',
-        _ => '连接局域网相机',
-      };
+    'ja' => 'LANで接続',
+    'en' => 'Connect over LAN',
+    _ => '连接局域网相机',
+  };
 
   static String linkLanSameNetworkHint(String langCode) => switch (langCode) {
-        'ja' => '両方を同じWi-Fiに接続し、カメラ側で「コンピューターに接続」の設定を完了してください',
-        'en' =>
-          'Keep both on the same Wi-Fi and finish the "Connect to PC" setup on the camera',
-        _ => '相机和手机需连同一个 Wi-Fi，并在相机上完成「连接到计算机」配置',
-      };
+    'ja' => '両方を同じWi-Fiに接続し、カメラ側で「コンピューターに接続」の設定を完了してください',
+    'en' => 'Keep both on the same Wi-Fi and finish the "Connect to PC" setup on the camera',
+    _ => '相机和手机需连同一个 Wi-Fi，并在相机上完成「连接到计算机」配置',
+  };
 
   static String linkInvalidIp(String langCode) => switch (langCode) {
-        'ja' => 'IPv4アドレスの形式が正しくありません',
-        'en' => 'Enter a valid IPv4 address',
-        _ => 'IP 地址格式不正确',
-      };
+    'ja' => 'IPv4アドレスの形式が正しくありません',
+    'en' => 'Enter a valid IPv4 address',
+    _ => 'IP 地址格式不正确',
+  };
 
   static String linkConnectFailed(String detail, String langCode) =>
       switch (langCode) {
@@ -2187,259 +2134,279 @@ abstract final class EngineL10n {
       };
 
   static String linkConnectRefused(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラが接続を拒否しました。IPがカメラ画面と一致し、カメラ側で「コンピューターに接続」の設定が完了しているか確認してください',
-        'en' =>
-          'The camera refused the connection. Check the IP matches the camera screen and the "Connect to PC" setup is finished on the camera.',
-        _ => '相机拒绝连接：请核对 IP 与相机屏幕一致，并确认已在相机上完成「连接到计算机」配置。',
-      };
+    'ja' => 'カメラが接続を拒否しました。IPがカメラ画面と一致し、カメラ側で「コンピューターに接続」の設定が完了しているか確認してください',
+    'en' => 'The camera refused the connection. Check the IP matches the camera screen and the "Connect to PC" setup is finished on the camera.',
+    _ => '相机拒绝连接：请核对 IP 与相机屏幕一致，并确认已在相机上完成「连接到计算机」配置。',
+  };
 
   static String linkConnectTimeout(String langCode) => switch (langCode) {
-        'ja' => '接続がタイムアウトしました。スマホとカメラが同じWi-Fiに接続されているか確認してください',
-        'en' =>
-          'Connection timed out. Make sure the phone and camera are on the same Wi-Fi.',
-        _ => '连接超时：请确认手机和相机连在同一个 Wi-Fi。',
-      };
+    'ja' => '接続がタイムアウトしました。スマホとカメラが同じWi-Fiに接続されているか確認してください',
+    'en' => 'Connection timed out. Make sure the phone and camera are on the same Wi-Fi.',
+    _ => '连接超时：请确认手机和相机连在同一个 Wi-Fi。',
+  };
 
   static String linkPortClosedTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラが接続ポートを開放していません',
-        'en' => 'The camera is not listening',
-        _ => '相机没有开放连接端口',
-      };
+    'ja' => 'カメラが接続ポートを開放していません',
+    'en' => 'The camera is not listening',
+    _ => '相机没有开放连接端口',
+  };
 
-  static String linkPortClosedBody(String host, String langCode) =>
-      switch (langCode) {
-        'ja' =>
-          '「$host:15740」が接続を拒否しました。カメラが「OK / 次へ」で待機画面に入っているか確認してください。それでも拒否される場合、このファームウェアの「コンピューターに接続」は Nikon WTU 専用で、サードパーティの PTP/IP を受け付けていない可能性があります。カメラWi-Fi（コンピューター制御を許可）または USB をお試しください。',
-        'en' =>
-          '"$host:15740" refused the connection. Check that the camera has pressed OK / Next and is on its waiting screen. If it still refuses, this firmware\'s "Connect to PC" may serve only Nikon WTU and not accept third-party PTP/IP — try camera Wi-Fi (Allow computer control) or USB.',
-        _ => '「$host:15740」拒绝连接。请确认相机已按「OK / 下一步」进入等待连接界面。若仍然拒绝，这台固件的「连接到计算机」可能只服务尼康 WTU，不接受第三方 PTP/IP；请改用相机热点（允许计算机控制）或 USB。',
-      };
+  static String linkPortClosedBody(
+    String host,
+    String langCode,
+  ) => switch (langCode) {
+    'ja' =>
+      '「$host:15740」が接続を拒否しました。カメラが「OK / 次へ」で待機画面に入っているか確認してください。それでも拒否される場合、このファームウェアの「コンピューターに接続」は Nikon WTU 専用で、サードパーティの PTP/IP を受け付けていない可能性があります。カメラWi-Fi（コンピューター制御を許可）または USB をお試しください。',
+    'en' =>
+      '"$host:15740" refused the connection. Check that the camera has pressed OK / Next and is on its waiting screen. If it still refuses, this firmware\'s "Connect to PC" may serve only Nikon WTU and not accept third-party PTP/IP — try camera Wi-Fi (Allow computer control) or USB.',
+    _ =>
+      '「$host:15740」拒绝连接。请确认相机已按「OK / 下一步」进入等待连接界面。若仍然拒绝，这台固件的「连接到计算机」可能只服务尼康 WTU，不接受第三方 PTP/IP；请改用相机热点（允许计算机控制）或 USB。',
+  };
 
   static String linkStayLan(String langCode) => switch (langCode) {
-        'ja' => 'LANのまま',
-        'en' => 'Stay on LAN',
-        _ => '留在局域网',
-      };
+    'ja' => 'LANのまま',
+    'en' => 'Stay on LAN',
+    _ => '留在局域网',
+  };
 
   static String linkSwitchHotspot(String langCode) => switch (langCode) {
-        'ja' => 'カメラWi-Fiに切り替え',
-        'en' => 'Switch to camera Wi-Fi',
-        _ => '改用相机热点',
-      };
+    'ja' => 'カメラWi-Fiに切り替え',
+    'en' => 'Switch to camera Wi-Fi',
+    _ => '改用相机热点',
+  };
 
   // ---- USB 面板 ----
 
   static String linkUsbTitle(String langCode) => switch (langCode) {
-        'ja' => 'USBカメラ',
-        'en' => 'USB camera',
-        _ => 'USB 相机',
-      };
+    'ja' => 'USBカメラ',
+    'en' => 'USB camera',
+    _ => 'USB 相机',
+  };
 
   static String linkUsbDetected(String langCode) => switch (langCode) {
-        'ja' => 'デバイスを検出',
-        'en' => 'Device detected',
-        _ => '检测到设备',
-      };
+    'ja' => 'デバイスを検出',
+    'en' => 'Device detected',
+    _ => '检测到设备',
+  };
 
   static String linkUsbConnect(String langCode) => switch (langCode) {
-        'ja' => 'USBカメラに接続',
-        'en' => 'Connect USB Camera',
-        _ => '连接 USB 相机',
-      };
+    'ja' => 'USBカメラに接続',
+    'en' => 'Connect USB Camera',
+    _ => '连接 USB 相机',
+  };
 
   static String linkUsbRescan(String langCode) => switch (langCode) {
-        'ja' => '再スキャン',
-        'en' => 'Scan again',
-        _ => '重新扫描',
-      };
+    'ja' => '再スキャン',
+    'en' => 'Scan again',
+    _ => '重新扫描',
+  };
 
   static String linkUsbEmpty(String langCode) => switch (langCode) {
-        'ja' => 'USBカメラが見つかりません',
-        'en' => 'No USB camera detected',
-        _ => '未检测到 USB 相机',
-      };
+    'ja' => 'USBカメラが見つかりません',
+    'en' => 'No USB camera detected',
+    _ => '未检测到 USB 相机',
+  };
 
   static String linkUsbScanning(String langCode) => switch (langCode) {
-        'ja' => 'スキャン中…',
-        'en' => 'Scanning…',
-        _ => '扫描中…',
-      };
+    'ja' => 'スキャン中…',
+    'en' => 'Scanning…',
+    _ => '扫描中…',
+  };
 
   static String linkUsbOpenDiagnostics(String langCode) => switch (langCode) {
-        'ja' => 'USB診断を見る',
-        'en' => 'Open USB diagnostics',
-        _ => '查看 USB 诊断',
-      };
+    'ja' => 'USB診断を見る',
+    'en' => 'Open USB diagnostics',
+    _ => '查看 USB 诊断',
+  };
 
   static String linkUsbModeSwitchHint(
     String name,
     String mode,
     String langCode,
-  ) =>
-      switch (langCode) {
-        'ja' => '「$name」は$modeモードです。カメラのUSBモードをPTP/MTPに切り替えてください。',
-        'en' =>
-          '$name is in $mode mode. Switch the camera USB mode to PTP/MTP and try again.',
-        _ => '「$name」当前是$mode模式。请把相机的 USB 模式切换到 PTP/MTP 后再试。',
-      };
+  ) => switch (langCode) {
+    'ja' => '「$name」は$modeモードです。カメラのUSBモードをPTP/MTPに切り替えてください。',
+    'en' =>
+      '$name is in $mode mode. Switch the camera USB mode to PTP/MTP and try again.',
+    _ => '「$name」当前是$mode模式。请把相机的 USB 模式切换到 PTP/MTP 后再试。',
+  };
 
   static String linkUsbPermissionDenied(String langCode) => switch (langCode) {
-        'ja' => 'USBの権限が拒否されました',
-        'en' => 'USB permission denied',
-        _ => 'USB 权限被拒绝',
-      };
+    'ja' => 'USBの権限が拒否されました',
+    'en' => 'USB permission denied',
+    _ => 'USB 权限被拒绝',
+  };
 
   // ---- 教程 ----
 
   static String linkTutorialTitle(String langCode) => switch (langCode) {
-        'ja' => '接続ガイド',
-        'en' => 'Connection guide',
-        _ => '连接教程',
-      };
+    'ja' => '接続ガイド',
+    'en' => 'Connection guide',
+    _ => '连接教程',
+  };
 
   static String linkTutorialNote(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラのIPはテザリング／ルーターが割り当てるため変わる場合があります。次回はカメラ画面を再確認するか「自動検索」を使ってください。接続が拒否された場合、カメラは15740を開放していません。カメラWi-Fi（コンピューター制御を許可）かUSBを使ってください。',
-        'en' =>
-          'The camera IP is assigned by the hotspot/router and may change. Check the camera screen again next time, or use "Auto-find". If the connection is refused, the camera is not exposing port 15740; use camera Wi-Fi (Allow computer control) or USB instead.',
-        _ =>
-          '相机 IP 由热点或路由器分配，可能变化；下次连接请重新查看相机屏幕，或用「自动查找」。若连接被拒绝，说明相机没有开放 15740，请改用相机热点（允许计算机控制）或 USB。',
-      };
+    'ja' => 'カメラのIPはテザリング／ルーターが割り当てるため変わる場合があります。次回はカメラ画面を再確認するか「自動検索」を使ってください。接続が拒否された場合、カメラは15740を開放していません。カメラWi-Fi（コンピューター制御を許可）かUSBを使ってください。',
+    'en' => 'The camera IP is assigned by the hotspot/router and may change. Check the camera screen again next time, or use "Auto-find". If the connection is refused, the camera is not exposing port 15740; use camera Wi-Fi (Allow computer control) or USB instead.',
+    _ => '相机 IP 由热点或路由器分配，可能变化；下次连接请重新查看相机屏幕，或用「自动查找」。若连接被拒绝，说明相机没有开放 15740，请改用相机热点（允许计算机控制）或 USB。',
+  };
 
   static List<(String, String)> linkHotspotSteps(String langCode) =>
       switch (langCode) {
         'ja' => const [
-            ('カメラ',
-                'MENU → セットアップメニュー → スマートデバイスに接続 → Wi-Fi接続 → Wi-Fi接続を確立（「コンピューター制御を許可」があれば優先）。'),
-            ('カメラ', '画面の NIKON_Z30_xxxx のネットワーク名とパスワードを控えます。'),
-            ('スマホ',
-                '端末のWi-Fiでそのネットワークに接続します。インターネットなしの警告が出たら「接続を維持」を選びます。'),
-            ('この画面', '「カメラWi-Fi」を選び、「カメラWi-Fiに接続」をタップします。'),
-          ],
+          (
+            'カメラ',
+            'MENU → セットアップメニュー → スマートデバイスに接続 → Wi-Fi接続 → Wi-Fi接続を確立（「コンピューター制御を許可」があれば優先）。',
+          ),
+          ('カメラ', '画面の NIKON_Z30_xxxx のネットワーク名とパスワードを控えます。'),
+          ('スマホ', '端末のWi-Fiでそのネットワークに接続します。インターネットなしの警告が出たら「接続を維持」を選びます。'),
+          ('この画面', '「カメラWi-Fi」を選び、「カメラWi-Fiに接続」をタップします。'),
+        ],
         'en' => const [
-            ('Camera',
-                'MENU → Setup menu → Connect to smart device → Wi-Fi connection → Establish Wi-Fi connection (choose "Allow computer control" if offered).'),
-            ('Camera',
-                'Note the NIKON_Z30_xxxx network name and password shown on the camera.'),
-            ('Phone',
-                'Join that network in system Wi-Fi; choose "Keep connection" if warned about no internet.'),
-            ('Here',
-                'Pick "Camera Wi-Fi" and tap "Connect to Camera Wi-Fi".'),
-          ],
+          (
+            'Camera',
+            'MENU → Setup menu → Connect to smart device → Wi-Fi connection → Establish Wi-Fi connection (choose "Allow computer control" if offered).',
+          ),
+          (
+            'Camera',
+            'Note the NIKON_Z30_xxxx network name and password shown on the camera.',
+          ),
+          (
+            'Phone',
+            'Join that network in system Wi-Fi; choose "Keep connection" if warned about no internet.',
+          ),
+          ('Here', 'Pick "Camera Wi-Fi" and tap "Connect to Camera Wi-Fi".'),
+        ],
         _ => const [
-            ('相机',
-                'MENU → 设定菜单 → 连接至智能设备 → Wi-Fi连接 → 建立Wi-Fi连接（有「允许计算机控制」时优先选它）。'),
-            ('相机', '记下屏幕上的 NIKON_Z30_xxxx 网络名和密码。'),
-            ('手机', '在系统 Wi-Fi 里连接该网络，提示无互联网时选择「保持连接」。'),
-            ('本页', '选择「相机热点」，点「连接相机热点」。'),
-          ],
+          (
+            '相机',
+            'MENU → 设定菜单 → 连接至智能设备 → Wi-Fi连接 → 建立Wi-Fi连接（有「允许计算机控制」时优先选它）。',
+          ),
+          ('相机', '记下屏幕上的 NIKON_Z30_xxxx 网络名和密码。'),
+          ('手机', '在系统 Wi-Fi 里连接该网络，提示无互联网时选择「保持连接」。'),
+          ('本页', '选择「相机热点」，点「连接相机热点」。'),
+        ],
       };
 
-  static List<(String, String)> linkLanSteps(String langCode) =>
-      switch (langCode) {
-        'ja' => const [
-            ('カメラ',
-                'MENU → セットアップメニュー → コンピューターに接続 → ネットワーク設定 → プロファイル作成 → Wi-Fiネットワークを検索。'),
-            ('カメラ',
-                'スマホのテザリングかルーターを選び、Wi-Fiパスワードを入力。IPは「自動取得」を選びます。'),
-            ('カメラ',
-                '画面に「アドレス」と「サブネットマスク」が表示されます。OKを押すとアドレスは消えるので、先にIPを全部控えます（例: 010.151.169.075）。'),
-            ('カメラ',
-                'カメラ本体で「OK / 次へ」を押し、ペアリング画面へ進みます。IPが消えても正常です。'),
-            ('スマホ', '同じテザリング／ルーターに接続し、同じサブネットにします。'),
-            ('この画面', '「LAN」を選び、カメラのIPを入力して「LANで接続」をタップします。'),
-            ('この画面', '接続前に、カメラでOKを押したかを確認するダイアログが出ます。押したら続行します。'),
-            ('配对',
-                '4桁のコードを確認して承認します。カメラに保存確認が出たら、もう一度OKを押してください。アプリは自動で再接続します。'),
-            ('再接続',
-                '2回目以降は、カメラの「コンピューターに接続」で「Wi-Fi接続」をONにしてから、「ネットワーク設定」でLAN（保存済みプロファイル）を選びます。'),
-          ],
-        'en' => const [
-            ('Camera',
-                'MENU → Setup menu → Connect to PC → Network settings → Create profile → Search for Wi-Fi network.'),
-            ('Camera',
-                'Pick your phone hotspot or router, enter the Wi-Fi password, and set IP to "Obtain automatically".'),
-            ('Camera',
-                'The screen shows "Address" and "Mask". Write the IP down in full first (e.g. 010.151.169.075) — it disappears as soon as you press OK.'),
-            ('Camera',
-                'Press "OK / Next" on the camera to enter the pairing screen. The IP disappearing is normal.'),
-            ('Phone',
-                'Join the same hotspot or router so both are on the same subnet.'),
-            ('Here', 'Pick "LAN", enter the camera IP and tap "Connect over LAN".'),
-            ('Here', 'Before connecting, the app asks you to confirm you pressed OK on the camera. Continue once you have.'),
-            ('Pairing',
-                'Verify the 4-digit code and approve. When the camera asks to save, press OK again — the app reconnects by itself.'),
-            ('Reconnect',
-                'Next time, open "Connect to PC" on the camera, turn "Wi-Fi connection" ON, then open "Network settings" and choose the saved LAN profile.'),
-          ],
-        _ => const [
-            ('相机',
-                'MENU → 设定菜单 → 连接到计算机 → 网络设定 → 创建配置文件 → 搜索Wi-Fi网络。'),
-            ('相机', '选择手机热点或路由器，输入 Wi-Fi 密码；IP 选择「自动获得」。'),
-            ('相机',
-                '屏幕会显示「地址」和「掩码」。按 OK 后这行地址就会消失，所以先把它完整记下来（如 010.151.169.075）。'),
-            ('相机',
-                '在相机上按「OK / 下一步」进入配对界面。IP 消失是正常的，只要前面记好了就继续。'),
-            ('手机', '连接同一个热点或路由器，保持和相机在同一网段。'),
-            ('本页', '选择「局域网」，填入相机 IP，点「连接局域网相机」。'),
-            ('本页',
-                '连接前 App 会弹窗确认：你已经在相机上按过 OK。确认后才开始建立连接。'),
-            ('配对',
-                '核对 4 位验证码并确认。相机屏幕提示保存时再按一次 OK；App 会自动重连，不用手动重试。'),
-            ('再次连接',
-                '之后重连时，先在相机「连接到计算机」里把「Wi-Fi 连接」设为 ON，再点「网络设定」选择已保存的局域网配置。'),
-          ],
-      };
+  static List<(String, String)> linkLanSteps(
+    String langCode,
+  ) => switch (langCode) {
+    'ja' => const [
+      (
+        'カメラ',
+        'MENU → セットアップメニュー → コンピューターに接続 → ネットワーク設定 → プロファイル作成 → Wi-Fiネットワークを検索。',
+      ),
+      ('カメラ', 'スマホのテザリングかルーターを選び、Wi-Fiパスワードを入力。IPは「自動取得」を選びます。'),
+      (
+        'カメラ',
+        '画面に「アドレス」と「サブネットマスク」が表示されます。OKを押すとアドレスは消えるので、先にIPを全部控えます（例: 010.151.169.075）。',
+      ),
+      ('カメラ', 'カメラ本体で「OK / 次へ」を押し、ペアリング画面へ進みます。IPが消えても正常です。'),
+      ('スマホ', '同じテザリング／ルーターに接続し、同じサブネットにします。'),
+      ('この画面', '「LAN」を選び、カメラのIPを入力して「LANで接続」をタップします。'),
+      ('この画面', '接続前に、カメラでOKを押したかを確認するダイアログが出ます。押したら続行します。'),
+      ('配对', '4桁のコードを確認して承認します。カメラに保存確認が出たら、もう一度OKを押してください。アプリは自動で再接続します。'),
+      (
+        '再接続',
+        '2回目以降は、カメラの「コンピューターに接続」で「Wi-Fi接続」をONにしてから、「ネットワーク設定」でLAN（保存済みプロファイル）を選びます。',
+      ),
+    ],
+    'en' => const [
+      (
+        'Camera',
+        'MENU → Setup menu → Connect to PC → Network settings → Create profile → Search for Wi-Fi network.',
+      ),
+      (
+        'Camera',
+        'Pick your phone hotspot or router, enter the Wi-Fi password, and set IP to "Obtain automatically".',
+      ),
+      (
+        'Camera',
+        'The screen shows "Address" and "Mask". Write the IP down in full first (e.g. 010.151.169.075) — it disappears as soon as you press OK.',
+      ),
+      (
+        'Camera',
+        'Press "OK / Next" on the camera to enter the pairing screen. The IP disappearing is normal.',
+      ),
+      (
+        'Phone',
+        'Join the same hotspot or router so both are on the same subnet.',
+      ),
+      ('Here', 'Pick "LAN", enter the camera IP and tap "Connect over LAN".'),
+      (
+        'Here',
+        'Before connecting, the app asks you to confirm you pressed OK on the camera. Continue once you have.',
+      ),
+      (
+        'Pairing',
+        'Verify the 4-digit code and approve. When the camera asks to save, press OK again — the app reconnects by itself.',
+      ),
+      (
+        'Reconnect',
+        'Next time, open "Connect to PC" on the camera, turn "Wi-Fi connection" ON, then open "Network settings" and choose the saved LAN profile.',
+      ),
+    ],
+    _ => const [
+      ('相机', 'MENU → 设定菜单 → 连接到计算机 → 网络设定 → 创建配置文件 → 搜索Wi-Fi网络。'),
+      ('相机', '选择手机热点或路由器，输入 Wi-Fi 密码；IP 选择「自动获得」。'),
+      ('相机', '屏幕会显示「地址」和「掩码」。按 OK 后这行地址就会消失，所以先把它完整记下来（如 010.151.169.075）。'),
+      ('相机', '在相机上按「OK / 下一步」进入配对界面。IP 消失是正常的，只要前面记好了就继续。'),
+      ('手机', '连接同一个热点或路由器，保持和相机在同一网段。'),
+      ('本页', '选择「局域网」，填入相机 IP，点「连接局域网相机」。'),
+      ('本页', '连接前 App 会弹窗确认：你已经在相机上按过 OK。确认后才开始建立连接。'),
+      ('配对', '核对 4 位验证码并确认。相机屏幕提示保存时再按一次 OK；App 会自动重连，不用手动重试。'),
+      ('再次连接', '之后重连时，先在相机「连接到计算机」里把「Wi-Fi 连接」设为 ON，再点「网络设定」选择已保存的局域网配置。'),
+    ],
+  };
 
-  static List<(String, String)> linkUsbSteps(String langCode) =>
-      switch (langCode) {
-        'ja' => const [
-            ('接続', 'データ転送対応のUSB-CケーブルまたはOTGアダプターでスマホとカメラをつなぎます。'),
-            ('カメラ', 'カメラの電源を入れ、必要ならUSBモードをPTP/MTPにします。'),
-            ('この画面', '「USB」を選び、「USBカメラに接続」をタップして権限を許可します。'),
-          ],
-        'en' => const [
-            ('Connect',
-                'Link the phone and camera with a data-capable USB-C cable or OTG adapter.'),
-            ('Camera',
-                'Power the camera on; set USB mode to PTP/MTP if the menu offers it.'),
-            ('Here',
-                'Pick "USB", tap "Connect USB Camera" and allow USB access.'),
-          ],
-        _ => const [
-            ('连接', '用支持数据传输的 USB-C 线或 OTG 转接器连接手机与相机。'),
-            ('相机', '相机开机；必要时在菜单里把 USB 模式设为 PTP/MTP。'),
-            ('本页', '选择「USB」，点「连接 USB 相机」，允许 USB 权限。'),
-          ],
-      };
+  static List<(String, String)> linkUsbSteps(
+    String langCode,
+  ) => switch (langCode) {
+    'ja' => const [
+      ('接続', 'データ転送対応のUSB-CケーブルまたはOTGアダプターでスマホとカメラをつなぎます。'),
+      ('カメラ', 'カメラの電源を入れ、必要ならUSBモードをPTP/MTPにします。'),
+      ('この画面', '「USB」を選び、「USBカメラに接続」をタップして権限を許可します。'),
+    ],
+    'en' => const [
+      (
+        'Connect',
+        'Link the phone and camera with a data-capable USB-C cable or OTG adapter.',
+      ),
+      (
+        'Camera',
+        'Power the camera on; set USB mode to PTP/MTP if the menu offers it.',
+      ),
+      ('Here', 'Pick "USB", tap "Connect USB Camera" and allow USB access.'),
+    ],
+    _ => const [
+      ('连接', '用支持数据传输的 USB-C 线或 OTG 转接器连接手机与相机。'),
+      ('相机', '相机开机；必要时在菜单里把 USB 模式设为 PTP/MTP。'),
+      ('本页', '选择「USB」，点「连接 USB 相机」，允许 USB 权限。'),
+    ],
+  };
 
   static String linkTipsTitle(String langCode) => switch (langCode) {
-        'ja' => 'どれを選ぶ？',
-        'en' => 'Which one?',
-        _ => '怎么选',
-      };
+    'ja' => 'どれを選ぶ？',
+    'en' => 'Which one?',
+    _ => '怎么选',
+  };
 
   static String linkTipLan(String langCode) => switch (langCode) {
-        'ja' => 'LANはスマホもネットにつながり、省電力で、タブレットやパソコンも同時に使えます。',
-        'en' =>
-          'LAN keeps your phone online, uses less battery and lets a tablet or computer join too.',
-        _ => '局域网模式下手机还能正常上网、更省电，平板或电脑也能同时连。',
-      };
+    'ja' => 'LANはスマホもネットにつながり、省電力で、タブレットやパソコンも同時に使えます。',
+    'en' => 'LAN keeps your phone online, uses less battery and lets a tablet or computer join too.',
+    _ => '局域网模式下手机还能正常上网、更省电，平板或电脑也能同时连。',
+  };
 
   static String linkTipHotspot(String langCode) => switch (langCode) {
-        'ja' => 'カメラWi-Fiは一番簡単ですが、接続中はスマホがネットに繋がりません。',
-        'en' =>
-          'Camera Wi-Fi is the simplest, but the phone loses internet while connected.',
-        _ => '相机热点最简单，但连接期间手机会暂时断网。',
-      };
+    'ja' => 'カメラWi-Fiは一番簡単ですが、接続中はスマホがネットに繋がりません。',
+    'en' => 'Camera Wi-Fi is the simplest, but the phone loses internet while connected.',
+    _ => '相机热点最简单，但连接期间手机会暂时断网。',
+  };
 
   static String linkTipUsb(String langCode) => switch (langCode) {
-        'ja' => 'USBは最も安定しますが、ケーブル長と端末のOTG制限を受けます。',
-        'en' =>
-          "USB is the most stable, limited by cable length and the phone's OTG support.",
-        _ => 'USB 最稳定，但受线材长度和手机 OTG 限制。',
-      };
+    'ja' => 'USBは最も安定しますが、ケーブル長と端末のOTG制限を受けます。',
+    'en' => "USB is the most stable, limited by cable length and the phone's OTG support.",
+    _ => 'USB 最稳定，但受线材长度和手机 OTG 限制。',
+  };
 
   // ---- 主页状态 ----
 
@@ -2451,114 +2418,116 @@ abstract final class EngineL10n {
       };
 
   static String linkCameraWifiStatus(String langCode) => switch (langCode) {
-        'ja' => 'カメラWi-Fiに接続中',
-        'en' => 'Connected to camera Wi-Fi',
-        _ => '已连接相机 Wi-Fi',
-      };
+    'ja' => 'カメラWi-Fiに接続中',
+    'en' => 'Connected to camera Wi-Fi',
+    _ => '已连接相机 Wi-Fi',
+  };
 
   // ---- 局域网 STA 子模式、首次配对、诊断与配对身份 (GUID) ----
 
   static String linkStaSubModeRouter(String langCode) => switch (langCode) {
-        'ja' => '同じルーター',
-        'en' => 'Same Router',
-        _ => '同一路由器',
-      };
+    'ja' => '同じルーター',
+    'en' => 'Same Router',
+    _ => '同一路由器',
+  };
 
   static String linkStaSubModeHotspot(String langCode) => switch (langCode) {
-        'ja' => 'スマホのテザリング',
-        'en' => 'Phone Hotspot',
-        _ => '手机个人热点',
-      };
+    'ja' => 'スマホのテザリング',
+    'en' => 'Phone Hotspot',
+    _ => '手机个人热点',
+  };
 
   static String linkStaHotspotHint(String langCode) => switch (langCode) {
-        'ja' =>
-          'スマホのテザリング（個人用ホットスポット）をONにし、カメラの「コンピューターに接続」からこのホットスポットに参加してください',
-        'en' =>
-          'Turn on your phone hotspot and join it from the camera\'s "Connect to PC" menu',
-        _ => '开启手机个人热点，在相机「连接到计算机」菜单中加入该热点',
-      };
+    'ja' => 'スマホのテザリング（個人用ホットスポット）をONにし、カメラの「コンピューターに接続」からこのホットスポットに参加してください',
+    'en' => 'Turn on your phone hotspot and join it from the camera\'s "Connect to PC" menu',
+    _ => '开启手机个人热点，在相机「连接到计算机」菜单中加入该热点',
+  };
 
   static List<(String, String)> linkStaHotspotSteps(String langCode) =>
       switch (langCode) {
         'ja' => const [
-            ('スマホ', 'システム設定で「テザリング（個人用ホットスポット）」をONにします（2.4GHz / 5GHz 推奨）。'),
-            ('カメラ',
-                'MENU → セットアップメニュー → コンピューターに接続 → ネットワーク設定 → プロファイル作成 → Wi-Fiネットワークを検索。'),
-            ('カメラ',
-                'スマホのホットスポットを選び、パスワードを入力。IPは「自動取得」を選びます（例: 192.168.43.23）。'),
-            ('カメラ',
-                'ペアリング画面が出たままにするか、「OK / 次へ」で待機画面に入ります。'),
-            ('この画面', '「自動検索」を押すかカメラ画面のIPを入力して「LANで接続」をタップします。'),
-          ],
+          ('スマホ', 'システム設定で「テザリング（個人用ホットスポット）」をONにします（2.4GHz / 5GHz 推奨）。'),
+          (
+            'カメラ',
+            'MENU → セットアップメニュー → コンピューターに接続 → ネットワーク設定 → プロファイル作成 → Wi-Fiネットワークを検索。',
+          ),
+          ('カメラ', 'スマホのホットスポットを選び、パスワードを入力。IPは「自動取得」を選びます（例: 192.168.43.23）。'),
+          ('カメラ', 'ペアリング画面が出たままにするか、「OK / 次へ」で待機画面に入ります。'),
+          ('この画面', '「自動検索」を押すかカメラ画面のIPを入力して「LANで接続」をタップします。'),
+        ],
         'en' => const [
-            ('Phone',
-                'Turn on Personal Hotspot in system settings (2.4GHz or 5GHz recommended).'),
-            ('Camera',
-                'MENU → Setup menu → Connect to PC → Network settings → Create profile → Search for Wi-Fi network.'),
-            ('Camera',
-                'Pick your phone hotspot, enter the password, and set IP to "Obtain automatically" (e.g. 192.168.43.23).'),
-            ('Camera',
-                'Stay on the pairing screen or press OK / Next to enter the waiting screen.'),
-            ('Here',
-                'Tap "Auto-find" or enter the IP shown on the camera, then tap "Connect over LAN".'),
-          ],
+          (
+            'Phone',
+            'Turn on Personal Hotspot in system settings (2.4GHz or 5GHz recommended).',
+          ),
+          (
+            'Camera',
+            'MENU → Setup menu → Connect to PC → Network settings → Create profile → Search for Wi-Fi network.',
+          ),
+          (
+            'Camera',
+            'Pick your phone hotspot, enter the password, and set IP to "Obtain automatically" (e.g. 192.168.43.23).',
+          ),
+          (
+            'Camera',
+            'Stay on the pairing screen or press OK / Next to enter the waiting screen.',
+          ),
+          (
+            'Here',
+            'Tap "Auto-find" or enter the IP shown on the camera, then tap "Connect over LAN".',
+          ),
+        ],
         _ => const [
-            ('手机', '在系统设置中开启「个人热点」（建议选用 2.4GHz 或常规 5GHz 频段）。'),
-            ('相机',
-                'MENU → 设定菜单 → 连接到计算机 → 网络设定 → 创建配置文件 → 搜索Wi-Fi网络。'),
-            ('相机',
-                '选择你的手机热点并输入密码；IP 选择「自动获得」（如 192.168.43.23）。'),
-            ('相机',
-                '若出现「正在与计算机配对」请停在该画面；或按「OK / 下一步」进入等待连接界面。'),
-            ('本页', '点击「自动查找」或直接填入相机屏幕上的 IP，再点「连接局域网相机」。'),
-          ],
+          ('手机', '在系统设置中开启「个人热点」（建议选用 2.4GHz 或常规 5GHz 频段）。'),
+          ('相机', 'MENU → 设定菜单 → 连接到计算机 → 网络设定 → 创建配置文件 → 搜索Wi-Fi网络。'),
+          ('相机', '选择你的手机热点并输入密码；IP 选择「自动获得」（如 192.168.43.23）。'),
+          ('相机', '若出现「正在与计算机配对」请停在该画面；或按「OK / 下一步」进入等待连接界面。'),
+          ('本页', '点击「自动查找」或直接填入相机屏幕上的 IP，再点「连接局域网相机」。'),
+        ],
       };
 
   static String linkStaDiagOnCameraAp(String langCode) => switch (langCode) {
-        'ja' =>
-          '現在カメラ自身のWi-Fiアクセスポイントに接続しています。ルーターのWi-Fiに切り替えるか、上の「カメラWi-Fi」タブをお使いください。',
-        'en' =>
-          'Your phone is currently on the camera\'s own Wi-Fi hotspot. Join your router Wi-Fi, or switch to the "Camera Wi-Fi" tab above.',
-        _ =>
-          '检测到手机当前仍连在相机自身热点上。请先切换到路由器 Wi-Fi，或直接改用上方的「相机热点」模式。',
-      };
+    'ja' =>
+      '現在カメラ自身のWi-Fiアクセスポイントに接続しています。ルーターのWi-Fiに切り替えるか、上の「カメラWi-Fi」タブをお使いください。',
+    'en' => 'Your phone is currently on the camera\'s own Wi-Fi hotspot. Join your router Wi-Fi, or switch to the "Camera Wi-Fi" tab above.',
+    _ => '检测到手机当前仍连在相机自身热点上。请先切换到路由器 Wi-Fi，或直接改用上方的「相机热点」模式。',
+  };
 
-  static String linkStaDiagNoNetwork(String subMode, String langCode) =>
-      switch (langCode) {
-        'ja' => subMode == 'hotspot'
-            ? 'スマホのホットスポットまたはLANインターフェースが見つかりません。テザリングをONにしてカメラが接続されたか確認してください。'
-            : 'スマホがWi-Fiに接続されていません。カメラと同じルーターのWi-Fiに接続してください。',
-        'en' => subMode == 'hotspot'
-            ? 'No active phone hotspot or LAN interface found. Turn on Personal Hotspot and make sure the camera has joined it.'
-            : 'This phone is not on Wi-Fi. Join the same router Wi-Fi as the camera.',
-        _ => subMode == 'hotspot'
-            ? '未检测到活跃的手机热点网段。请先开启手机个人热点并确认相机已连入该热点。'
-            : '手机当前未连接 Wi-Fi。请先连接到与相机相同的路由器 Wi-Fi。',
-      };
+  static String linkStaDiagNoNetwork(
+    String subMode,
+    String langCode,
+  ) => switch (langCode) {
+    'ja' =>
+      subMode == 'hotspot'
+          ? 'スマホのホットスポットまたはLANインターフェースが見つかりません。テザリングをONにしてカメラが接続されたか確認してください。'
+          : 'スマホがWi-Fiに接続されていません。カメラと同じルーターのWi-Fiに接続してください。',
+    'en' =>
+      subMode == 'hotspot'
+          ? 'No active phone hotspot or LAN interface found. Turn on Personal Hotspot and make sure the camera has joined it.'
+          : 'This phone is not on Wi-Fi. Join the same router Wi-Fi as the camera.',
+    _ =>
+      subMode == 'hotspot'
+          ? '未检测到活跃的手机热点网段。请先开启手机个人热点并确认相机已连入该热点。'
+          : '手机当前未连接 Wi-Fi。请先连接到与相机相同的路由器 Wi-Fi。',
+  };
 
   static String linkStaDiagSilentNetwork(String langCode) => switch (langCode) {
-        'ja' =>
-          'このネットワーク上の端末から応答がありません。ゲストWi-Fi、APアイソレーション（プライバシーセパレーター）、または6GHz帯の分離が有効になっていないか確認してください。',
-        'en' =>
-          'Nothing on this network answered. Check that guest Wi-Fi, AP client isolation, or 6 GHz band isolation is turned off.',
-        _ =>
-          '当前网段内无任何设备响应：请检查路由器是否开启了 AP 客户端隔离、访客网络或 6GHz 频段隔离。',
-      };
+    'ja' => 'このネットワーク上の端末から応答がありません。ゲストWi-Fi、APアイソレーション（プライバシーセパレーター）、または6GHz帯の分離が有効になっていないか確認してください。',
+    'en' => 'Nothing on this network answered. Check that guest Wi-Fi, AP client isolation, or 6 GHz band isolation is turned off.',
+    _ => '当前网段内无任何设备响应：请检查路由器是否开启了 AP 客户端隔离、访客网络或 6GHz 频段隔离。',
+  };
 
   static String linkStaDiagHostsNoPtp(String langCode) => switch (langCode) {
-        'ja' =>
-          '同じネットワーク上の他の機器は応答していますが、15740番ポートを開放したカメラが見つかりません。カメラ側で「コンピューターに接続」を有効にしてください。',
-        'en' =>
-          'Other devices on this network answered, but no camera is listening on port 15740. Enable "Connect to PC" on the camera.',
-        _ =>
-          '同网段内有其他设备响应，但没有相机开放 15740 端口：请确认已在相机开启「连接到计算机」并处于配对或等待画面。',
-      };
+    'ja' => '同じネットワーク上の他の機器は応答していますが、15740番ポートを開放したカメラが見つかりません。カメラ側で「コンピューターに接続」を有効にしてください。',
+    'en' => 'Other devices on this network answered, but no camera is listening on port 15740. Enable "Connect to PC" on the camera.',
+    _ => '同网段内有其他设备响应，但没有相机开放 15740 端口：请确认已在相机开启「连接到计算机」并处于配对或等待画面。',
+  };
 
   static String linkStaPairingFetching(String langCode) => switch (langCode) {
-        'ja' => 'カメラからペアリングコードを取得中…',
-        'en' => 'Requesting pairing code from camera…',
-        _ => '正在从相机获取 4 位配对验证码…',
-      };
+    'ja' => 'カメラからペアリングコードを取得中…',
+    'en' => 'Requesting pairing code from camera…',
+    _ => '正在从相机获取 4 位配对验证码…',
+  };
 
   static String linkStaPairingDialogTitle(String langCode) =>
       switch (langCode) {
@@ -2570,15 +2539,13 @@ abstract final class EngineL10n {
   static String linkStaPairingDialogSubtitle(
     String cameraName,
     String langCode,
-  ) =>
-      switch (langCode) {
-        'ja' =>
-          '「$cameraName」が初回ペアリングを要求しています。カメラ画面に表示されている4桁の認証コードと一致するか確認してください。',
-        'en' =>
-          '"$cameraName" is waiting for first-time pairing. Verify that the 4-digit code below matches the code shown on the camera screen.',
-        _ =>
-          '「$cameraName」正处于首次无线配对向导。请核对下方 4 位验证码与相机屏幕显示是否一致：',
-      };
+  ) => switch (langCode) {
+    'ja' =>
+      '「$cameraName」が初回ペアリングを要求しています。カメラ画面に表示されている4桁の認証コードと一致するか確認してください。',
+    'en' =>
+      '"$cameraName" is waiting for first-time pairing. Verify that the 4-digit code below matches the code shown on the camera screen.',
+    _ => '「$cameraName」正处于首次无线配对向导。请核对下方 4 位验证码与相机屏幕显示是否一致：',
+  };
 
   static String linkStaPairingPinFallbackLabel(String langCode) =>
       switch (langCode) {
@@ -2588,53 +2555,52 @@ abstract final class EngineL10n {
       };
 
   static String linkStaPairingConfirmBtn(String langCode) => switch (langCode) {
-        'ja' => '一致を確認してペアリング',
-        'en' => 'Codes Match — Confirm Pairing',
-        _ => '验证码一致，确认配对',
-      };
+    'ja' => '一致を確認してペアリング',
+    'en' => 'Codes Match — Confirm Pairing',
+    _ => '验证码一致，确认配对',
+  };
 
   static String linkStaPressOkTitle(String langCode) => switch (langCode) {
-        'ja' => '先にカメラでOKを押してください',
-        'en' => 'Press OK on the Camera First',
-        _ => '先在相机上按一下 OK',
-      };
+    'ja' => '先にカメラでOKを押してください',
+    'en' => 'Press OK on the Camera First',
+    _ => '先在相机上按一下 OK',
+  };
 
-  static String linkStaPressOkBody(String host, String langCode) =>
-      switch (langCode) {
-        'ja' =>
-          'カメラ画面に表示されているアドレス「$host」を入力しました。カメラで「OK」を押すとペアリング画面に進み、このアドレス表示は消えます（正常です）。\n\nまだ押していない場合は、先にIPを控えてからカメラでOKを押し、ここに戻ってきてください。\n\nすでにペアリング済みで、カメラが待機画面のままなら、そのまま続行できます。',
-        'en' =>
-          'You entered the camera address "$host". Pressing OK on the camera moves it into the pairing screen and hides that address — that is normal.\n\nIf you have not pressed it yet, write the IP down, press OK on the camera, then come back here.\n\nIf this camera is already paired and is sitting on its waiting screen, just continue.',
-        _ =>
-          '你填的是相机屏幕上的地址「$host」。在相机上按 OK 后会进入配对界面，这行地址随之消失，属于正常现象。\n\n如果还没按：先把 IP 记好，再去相机上按 OK，然后回到这里继续。\n\n如果这台相机已经配对过、且停在等待画面，直接继续即可。',
-      };
+  static String linkStaPressOkBody(
+    String host,
+    String langCode,
+  ) => switch (langCode) {
+    'ja' =>
+      'カメラ画面に表示されているアドレス「$host」を入力しました。カメラで「OK」を押すとペアリング画面に進み、このアドレス表示は消えます（正常です）。\n\nまだ押していない場合は、先にIPを控えてからカメラでOKを押し、ここに戻ってきてください。\n\nすでにペアリング済みで、カメラが待機画面のままなら、そのまま続行できます。',
+    'en' =>
+      'You entered the camera address "$host". Pressing OK on the camera moves it into the pairing screen and hides that address — that is normal.\n\nIf you have not pressed it yet, write the IP down, press OK on the camera, then come back here.\n\nIf this camera is already paired and is sitting on its waiting screen, just continue.',
+    _ =>
+      '你填的是相机屏幕上的地址「$host」。在相机上按 OK 后会进入配对界面，这行地址随之消失，属于正常现象。\n\n如果还没按：先把 IP 记好，再去相机上按 OK，然后回到这里继续。\n\n如果这台相机已经配对过、且停在等待画面，直接继续即可。',
+  };
 
   static String linkStaPressOkContinue(String langCode) => switch (langCode) {
-        'ja' => 'カメラでOKを押しました — 接続開始',
-        'en' => 'I Pressed OK — Start Connecting',
-        _ => '已在相机按 OK，开始连接',
-      };
+    'ja' => 'カメラでOKを押しました — 接続開始',
+    'en' => 'I Pressed OK — Start Connecting',
+    _ => '已在相机按 OK，开始连接',
+  };
 
   static String linkStaWaitingTitle(String langCode) => switch (langCode) {
-        'ja' => 'カメラの保存を待っています',
-        'en' => 'Waiting for the Camera to Save',
-        _ => '等待相机完成保存',
-      };
+    'ja' => 'カメラの保存を待っています',
+    'en' => 'Waiting for the Camera to Save',
+    _ => '等待相机完成保存',
+  };
 
   static String linkStaWaitingBody(String langCode) => switch (langCode) {
-        'ja' =>
-          'ペアリング確認を送信しました。カメラ画面の保存確認でもう一度「OK」を押してください。アプリは自動で再接続を試みます。',
-        'en' =>
-          'Pairing confirmation sent. If the camera shows a save prompt, press OK once more. The app is retrying the connection automatically.',
-        _ =>
-          '配对确认已发送。如果相机弹出保存确认，请在相机上再按一次 OK。App 正在自动重连，不需要手动操作。',
-      };
+    'ja' => 'ペアリング確認を送信しました。カメラ画面の保存確認でもう一度「OK」を押してください。アプリは自動で再接続を試みます。',
+    'en' => 'Pairing confirmation sent. If the camera shows a save prompt, press OK once more. The app is retrying the connection automatically.',
+    _ => '配对确认已发送。如果相机弹出保存确认，请在相机上再按一次 OK。App 正在自动重连，不需要手动操作。',
+  };
 
   static String linkStaWaitingFirst(String langCode) => switch (langCode) {
-        'ja' => 'カメラがセッションを解放するのを待っています…',
-        'en' => 'Waiting for the camera to release the session…',
-        _ => '正在等待相机释放会话…',
-      };
+    'ja' => 'カメラがセッションを解放するのを待っています…',
+    'en' => 'Waiting for the camera to release the session…',
+    _ => '正在等待相机释放会话…',
+  };
 
   static String linkStaWaitingAttempt(int attempt, String langCode) =>
       switch (langCode) {
@@ -2644,12 +2610,10 @@ abstract final class EngineL10n {
       };
 
   static String linkStaWaitingTimeout(String langCode) => switch (langCode) {
-        'ja' =>
-          '再接続がタイムアウトしました。カメラでOKを押して保存したか確認し、もう一度「LANで接続」をタップしてください。',
-        'en' =>
-          'Reconnect timed out. Check that you pressed OK on the camera to save the profile, then tap "Connect over LAN" again.',
-        _ => '自动重连超时。请确认已在相机上按 OK 保存配置，然后重新点「连接局域网相机」。',
-      };
+    'ja' => '再接続がタイムアウトしました。カメラでOKを押して保存したか確認し、もう一度「LANで接続」をタップしてください。',
+    'en' => 'Reconnect timed out. Check that you pressed OK on the camera to save the profile, then tap "Connect over LAN" again.',
+    _ => '自动重连超时。请确认已在相机上按 OK 保存配置，然后重新点「连接局域网相机」。',
+  };
 
   static String linkStaInitFailRejectedTitle(String langCode) =>
       switch (langCode) {
@@ -2658,58 +2622,56 @@ abstract final class EngineL10n {
         _ => '相机拒绝当前配对身份 (InitFail 1)',
       };
 
-  static String linkStaInitFailRejectedBody(String guidShort, String langCode) =>
-      switch (langCode) {
-        'ja' =>
-          'カメラの現在のプロファイルは別のクライアントGUIDに紐付いています（アプリ再インストール等）。\n\n対処法：\n1. カメラの「コンピューターに接続 → ネットワーク設定 → プロファイル作成」で新しいプロファイルを作成して再ペアリングする\n2. または下の「詳細：ペアリングID (GUID)」から以前のGUIDをインポートする（現在のID先頭: $guidShort）',
-        'en' =>
-          'The camera\'s active profile is bound to a different client GUID (for example, after reinstalling the app).\n\nHow to fix:\n1. On the camera, go to "Connect to PC → Network settings → Create profile" to pair a fresh profile; OR\n2. Import your previous 32-character GUID in "Advanced: Pairing Identity (GUID)" below (current prefix: $guidShort).',
-        _ =>
-          '相机当前启用的配置文件绑定了另一个客户端 GUID（常见于重装 App 或切换了给电脑软件配对过的配置文件）。\n\n解决方式：\n1. 在相机「连接到计算机 → 网络设定 → 创建配置文件」新建一个配置文件重新配对；或\n2. 在下方「高级：配对身份 (GUID)」中导入以前备份的 32 位 GUID（当前身份前缀：$guidShort）。',
-      };
+  static String linkStaInitFailRejectedBody(
+    String guidShort,
+    String langCode,
+  ) => switch (langCode) {
+    'ja' =>
+      'カメラの現在のプロファイルは別のクライアントGUIDに紐付いています（アプリ再インストール等）。\n\n対処法：\n1. カメラの「コンピューターに接続 → ネットワーク設定 → プロファイル作成」で新しいプロファイルを作成して再ペアリングする\n2. または下の「詳細：ペアリングID (GUID)」から以前のGUIDをインポートする（現在のID先頭: $guidShort）',
+    'en' =>
+      'The camera\'s active profile is bound to a different client GUID (for example, after reinstalling the app).\n\nHow to fix:\n1. On the camera, go to "Connect to PC → Network settings → Create profile" to pair a fresh profile; OR\n2. Import your previous 32-character GUID in "Advanced: Pairing Identity (GUID)" below (current prefix: $guidShort).',
+    _ =>
+      '相机当前启用的配置文件绑定了另一个客户端 GUID（常见于重装 App 或切换了给电脑软件配对过的配置文件）。\n\n解决方式：\n1. 在相机「连接到计算机 → 网络设定 → 创建配置文件」新建一个配置文件重新配对；或\n2. 在下方「高级：配对身份 (GUID)」中导入以前备份的 32 位 GUID（当前身份前缀：$guidShort）。',
+  };
 
-  static String linkStaInitFailBusyMessage(String langCode) =>
-      switch (langCode) {
-        'ja' =>
-          'カメラは他の端末（PCや別のスマホ）と接続中か、前回のセッション解放待ちです (InitFail 2)。数秒待ってから再試行してください。',
-        'en' =>
-          'The camera is currently held by another device or releasing its previous session (InitFail 2). Wait a few seconds and try again.',
-        _ =>
-          '相机正被另一台设备（电脑或其他手机）占用，或正在释放上一会话 (InitFail 2)，请稍候再试。',
-      };
+  static String linkStaInitFailBusyMessage(
+    String langCode,
+  ) => switch (langCode) {
+    'ja' =>
+      'カメラは他の端末（PCや別のスマホ）と接続中か、前回のセッション解放待ちです (InitFail 2)。数秒待ってから再試行してください。',
+    'en' => 'The camera is currently held by another device or releasing its previous session (InitFail 2). Wait a few seconds and try again.',
+    _ => '相机正被另一台设备（电脑或其他手机）占用，或正在释放上一会话 (InitFail 2)，请稍候再试。',
+  };
 
   static String linkStaGuidSectionTitle(String langCode) => switch (langCode) {
-        'ja' => '詳細：ペアリングID (GUID)',
-        'en' => 'Advanced: Pairing Identity (GUID)',
-        _ => '高级：配对身份 (GUID)',
-      };
+    'ja' => '詳細：ペアリングID (GUID)',
+    'en' => 'Advanced: Pairing Identity (GUID)',
+    _ => '高级：配对身份 (GUID)',
+  };
 
   static String linkStaGuidSectionDesc(String langCode) => switch (langCode) {
-        'ja' =>
-          'カメラの「コンピューターに接続」プロファイルはこの16バイトGUIDで端末を記憶します。コピーして控えておくと、再インストール後もインポートして再ペアリング不要で接続できます。',
-        'en' =>
-          'The camera\'s "Connect to PC" profile remembers your phone by this 16-byte GUID. Copy and back it up so you can restore it after reinstalling without re-pairing.',
-        _ =>
-          '相机的「连接到计算机」配置文件按此 16 字节 GUID 识别手机。备份后即便重装应用，也可直接导入恢复连接，无需在相机上重新建配置。',
-      };
+    'ja' => 'カメラの「コンピューターに接続」プロファイルはこの16バイトGUIDで端末を記憶します。コピーして控えておくと、再インストール後もインポートして再ペアリング不要で接続できます。',
+    'en' => 'The camera\'s "Connect to PC" profile remembers your phone by this 16-byte GUID. Copy and back it up so you can restore it after reinstalling without re-pairing.',
+    _ => '相机的「连接到计算机」配置文件按此 16 字节 GUID 识别手机。备份后即便重装应用，也可直接导入恢复连接，无需在相机上重新建配置。',
+  };
 
   static String linkStaGuidCopyBtn(String langCode) => switch (langCode) {
-        'ja' => 'GUIDをコピー',
-        'en' => 'Copy GUID',
-        _ => '复制 GUID',
-      };
+    'ja' => 'GUIDをコピー',
+    'en' => 'Copy GUID',
+    _ => '复制 GUID',
+  };
 
   static String linkStaGuidCopiedToast(String langCode) => switch (langCode) {
-        'ja' => '32桁のGUIDをクリップボードにコピーしました',
-        'en' => 'Copied 32-character GUID to clipboard',
-        _ => '已复制 32 位配对身份 GUID 到剪贴板',
-      };
+    'ja' => '32桁のGUIDをクリップボードにコピーしました',
+    'en' => 'Copied 32-character GUID to clipboard',
+    _ => '已复制 32 位配对身份 GUID 到剪贴板',
+  };
 
   static String linkStaGuidImportBtn(String langCode) => switch (langCode) {
-        'ja' => 'GUIDをインポート',
-        'en' => 'Import GUID',
-        _ => '导入 GUID',
-      };
+    'ja' => 'GUIDをインポート',
+    'en' => 'Import GUID',
+    _ => '导入 GUID',
+  };
 
   static String linkStaGuidImportDialogTitle(String langCode) =>
       switch (langCode) {
@@ -2719,20 +2681,21 @@ abstract final class EngineL10n {
       };
 
   static String linkStaGuidImportHint(String langCode) => switch (langCode) {
-        'ja' => '32桁の16進数文字列を入力（ハイフンや空白は自動除去）',
-        'en' => 'Enter 32-character hex GUID (hyphens/spaces allowed)',
-        _ => '输入 32 位十六进制 GUID（支持带连字符或空格）',
-      };
+    'ja' => '32桁の16進数文字列を入力（ハイフンや空白は自動除去）',
+    'en' => 'Enter 32-character hex GUID (hyphens/spaces allowed)',
+    _ => '输入 32 位十六进制 GUID（支持带连字符或空格）',
+  };
 
   static String linkStaGuidImportInvalid(String langCode) => switch (langCode) {
-        'ja' => '無効な形式です：32桁の16進数（0-9, a-f）を入力してください',
-        'en' => 'Invalid format: enter exactly 32 hexadecimal characters (0-9, a-f)',
-        _ => '格式无效：请输入完整的 32 位十六进制字符 (0-9, a-f)',
-      };
+    'ja' => '無効な形式です：32桁の16進数（0-9, a-f）を入力してください',
+    'en' =>
+      'Invalid format: enter exactly 32 hexadecimal characters (0-9, a-f)',
+    _ => '格式无效：请输入完整的 32 位十六进制字符 (0-9, a-f)',
+  };
 
   static String linkStaGuidImportSuccess(String langCode) => switch (langCode) {
-        'ja' => 'ペアリングGUIDを更新しました',
-        'en' => 'Pairing GUID updated',
-        _ => '配对身份 GUID 已更新并生效',
-      };
+    'ja' => 'ペアリングGUIDを更新しました',
+    'en' => 'Pairing GUID updated',
+    _ => '配对身份 GUID 已更新并生效',
+  };
 }

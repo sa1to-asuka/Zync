@@ -1348,20 +1348,27 @@ class _OpenSourceCreditTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            LayoutBuilder(builder: (context, constraints) => Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(credit.name, style: zt.title),
                 ),
                 const SizedBox(width: ZSpace.sm),
-                ZTag(
-                  text: credit.trLicense(context),
-                  color: zc.accent,
-                  compact: true,
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * .55),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topRight,
+                    child: ZTag(
+                      text: credit.trLicense(context),
+                      color: zc.accent,
+                      compact: true,
+                    ),
+                  ),
                 ),
               ],
-            ),
+            )),
             const SizedBox(height: ZSpace.xs),
             Text(
               credit.trDescription(context),

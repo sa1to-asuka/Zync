@@ -10,6 +10,21 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get denoiseLoading => '読み込み中…';
+
+  @override
+  String get denoiseProcessing => 'ノイズ除去中';
+
+  @override
+  String get denoiseCooling => '端末の温度が高いため一時停止中です。冷却後に自動で再開します';
+
+  @override
+  String get denoiseThermalLimited => 'ノイズ除去中 · 温度を抑えるため負荷を軽減しています';
+
+  @override
+  String get denoiseFailed => '処理を完了できませんでした。再試行してください';
+
+  @override
   String get appTitle => 'Zync - ニコン Z シリーズ転送＆現像スタジオ';
 
   @override
@@ -1038,6 +1053,43 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get editorToolFreeTransform => '自由変形';
+
+  @override
+  String get editorToolDenoise => 'ノイズ除去';
+
+  @override
+  String get editorDenoiseEnableAuto => 'タップして自動ノイズ除去を有効化';
+
+  @override
+  String get editorDenoiseEnabled => '有効';
+
+  @override
+  String get editorDenoiseAuto => '自動';
+
+  @override
+  String get editorDenoiseLocalHint => '端末内で処理し、保存時は元画像の解像度を使用します。';
+
+  @override
+  String get editorDenoiseBackendHint =>
+      'SCUNet で元解像度の写真を分割してノイズ除去します。NEF は完全にデコードします。初回は数分かかる場合があります。強度調整・部分比較の後、書き出しで保存できます。';
+
+  @override
+  String get denoiseRetry => '再処理';
+
+  @override
+  String get denoiseBefore => 'ノイズ除去前';
+
+  @override
+  String get denoiseAfter => 'ノイズ除去後';
+
+  @override
+  String get denoiseViewOriginal => '元画像を表示';
+
+  @override
+  String get denoiseBackOriginal => '元画像に戻る';
+
+  @override
+  String get denoiseSelectRegion => '写真をタップして部分を選択。左右どちらをドラッグしても同期して移動します';
 
   @override
   String get editorToolCrop => '切り抜き';

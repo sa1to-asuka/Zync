@@ -1,0 +1,7 @@
+{
+  "noisyMse": 0.0016027578385546803,
+  "tiledMse": 2.267901254526805e-05,
+  "fullMse": 1.5683013771194965e-05,
+  "tiledVsFullMae": 0.001324121025390923,
+  "maxAdjacentTileEdgeJump": 0.006017761304974556
+}

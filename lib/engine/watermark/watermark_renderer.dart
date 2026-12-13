@@ -2,12 +2,16 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
+
 import '../../core/utils/capture_date.dart';
 import '../../core/utils/exif_helper.dart';
 import '../filter/photo_filter.dart';
+import '../denoise/denoise_native_bridge.dart';
 import '../spektrafilm/spektrafilm_models.dart';
 import '../spektrafilm/spektrafilm_renderer.dart';
 import 'watermark_overlay_layer.dart';
@@ -81,6 +85,7 @@ class WatermarkRenderer {
     SpektrafilmSettings? spektrafilm,
     String? filmStockName,
     List<WatermarkTextLayer> textLayers = const [],
+    String? processingNote,
   }) async {
     // 胶片模拟完全接管色彩：先把源图处理成新位图，画框 / 水印排版保持原样。
     var image = sourceImage;
@@ -102,14 +107,20 @@ class WatermarkRenderer {
 
     // 1. 精确计算目标排版物理像素总宽高 (含边框与展签留白)
     final layout = WatermarkCanvasPainter.computeLayout(
-        srcW, srcH, template, spacingScale);
+      srcW,
+      srcH,
+      template,
+      spacingScale,
+    );
     final targetW = layout.totalWidth.round();
     final targetH = layout.totalHeight.round();
 
     // 2. 离线 Canvas 高保真光栅化记录
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(
-        recorder, Rect.fromLTWH(0, 0, layout.totalWidth, layout.totalHeight));
+      recorder,
+      Rect.fromLTWH(0, 0, layout.totalWidth, layout.totalHeight),
+    );
 
     final painter = WatermarkCanvasPainter(
       image: image,
@@ -166,8 +177,9 @@ class WatermarkRenderer {
     // 24MP 大图纯 Dart 编码约需 1~3 秒，放在主 isolate 会冻结界面。
     final Uint8List bytes;
     try {
-      final rgba =
-          await renderedImage.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final rgba = await renderedImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
       if (rgba == null) {
         throw Exception('水印图片光栅化失败');
       }
@@ -176,7 +188,9 @@ class WatermarkRenderer {
         targetW,
         targetH,
         jpegQuality,
-        writeExif ? _buildExif(metadata, targetW, targetH) : null,
+        writeExif
+            ? _buildExif(metadata, targetW, targetH, processingNote)
+            : null,
       );
     } finally {
       renderedImage.dispose();
@@ -208,7 +222,30 @@ class WatermarkRenderer {
     int height,
     int quality,
     img.ExifData? exif,
-  ) {
+  ) async {
+    if (Platform.isAndroid) {
+      try {
+        final pixels = rgba.buffer.asUint8List(
+          rgba.offsetInBytes,
+          rgba.lengthInBytes,
+        );
+        final encoded = await DenoiseNativeBridge.encodeJpeg(
+          pixels,
+          width,
+          height,
+          quality,
+        );
+        if (encoded == null || encoded.isEmpty)
+          throw StateError('JPEG encoding failed');
+        if (exif == null) return encoded;
+        // Metadata insertion only; never decodes or recompresses the photo.
+        final withExif = img.injectJpgExif(encoded, exif);
+        if (withExif == null) throw StateError('EXIF insertion failed');
+        return withExif;
+      } on MissingPluginException {
+        // Flutter widget tests and non-native hosts retain the Dart encoder.
+      }
+    }
     final transferable = TransferableTypedData.fromList([
       rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes),
     ]);
@@ -230,8 +267,16 @@ class WatermarkRenderer {
   ///
   /// 尺寸与方向按成品写入（像素已按编辑结果烘焙），避免看图软件二次旋转；
   /// 机身 / 镜头 / 时间 / 光圈 / 快门 / ISO / 焦距 与用户在水印里看到的一致。
-  static img.ExifData _buildExif(PhotoMetadata m, int width, int height) {
+  static img.ExifData _buildExif(
+    PhotoMetadata m,
+    int width,
+    int height,
+    String? processingNote,
+  ) {
     final exif = img.ExifData();
+    exif.imageIfd[0x0131] = img.IfdValueAscii('Zync 3.3.0');
+    if (processingNote != null)
+      exif.imageIfd[0x010E] = img.IfdValueAscii(processingNote);
     exif.imageIfd[0x0100] = img.IfdValueLong(width); // ImageWidth
     exif.imageIfd[0x0101] = img.IfdValueLong(height); // ImageLength
     exif.imageIfd[0x0112] = img.IfdValueShort(1); // Orientation = 1
@@ -273,8 +318,10 @@ class WatermarkRenderer {
       if (m.altitude != null) {
         final alt = m.altitude!;
         exif.gpsIfd[0x0005] = img.IfdByteValue(alt < 0 ? 1 : 0);
-        exif.gpsIfd[0x0006] =
-            img.IfdValueRational((alt.abs() * 100).round(), 100);
+        exif.gpsIfd[0x0006] = img.IfdValueRational(
+          (alt.abs() * 100).round(),
+          100,
+        );
       }
     }
     return exif;
@@ -296,9 +343,9 @@ class WatermarkRenderer {
   static String? _exifDate(String raw) {
     final normalized = formatCaptureDate(raw.trim());
     final text = normalized.isEmpty ? raw.trim() : normalized;
-    final match =
-        RegExp(r'(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T](\d{1,2}):(\d{2})')
-            .firstMatch(text);
+    final match = RegExp(
+      r'(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T](\d{1,2}):(\d{2})',
+    ).firstMatch(text);
     if (match == null) return null;
     String two(String v) => v.padLeft(2, '0');
     return '${match.group(1)}:${two(match.group(2)!)}:${two(match.group(3)!)} '

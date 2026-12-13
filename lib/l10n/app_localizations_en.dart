@@ -10,6 +10,23 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get denoiseLoading => 'Loading…';
+
+  @override
+  String get denoiseProcessing => 'Denoising';
+
+  @override
+  String get denoiseCooling =>
+      'Device is warm. Denoising is paused and will resume after cooling.';
+
+  @override
+  String get denoiseThermalLimited =>
+      'Denoising · Reducing load to control temperature';
+
+  @override
+  String get denoiseFailed => 'Processing could not finish. Please retry.';
+
+  @override
   String get appTitle => 'Zync - Nikon Z Transfer & Darkroom Studio';
 
   @override
@@ -1070,6 +1087,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editorToolFreeTransform => 'Transform';
+
+  @override
+  String get editorToolDenoise => 'Denoise';
+
+  @override
+  String get editorDenoiseEnableAuto => 'Tap to enable auto denoise';
+
+  @override
+  String get editorDenoiseEnabled => 'Enabled';
+
+  @override
+  String get editorDenoiseAuto => 'Auto';
+
+  @override
+  String get editorDenoiseLocalHint =>
+      'Processing stays on this device and uses the original resolution when saved.';
+
+  @override
+  String get editorDenoiseBackendHint =>
+      'SCUNet real-photo denoising at original resolution. NEF is fully decoded first. Initial processing may take several minutes. Adjust strength, compare details, then Export.';
+
+  @override
+  String get denoiseRetry => 'Process again';
+
+  @override
+  String get denoiseBefore => 'Before denoise';
+
+  @override
+  String get denoiseAfter => 'After denoise';
+
+  @override
+  String get denoiseViewOriginal => 'View original';
+
+  @override
+  String get denoiseBackOriginal => 'Back to original';
+
+  @override
+  String get denoiseSelectRegion =>
+      'Tap a region to inspect; drag either side to move both views';
 
   @override
   String get editorToolCrop => 'Crop';

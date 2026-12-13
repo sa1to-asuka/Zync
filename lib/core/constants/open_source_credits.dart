@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+
 import '../../l10n/l10n.dart';
 
 /// 第三方项目与运行时依赖的致谢信息。
@@ -25,6 +26,30 @@ class OpenSourceCredit {
 }
 
 const List<OpenSourceCredit> openSourceProjectCredits = [
+  OpenSourceCredit(
+    name: 'SCUNet',
+    description: '真实照片降噪模型，官方 PSNR 权重与离线原尺寸分块推理',
+    url: 'https://github.com/cszn/SCUNet',
+    license: 'Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'FFDNet',
+    description: '快速灵活的图像降噪算法研究与移动端模型设计参考',
+    url: 'https://github.com/cszn/FFDNet',
+    license: '未声明许可证',
+  ),
+  OpenSourceCredit(
+    name: 'NAFNet',
+    description: '图像恢复与降噪网络结构研究参考',
+    url: 'https://github.com/megvii-research/NAFNet',
+    license: 'MIT / Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'MIRNetv2',
+    description: '低光增强与图像降噪网络研究参考',
+    url: 'https://github.com/swz30/MIRNetv2',
+    license: 'Academic Public License',
+  ),
   OpenSourceCredit(
     name: 'ImageToolbox',
     description: '图像处理、滤镜、端侧 ONNX 模型管理、LaMa 消除与抠图架构参考',
@@ -287,6 +312,12 @@ const List<OpenSourceCredit> openSourceRuntimeCredits = [
     license: 'LGPL-2.1 / CDDL-1.0',
   ),
   OpenSourceCredit(
+    name: 'ncnn',
+    description: 'Android 端 Vulkan/CPU 神经网络推理后端参考',
+    url: 'https://github.com/Tencent/ncnn',
+    license: 'BSD-3-Clause',
+  ),
+  OpenSourceCredit(
     name: 'AndroidX Media3',
     description: '视频播放、抽帧与编辑',
     url: 'https://github.com/androidx/media',
@@ -301,8 +332,7 @@ const List<OpenSourceCredit> openSourceRuntimeCredits = [
   OpenSourceCredit(
     name: 'flutter_localizations',
     description: '多语言本地化委托与资源加载',
-    url:
-        'https://github.com/flutter/flutter/tree/master/packages/flutter_localizations',
+    url: 'https://github.com/flutter/flutter/tree/master/packages/flutter_localizations',
     license: 'BSD-3-Clause',
   ),
   OpenSourceCredit(

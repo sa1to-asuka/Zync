@@ -17,7 +17,7 @@
 Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.2.0`
+- 当前版本：`3.3.0`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -105,13 +105,19 @@ Zync 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态接口�
 
 ### 水印工坊
 
-- 采用防误滑的横向 5 栏后期工作台（**画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 裁切几何**），调节滑杆或切换模型时不会误切标签页。
+- 采用防误滑的横向 6 栏后期工作台（**画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 降噪 / 裁切几何**），调节滑杆或切换模型时不会误切标签页。
 - 提供 16 款画廊风格模板，包括高斯虚化边框、拍立得相纸、暗色玻璃、杂志字幕、胶片齿孔、渐变字幕和极简细线等样式。
 - 可调整边框比例、强调色、卡片底色、圆角、透明度、字体与间距，并支持自由拖拽、缩放与旋转艺术文字与 SVG 品牌标识图层（内置 4 款 SIL OFL 英文字体 + 云端按需下载 6 款免费商用艺术中文字体）。
 - 分别控制机型、镜头、曝光参数、拍摄日期与地理信息的显示状态，从 EXIF 自动读取机身、镜头、光圈、快门、ISO 与拍摄时间，并在导出时写回 EXIF 块。
 - 提供 95、92、85 三档 JPEG 导出质量及 PNG 无损/透明输出。
 - 将「胶片滤镜」与「参数精调」合并为统一的**预设调节**面板：顶部预设流、可折叠分组滑块、预设切换 250ms 平滑过渡，并支持自建预设的保存、重命名、覆盖与删除。
 - **胶片模拟**使用独立的原生 [spektrafilm](https://github.com/andreavolpato/spektrafilm) 光谱引擎移植：20 款真实底片、8 种印相纸、负片直扫，包含实测 H&D 密度曲线、DIR 抑制剂、红光晕、银盐颗粒与放大机滤色配光。
+
+### 本地照片降噪
+
+Build 27 优化：使用 384 像素分块与 256 像素步长减少重复推理，复用输入输出缓冲区；默认两线程并关闭线程空转。根据系统温控状态与电池温度降低持续负载，过热时显示暂停降温，恢复后自动续跑。模型权重与原图分辨率不变。电脑基准中单位像素耗时较旧版四线程方案减少约 35%，该数据不代表手机实测速度或温度；降温等待会延长总耗时。
+
+进入 **水印工坊 → 降噪**（精修消除与裁切几何之间），启用后调整强度并导出。现已随包提供官方 **SCUNet 实拍 PSNR** 权重（1795 万参数，约 71 MiB ONNX），通过 ONNX Runtime CPU 离线进行原尺寸推理。分块对齐网格并重叠加权拼接；预览、强度调节与局部对比复用全尺寸结果。首次处理可能需要数分钟，尚无手机实测耗时。NEF/NRW 完整 LibRaw 解码后进行 RGB AI 降噪，不是 Bayer RAW 模型，也不使用内嵌 JPEG 替代原片。通过 **查看原图 → 点击区域** 打开正方形左右对比，拖动任一侧同步移动区域。中性 RAW 导出缓存解码像素并省去中间 PNG/JPEG 编解码。FFDNet、NAFNet、MIRNetv2 与 ncnn 仍为研究参考。
 
 ### 端侧精修消除工作室
 
@@ -354,6 +360,11 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 | [Flutter](https://github.com/flutter/flutter) | 跨平台 UI 与运行时 | BSD-3-Clause |
 | [Dart SDK](https://github.com/dart-lang/sdk) | Dart 语言与运行时 | BSD-3-Clause |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | 相机 RAW 解码 | LGPL-2.1 / CDDL-1.0 |
+| [SCUNet](https://github.com/cszn/SCUNet) | 随包提供的实拍 PSNR 权重与原尺寸神经网络降噪 | Apache-2.0 |
+| [FFDNet](https://github.com/cszn/FFDNet) | 端侧降噪功能的快速灵活图像降噪算法参考 | 未声明许可证 |
+| [NAFNet](https://github.com/megvii-research/NAFNet) | 图像恢复与降噪网络结构参考 | [MIT / Apache-2.0（BasicSR）](https://github.com/megvii-research/NAFNet/blob/main/LICENSE) |
+| [MIRNetv2](https://github.com/swz30/MIRNetv2) | 低光增强与图像降噪研究参考 | [Academic Public License（非商业）](https://github.com/swz30/MIRNetv2/blob/main/LICENSE.md) |
+| [ncnn](https://github.com/Tencent/ncnn) | Android Vulkan/CPU 神经网络推理后端参考 | BSD-3-Clause |
 | [AndroidX Media3](https://github.com/androidx/media) | 视频播放、抽帧与编辑 | Apache-2.0 |
 | [Kotlin](https://github.com/JetBrains/kotlin) | Android 原生语言与运行时 | Apache-2.0 |
 | [flutter_svg](https://github.com/dnfield/flutter_svg) | SVG 渲染 | MIT |

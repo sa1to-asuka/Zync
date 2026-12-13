@@ -20,6 +20,12 @@ void main() {
       for (final credit in openSourceCredits) credit.name: credit
     };
 
+    expect(byName['SCUNet']?.license, 'Apache-2.0');
+    expect(byName['FFDNet']?.license, '未声明许可证');
+    expect(byName['NAFNet']?.license, 'MIT / Apache-2.0');
+    expect(byName['MIRNetv2']?.license, 'Academic Public License');
+    expect(byName['ncnn']?.license, 'BSD-3-Clause');
+
     expect(
         byName['ImageToolbox']?.url, 'https://github.com/T8RIN/ImageToolbox');
     expect(byName['ImageToolbox']?.license, 'Apache-2.0');

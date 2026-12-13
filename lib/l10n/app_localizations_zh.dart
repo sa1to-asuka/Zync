@@ -10,6 +10,21 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get denoiseLoading => '加载中…';
+
+  @override
+  String get denoiseProcessing => '正在降噪';
+
+  @override
+  String get denoiseCooling => '设备温度较高，暂停降噪，降温后自动继续';
+
+  @override
+  String get denoiseThermalLimited => '正在降噪 · 已降低负载以控制温度';
+
+  @override
+  String get denoiseFailed => '处理未完成，请重试';
+
+  @override
   String get appTitle => 'Zync - 尼康 Z 系列传输与暗房工坊';
 
   @override
@@ -1025,6 +1040,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get editorToolFreeTransform => '自由变换';
+
+  @override
+  String get editorToolDenoise => '降噪';
+
+  @override
+  String get editorDenoiseEnableAuto => '点击启用自动降噪';
+
+  @override
+  String get editorDenoiseEnabled => '已启用';
+
+  @override
+  String get editorDenoiseAuto => '自动';
+
+  @override
+  String get editorDenoiseLocalHint => '处理在设备本地完成，保存时使用原图分辨率。';
+
+  @override
+  String get editorDenoiseBackendHint =>
+      'SCUNet 真实照片降噪，原尺寸分块推理。NEF 完整解码后处理，首次处理可能需要数分钟。完成后可调强度、查看局部对比并导出。';
+
+  @override
+  String get denoiseRetry => '重新处理';
+
+  @override
+  String get denoiseBefore => '未降噪';
+
+  @override
+  String get denoiseAfter => '降噪后';
+
+  @override
+  String get denoiseViewOriginal => '查看原图';
+
+  @override
+  String get denoiseBackOriginal => '返回原图';
+
+  @override
+  String get denoiseSelectRegion => '点击照片选择局部；对比时拖动可同步移动区域';
 
   @override
   String get editorToolCrop => '裁切';
