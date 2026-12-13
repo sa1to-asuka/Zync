@@ -665,6 +665,8 @@ void main() {
             child: WatermarkScreen(initialImageBytes: photoBytes()))));
     await waitPreview(tester,
         () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await tester.ensureVisible(find.text('裁切几何'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('裁切几何'));
     await tester.pumpAndSettle();
     expect(find.byType(PhotoEditPreview), findsOneWidget);
@@ -678,7 +680,11 @@ void main() {
         reason: '工坊旋转也不能改变固定图片画框');
     expect(tester.getRect(find.byType(PhotoEditToolsPanel)), toolBounds,
         reason: '照片横竖变化不能移动或压缩下方面板');
+    await tester.ensureVisible(find.text('画框版式'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('画框版式'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('裁切几何'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('裁切几何'));
     await tester.pumpAndSettle();

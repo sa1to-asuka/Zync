@@ -240,8 +240,8 @@ void main() {
     });
   });
 
-  group('工作台横向可滑动 5 栏结构', () {
-    testWidgets('5 栏按 画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 裁切几何 顺序可点',
+  group('工作台横向可滑动 6 栏结构', () {
+    testWidgets('6 栏按 画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 降噪 / 裁切几何 顺序可点',
         (tester) async {
       final dir = Directory.systemTemp.createTempSync('zync_retouch_tabs_');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -281,13 +281,13 @@ void main() {
 
       final tabBar = tester.widget<TabBar>(find.byType(TabBar));
       expect(tabBar.isScrollable, isTrue);
-      expect(tabBar.tabs.length, 5);
+      expect(tabBar.tabs.length, 6);
 
       // 确认外层 TabBarView 已禁用横向整页滑动，避免与内部滑杆/选项冲突
       final tabBarView = tester.widget<TabBarView>(find.byType(TabBarView));
       expect(tabBarView.physics, isA<NeverScrollableScrollPhysics>());
 
-      const expected = ['画框版式', '预设调节', '胶片模拟', '精修消除', '裁切几何'];
+      const expected = ['画框版式', '预设调节', '胶片模拟', '精修消除', '降噪', '裁切几何'];
       var prevX = double.negativeInfinity;
       for (final label in expected) {
         final f = find.descendant(

@@ -186,14 +186,14 @@ class _DenoiseCompareViewState extends State<DenoiseCompareView> {
 
   Widget tag(String text) => DecoratedBox(
     decoration: BoxDecoration(
-      color: Colors.black.withAlpha(180),
+      color: ZyncPalette.dark.overlayScrim,
       borderRadius: BorderRadius.circular(7),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       child: Text(
         text,
-        style: const TextStyle(color: Colors.white, fontSize: 12),
+        style: const TextStyle(color: ZSwatch.pureWhite, fontSize: 12),
       ),
     ),
   );
@@ -421,7 +421,7 @@ class DenoiseRegionPainter extends CustomPainter {
       Offset(size.width / 2, 0),
       Offset(size.width / 2, size.height),
       Paint()
-        ..color = Colors.white
+        ..color = ZSwatch.pureWhite
         ..strokeWidth = 1,
     );
   }
