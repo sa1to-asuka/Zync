@@ -2176,5 +2176,7 @@
   "retouchMatteModnetTitle": "MODNet Portrait",
   "retouchMatteModnetSub": "25 MB · Fast Hair Matte",
   "retouchMatteBirefTitle": "BiRefNet HD",
-  "retouchMatteBirefSub": "109 MB · Universal Objects"
+  "retouchMatteBirefSub": "109 MB · Universal Objects",
+  "galleryDateUnknown": "Unknown Date",
+  "galleryStorageCardLabel": "Card Storage"
 }

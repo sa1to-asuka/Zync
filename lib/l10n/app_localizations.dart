@@ -8229,6 +8229,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'109 MB · Universal Objects'**
   String get retouchMatteBirefSub;
+
+  /// No description provided for @galleryDateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown Date'**
+  String get galleryDateUnknown;
+
+  /// No description provided for @galleryStorageCardLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Card Storage'**
+  String get galleryStorageCardLabel;
 }
 
 class _AppLocalizationsDelegate

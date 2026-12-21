@@ -304,6 +304,9 @@ class NikonDriver
   bool _liveViewActive = false;
 
   // ---- 自动重连与 STA 配对状态支持 ----
+  /// Remove a thumbnail whose payload failed image decoding.
+  void invalidateThumbnail(int handle) => _thumbCache.remove(handle);
+
   /// 断开后再次发起 TCP PTP/IP Init 前的最小冷却时间，防止相机单会话槽位未释放而卡死。
   static const Duration reconnectSettleDuration = Duration(milliseconds: 1200);
 
@@ -908,6 +911,49 @@ class NikonDriver
       _detectedStorageIds = [0x00010001];
     }
     return _detectedStorageIds;
+  }
+
+  @override
+  Future<CameraStorageInfo?> getStorageInfo(int storageId) async {
+    if (!isConnected) return null;
+    if (_unsupportedOps.contains(PtpOpCodes.getStorageInfo)) return null;
+
+    Future<CameraStorageInfo?> request() async {
+      final data = await _client!.executeDataIn(
+        PtpOpCodes.getStorageInfo,
+        [storageId],
+      );
+      final parsed = CameraStorageInfo.parse(storageId, data);
+      if (parsed != null && parsed.hasValidCapacity) {
+        return parsed;
+      }
+      return null;
+    }
+
+    try {
+      return await request();
+    } on PtpException catch (e) {
+      if (e.responseCode == PtpOpCodes.responseDeviceBusy) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        if (!isConnected) return null;
+        try {
+          return await request();
+        } catch (retryError) {
+          _log('[storage] getStorageInfo(0x${storageId.toRadixString(16)}) retry failed: $retryError');
+          return null;
+        }
+      }
+      if (e.responseCode == PtpOpCodes.responseOperationNotSupported) {
+        _unsupportedOps.add(PtpOpCodes.getStorageInfo);
+        _log('[storage] getStorageInfo unsupported (0x2005)');
+        return null;
+      }
+      _log('[storage] getStorageInfo(0x${storageId.toRadixString(16)}) failed: $e');
+      return null;
+    } catch (e) {
+      _log('[storage] getStorageInfo(0x${storageId.toRadixString(16)}) failed: $e');
+      return null;
+    }
   }
 
   @override

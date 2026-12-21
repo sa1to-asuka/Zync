@@ -1361,5 +1361,7 @@
   "retouchMatteModnetTitle": "MODNet 人物",
   "retouchMatteModnetSub": "25 MB · 高速髪の毛切り抜き",
   "retouchMatteBirefTitle": "BiRefNet 高精細",
-  "retouchMatteBirefSub": "109 MB · 全ジャンル対応"
+  "retouchMatteBirefSub": "109 MB · 全ジャンル対応",
+  "galleryDateUnknown": "日付不明",
+  "galleryStorageCardLabel": "カード容量"
 }

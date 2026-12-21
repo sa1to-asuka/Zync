@@ -86,6 +86,8 @@ class FakeDriver implements CameraDriver {
   @override
   Future<List<int>> listStorageIds() async => const [1];
   @override
+  Future<CameraStorageInfo?> getStorageInfo(int storageId) async => null;
+  @override
   Future<CameraExposureParams> fetchExposureParams() async =>
       const CameraExposureParams();
   @override

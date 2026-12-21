@@ -32,6 +32,9 @@ class MockCameraDriver implements CameraDriver {
   @override
   Future<List<int>> listStorageIds() async => availableStorageIds;
 
+  @override
+  Future<CameraStorageInfo?> getStorageInfo(int storageId) async => null;
+
   final _photoStreamController = StreamController<CameraFileItem>.broadcast();
 
   @override

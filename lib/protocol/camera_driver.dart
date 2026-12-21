@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../core/utils/byte_buffer_ext.dart';
 import '../core/utils/capture_date.dart';
 import 'camera_io_coordinator.dart';
 
@@ -127,6 +128,106 @@ class CameraFileItem {
   }
 }
 
+/// 相机存储卷信息实体 (标准 PTP GetStorageInfo 0x1005)。
+class CameraStorageInfo {
+  final int storageId;
+  final int storageType;
+  final int filesystemType;
+  final int accessCapability;
+  final int maxCapacityBytes;
+  final int freeSpaceBytes;
+  final int freeSpaceInImages;
+  final String description;
+  final String volumeLabel;
+
+  const CameraStorageInfo({
+    required this.storageId,
+    this.storageType = 0,
+    this.filesystemType = 0,
+    this.accessCapability = 0,
+    required this.maxCapacityBytes,
+    required this.freeSpaceBytes,
+    this.freeSpaceInImages = 0,
+    this.description = '',
+    this.volumeLabel = '',
+  });
+
+  /// Dart VM 下 `getUint64` 读取 PTP 哨兵 `0xFFFFFFFFFFFFFFFF` 会得到 `-1`，
+  /// 因此同时要求总容量大于 0 且剩余空间非负。
+  bool get hasValidCapacity => maxCapacityBytes > 0 && freeSpaceBytes >= 0;
+
+  int get usedBytes => hasValidCapacity
+      ? (maxCapacityBytes - freeSpaceBytes).clamp(0, maxCapacityBytes)
+      : 0;
+
+  double get usedFraction => hasValidCapacity
+      ? (usedBytes / maxCapacityBytes).clamp(0.0, 1.0)
+      : 0.0;
+
+  String get usageLabel =>
+      '${formatCapacity(usedBytes)}/${formatCapacity(maxCapacityBytes)}';
+
+  /// 依 ISO 15740 §5.5.3 反序列化 StorageInfo 数据集。
+  static CameraStorageInfo? parse(int storageId, Uint8List data) {
+    if (data.length < 26) return null;
+    try {
+      final reader = PtpByteReader(data);
+      final storageType = reader.readUint16();
+      final filesystemType = reader.readUint16();
+      final accessCapability = reader.readUint16();
+      final maxCapacityBytes = reader.readUint64();
+      final freeSpaceBytes = reader.readUint64();
+      final freeSpaceInImages = reader.readUint32();
+      final description = reader.hasRemaining ? reader.readPtpString() : '';
+      final volumeLabel = reader.hasRemaining ? reader.readPtpString() : '';
+      return CameraStorageInfo(
+        storageId: storageId,
+        storageType: storageType,
+        filesystemType: filesystemType,
+        accessCapability: accessCapability,
+        maxCapacityBytes: maxCapacityBytes,
+        freeSpaceBytes: freeSpaceBytes,
+        freeSpaceInImages: freeSpaceInImages,
+        description: description.trim(),
+        volumeLabel: volumeLabel.trim(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 容量格式化（如 `5.4GB`、`256GB`、`1.2TB`、`512MB`）。
+  static String formatCapacity(int bytes) {
+    if (bytes <= 0) return '0MB';
+    const kb = 1024.0;
+    const mb = kb * 1024.0;
+    const gb = mb * 1024.0;
+    const tb = gb * 1024.0;
+    if (bytes >= tb) {
+      final val = bytes / tb;
+      if (val >= 10 && (val - val.roundToDouble()).abs() < 0.05) {
+        return '${val.round()}TB';
+      }
+      return '${val.toStringAsFixed(1)}TB';
+    }
+    if (bytes >= gb) {
+      final val = bytes / gb;
+      if (val >= 10 && (val - val.roundToDouble()).abs() < 0.05) {
+        return '${val.round()}GB';
+      }
+      return '${val.toStringAsFixed(1)}GB';
+    }
+    if (bytes >= mb) {
+      final val = bytes / mb;
+      if (val >= 100) {
+        return '${val.round()}MB';
+      }
+      return '${val.toStringAsFixed(1)}MB';
+    }
+    return '${(bytes / kb).round()}KB';
+  }
+}
+
 /// 抽象相机硬件驱动标准接口
 abstract class CameraDriver {
   CameraConnectionState get state;
@@ -144,6 +245,7 @@ abstract class CameraDriver {
       {int port = 15740, void Function(String msg)? onLog});
   Future<void> disconnect();
   Future<List<int>> listStorageIds();
+  Future<CameraStorageInfo?> getStorageInfo(int storageId);
 
   // ------------------------------------
   // 相机状态

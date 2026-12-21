@@ -4391,4 +4391,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get retouchMatteBirefSub => '109 MB · 全品类物体';
+
+  @override
+  String get galleryDateUnknown => '未知日期';
+
+  @override
+  String get galleryStorageCardLabel => '存储卡空间';
 }

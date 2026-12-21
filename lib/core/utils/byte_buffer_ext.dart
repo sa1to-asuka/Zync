@@ -90,6 +90,14 @@ class PtpByteReader {
     return value;
   }
 
+  int readUint64() {
+    if (_offset + 8 > _bytes.length) return 0;
+    final value = ByteData.sublistView(_bytes, _offset, _offset + 8)
+        .getUint64(0, Endian.little);
+    _offset += 8;
+    return value;
+  }
+
   Uint8List readBytes(int length) {
     final end = (_offset + length > _bytes.length) ? _bytes.length : _offset + length;
     final slice = _bytes.sublist(_offset, end);

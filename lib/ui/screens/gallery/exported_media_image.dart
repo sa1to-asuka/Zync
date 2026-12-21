@@ -1,10 +1,15 @@
 part of '../gallery_screen.dart';
 
-/// URI 媒体与旧路径共用的图片组件，缓存 Future 防止每次重建重复复制。
+/// URI 媒体与旧路径共用的图片组件：
+/// - 优先命中 [ExportHistoryManager] 同步内存缓存，切 Tab 与缩放重建零闪烁；
+/// - 加载中仅展示柔和纯底色占位，绝不闪现破损图标；
+/// - 仅在真正读取/解码失败时展示 [errorBuilder] 或破损图标。
 class ExportedMediaImage extends StatefulWidget {
   final ExportedMediaItem item;
   final BoxFit fit;
   final int? cacheWidth;
+  final int retryGeneration;
+  final bool showVideoOverlay;
   final ImageErrorWidgetBuilder? errorBuilder;
 
   const ExportedMediaImage({
@@ -12,6 +17,8 @@ class ExportedMediaImage extends StatefulWidget {
     required this.item,
     this.fit = BoxFit.contain,
     this.cacheWidth,
+    this.retryGeneration = 0,
+    this.showVideoOverlay = true,
     this.errorBuilder,
   });
 
@@ -20,52 +27,46 @@ class ExportedMediaImage extends StatefulWidget {
 }
 
 class _ExportedMediaImageState extends State<ExportedMediaImage> {
-  late Future<File> _file;
-  Future<Uint8List?>? _rawPreview;
-  Future<File?>? _videoThumb;
+  Future<Object?>? _preview;
+  Object? _initialPreview;
 
-  Future<File> _load() async {
-    final file = await ExportHistoryManager().ensureLocalFile(widget.item);
-    await FileImage(file).evict();
-    return file;
-  }
-
-  /// RAW（NEF/NRW）无法被 Image.file 解码，改为提取内嵌 JPEG 预览。
-  Future<Uint8List?> _loadRawPreview() async {
-    try {
-      final file = await _file;
-      return await RawPreviewExtractor.extractEmbeddedJpeg(
-        await file.readAsBytes(),
+  Future<Object?> _loadPreview(ExportedMediaItem item, int width) async {
+    final history = ExportHistoryManager();
+    if (item.isVideo) {
+      final target = item.mediaUri ?? item.file.path;
+      final path = await CameraNativeBridge.getVideoThumbnail(
+        target,
+        width: width,
+        height: width,
       );
-    } catch (_) {
-      return null;
+      if (path == null || path.isEmpty) return null;
+      final file = File(path);
+      if (!await file.exists()) return null;
+      history.cacheVideoThumb(item, file);
+      return file;
     }
-  }
-
-  /// 视频文件提取首帧作为缩略图。
-  Future<File?> _loadVideoThumb() async {
-    try {
-      final file = await _file;
-      final targetPath = (widget.item.mediaUri?.isNotEmpty ?? false)
-          ? widget.item.mediaUri!
-          : file.path;
-      final thumbPath = await CameraNativeBridge.getVideoThumbnail(
-        targetPath,
-        width: widget.cacheWidth ?? 360,
-        height: widget.cacheWidth ?? 360,
-      );
-      if (thumbPath != null && thumbPath.isNotEmpty) {
-        final f = File(thumbPath);
-        if (f.existsSync()) return f;
-      }
-    } catch (_) {}
-    return null;
+    final file = await history.ensureLocalFile(item);
+    if (!item.isRaw) return file;
+    final bytes = await RawPreviewExtractor.extractEmbeddedJpeg(
+      await file.readAsBytes(),
+    );
+    if (bytes != null && bytes.isNotEmpty) history.cacheRawPreview(item, bytes);
+    return bytes;
   }
 
   void _reset() {
-    _file = _load();
-    _rawPreview = widget.item.isRaw ? _loadRawPreview() : null;
-    _videoThumb = widget.item.isVideo ? _loadVideoThumb() : null;
+    final item = widget.item;
+    final history = ExportHistoryManager();
+    _initialPreview = item.isVideo
+        ? history.peekVideoThumb(item)
+        : item.isRaw
+        ? history.peekRawPreview(item)
+        : history.peekLocalFile(item);
+    // Keep a strong reference for this mounted tile even if the shared LRU
+    // evicts the entry while the larger zoom grid is being populated.
+    _preview = _initialPreview == null
+        ? _loadPreview(item, widget.cacheWidth ?? 360)
+        : null;
   }
 
   @override
@@ -79,94 +80,81 @@ class _ExportedMediaImageState extends State<ExportedMediaImage> {
     super.didUpdateWidget(old);
     if (old.item.mediaUri != widget.item.mediaUri ||
         old.item.file.path != widget.item.file.path ||
-        old.item.modifiedTime != widget.item.modifiedTime) {
+        old.item.modifiedTime != widget.item.modifiedTime ||
+        old.item.size != widget.item.size ||
+        old.retryGeneration != widget.retryGeneration) {
       _reset();
     }
   }
 
-  Widget _placeholder(BuildContext context) =>
+  /// 加载中使用的柔和纯底色占位，绝不展示破损图标避免闪烁。
+  Widget _loadingPlaceholder(BuildContext context) =>
+      ColoredBox(color: context.zc.surfaceHigh);
+
+  Widget _errorPlaceholder(BuildContext context) =>
       widget.errorBuilder?.call(context, 'no preview', null) ??
-      Icon(Icons.broken_image_outlined, color: context.zc.textSecondary);
+      Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: context.zc.textSecondary,
+        ),
+      );
+
+  Widget _wrapVideoPlayOverlay(BuildContext context, Widget base) {
+    final zc = context.zc;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        base,
+        Center(
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: zc.scrim.withAlpha(140),
+              shape: BoxShape.circle,
+              border: Border.all(color: zc.outline.withAlpha(120), width: 0.8),
+            ),
+            child: Icon(Icons.play_arrow_rounded, color: zc.onAccent, size: 20),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _render(Object? preview, BuildContext context) => switch (preview) {
+    File file => Image.file(
+      file,
+      fit: widget.fit,
+      cacheWidth: widget.cacheWidth,
+      gaplessPlayback: true,
+      errorBuilder: widget.errorBuilder,
+    ),
+    Uint8List bytes when bytes.isNotEmpty => Image.memory(
+      bytes,
+      fit: widget.fit,
+      cacheWidth: widget.cacheWidth,
+      gaplessPlayback: true,
+      errorBuilder: widget.errorBuilder,
+    ),
+    _ => _errorPlaceholder(context),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final zc = context.zc;
-
-    if (widget.item.isVideo) {
-      return FutureBuilder<File?>(
-        future: _videoThumb,
-        builder: (context, snapshot) {
-          final thumbFile = snapshot.data;
-          final base = (thumbFile != null && thumbFile.existsSync())
-              ? Image.file(
-                  thumbFile,
-                  fit: widget.fit,
-                  cacheWidth: widget.cacheWidth,
-                  errorBuilder: widget.errorBuilder,
-                )
-              : _placeholder(context);
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              base,
-              Center(
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: zc.scrim.withAlpha(140),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: zc.outline.withAlpha(120),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: zc.onAccent,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
+    final preview = _initialPreview;
+    final content = preview != null
+        ? _render(preview, context)
+        : FutureBuilder<Object?>(
+            key: ObjectKey(_preview),
+            future: _preview,
+            builder: (context, snapshot) =>
+                snapshot.connectionState == ConnectionState.done
+                ? _render(snapshot.data, context)
+                : _loadingPlaceholder(context),
           );
-        },
-      );
-    }
-
-    if (widget.item.isRaw) {
-      return FutureBuilder<Uint8List?>(
-        future: _rawPreview,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return _placeholder(context);
-          }
-          final bytes = snapshot.data;
-          if (bytes == null || bytes.isEmpty) return _placeholder(context);
-          return Image.memory(
-            bytes,
-            fit: widget.fit,
-            cacheWidth: widget.cacheWidth,
-            errorBuilder: widget.errorBuilder,
-          );
-        },
-      );
-    }
-    return FutureBuilder<File>(
-      future: _file,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return _placeholder(context);
-        if (snapshot.data == null) {
-          return _placeholder(context);
-        }
-        return Image.file(
-          snapshot.data!,
-          fit: widget.fit,
-          cacheWidth: widget.cacheWidth,
-          errorBuilder: widget.errorBuilder,
-        );
-      },
-    );
+    return widget.item.isVideo && widget.showVideoOverlay
+        ? _wrapVideoPlayOverlay(context, content)
+        : content;
   }
 }

@@ -4418,4 +4418,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get retouchMatteBirefSub => '109 MB · 全ジャンル対応';
+
+  @override
+  String get galleryDateUnknown => '日付不明';
+
+  @override
+  String get galleryStorageCardLabel => 'カード容量';
 }

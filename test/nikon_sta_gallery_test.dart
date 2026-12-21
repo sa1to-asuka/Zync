@@ -975,5 +975,110 @@ void main() {
       await sub.cancel();
       await driver.disconnect();
     });
+
+    test('CameraStorageInfo 解析、格式化与无效哨兵值过滤', () {
+      const gib = 1024 * 1024 * 1024;
+      final maxBytes = 256 * gib;
+      final usedBytes = (5.4 * gib).round();
+      final freeBytes = maxBytes - usedBytes;
+
+      final buf = PtpByteBuffer()
+        ..writeUint16(3) // storageType: RemovableRAM
+        ..writeUint16(2) // filesystemType: GenericHierarchical
+        ..writeUint16(0) // accessCapability: ReadWrite
+        ..writeUint64(maxBytes)
+        ..writeUint64(freeBytes)
+        ..writeUint32(4200)
+        ..writePtpString('SD Card')
+        ..writePtpString('NIKON Z 30');
+
+      final info = CameraStorageInfo.parse(0x00010001, buf.toBytes());
+      expect(info, isNotNull);
+      expect(info!.hasValidCapacity, isTrue);
+      expect(info.description, equals('SD Card'));
+      expect(info.volumeLabel, equals('NIKON Z 30'));
+      expect(info.usageLabel, equals('5.4GB/256GB'));
+      expect(info.usedFraction, closeTo(5.4 / 256, 0.001));
+
+      // PTP 未知容量哨兵 0xFFFFFFFFFFFFFFFF (-1) 必须判定为无效
+      final sentinelBuf = PtpByteBuffer()
+        ..writeUint16(3)
+        ..writeUint16(2)
+        ..writeUint16(0)
+        ..writeUint64(-1)
+        ..writeUint64(-1)
+        ..writeUint32(0xFFFFFFFF);
+      final sentinel = CameraStorageInfo.parse(0x00010001, sentinelBuf.toBytes());
+      expect(sentinel, isNotNull);
+      expect(sentinel!.hasValidCapacity, isFalse);
+    });
+
+    test('NikonDriver.getStorageInfo 支持正常解析、DeviceBusy 重试及 0x2005 降级', () async {
+      const gib = 1024 * 1024 * 1024;
+      final maxBytes = 256 * gib;
+      final freeBytes = maxBytes - (5.4 * gib).round();
+      var attempts = 0;
+      var returnUnsupported = false;
+
+      Uint8List buildStoragePayload() => (PtpByteBuffer()
+            ..writeUint16(3)
+            ..writeUint16(2)
+            ..writeUint16(0)
+            ..writeUint64(maxBytes)
+            ..writeUint64(freeBytes)
+            ..writeUint32(3000))
+          .toBytes();
+
+      final transport = _FakeStaMediaTransport(
+        onDataIn: (op, params) async {
+          if (op == PtpOpCodes.getDeviceInfo) {
+            return _buildDeviceInfo(
+              ops: [
+                PtpOpCodes.getStorageIDs,
+                PtpOpCodes.getStorageInfo,
+              ],
+            );
+          }
+          if (op == PtpOpCodes.getStorageIDs) {
+            return _encodeUint32Array([0x00010001]);
+          }
+          if (op == PtpOpCodes.getStorageInfo) {
+            attempts++;
+            if (returnUnsupported) {
+              throw PtpException(
+                PtpOpCodes.getStorageInfo,
+                PtpOpCodes.responseOperationNotSupported,
+              );
+            }
+            if (attempts == 1) {
+              throw PtpException(
+                PtpOpCodes.getStorageInfo,
+                PtpOpCodes.responseDeviceBusy,
+              );
+            }
+            return buildStoragePayload();
+          }
+          return Uint8List(0);
+        },
+      );
+
+      final driver = NikonDriver();
+      await driver.connectTransport(transport, onLog: (_) {});
+
+      final info = await driver.getStorageInfo(0x00010001);
+      expect(attempts, equals(2));
+      expect(info, isNotNull);
+      expect(info!.usageLabel, equals('5.4GB/256GB'));
+
+      // 0x2005 降级后不再重复请求相机
+      returnUnsupported = true;
+      final unsupported = await driver.getStorageInfo(0x00010001);
+      expect(unsupported, isNull);
+      final callsAfterUnsupported = attempts;
+      expect(await driver.getStorageInfo(0x00010001), isNull);
+      expect(attempts, equals(callsAfterUnsupported));
+
+      await driver.disconnect();
+    });
   });
 }

@@ -4557,4 +4557,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retouchMatteBirefSub => '109 MB · Universal Objects';
+
+  @override
+  String get galleryDateUnknown => 'Unknown Date';
+
+  @override
+  String get galleryStorageCardLabel => 'Card Storage';
 }

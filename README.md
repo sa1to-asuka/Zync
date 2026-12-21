@@ -17,7 +17,7 @@
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.3.0`
+- Version: `3.4.0`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -29,7 +29,7 @@ Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon
 | Camera connection | Wi-Fi PTP/IP (AP + STA modes), USB OTG PTP, and BLE GPS `0x2007` coordinate sync |
 | AI Live-View Coach 2.0 | BYOK vision/reasoning models highlight the best cropped composition (`portrait`/`landscape`) inside cluttered scenes, offer actionable lighting/timing tips, one-tap AF on subject, and exposure/`.NP3` sync |
 | Capture | Live view, remote shutter, exposure sliders, tap-to-focus, manual focus, interval shooting, focus bracketing, exposure bracketing, HDR, recording control, peaking, zebra & histogram |
-| Gallery & Transfer | Date-sorted unified storage card view for JPG/NEF/NRW, 512 KB resumable partial downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, quick **Process** entry from the viewer, and mixed JPG/PNG/NEF pan/zoom collage studio |
+| Gallery & Transfer | Date-grouped chronological timeline for both Camera Card & Exported views (cross-year date headers), clean 1:1 square photo wall without filename/size clutter, PTP `0x1005` card storage usage & progress bar, cross-date drag & per-day multi-select, 512 KB resumable downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, quick **Process** entry, and mixed JPG/PNG/NEF collage studio |
 | On-Device AI Retouch | 14 portrait controls (ML Kit 468-point face mesh + C++17 3-band wavelet skin smoothing + 5 presets), Magic Erase (multi-scale PatchMatch texture synthesis + LaMa 512 AI inpainting, brush/lasso, `1.0×–5.0×` pinch-zoom, 2.5× magnifier loupe), interactive Liquify, and MODNet/BiRefNet FP16 matting with ModelScope-first 6-thread parallel downloads |
 | AI Smart Color Grading 2.0 | Sends a fast downscaled preview and Zync's built-in filter, SpektraFilm & preset catalog to AI for top 3 curated recipes with per-photo fine-tuning, hold-to-compare, and natural-language refinement |
 | Watermark studio | 6-tab studio (`Frames / Presets / Film / Retouch / Denoise / Geometry`), 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
@@ -83,13 +83,13 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 
 ### Camera gallery
 
-- Browse camera storage and preview JPG, NEF, and NRW files.
-- Extract an embedded JPEG preview from RAW files when a full RAW decode is unnecessary.
-- Download one file or select multiple files for batch export.
-- Show file type, size, and exported state to reduce duplicate downloads.
-- Apply EXIF orientation and browse large images with pinch zoom, double-tap zoom, and pull-to-close gestures.
-- Delete local or camera-side items when supported by the connected camera.
-- Jump straight from the image viewer via the **Process** action, and create pan/zoom collages from mixed JPG / PNG / NEF (RAW) selections (videos are automatically skipped).
+- **Date-grouped chronological timeline**: Both Camera Card and Exported tabs group items by capture/modified date newest-first (omitting the current year such as `Dec 17`, keeping the year for older photos such as `Dec 1, 2025`, and collecting undated files under `Unknown Date`).
+- **Clean 1:1 square photo wall**: Removes repetitive filenames (`DSC_0253.JPG`), file sizes (`6.4 MB`), and redundant **Exported** / **Unsynced** badges from grid cards, keeping only subtle overlays for `RAW`/`JPG+RAW`/`MP4`, synced checkmarks, and edit badges (Overwrite / Save As).
+- **Card storage progress bar**: Reads camera storage capacity via standard PTP `GetStorageInfo (0x1005)` and displays used/total usage (e.g. `5.4GB/256GB`) with a rounded progress bar in the header (aggregates dual slots, refreshes after deletes, and auto-hides when unsupported).
+- **Faster multi-select & refresh**: Supports long-press drag selection across date sections, per-day select-all toggles inside date headers, and pull-to-refresh on the Exported tab.
+- Browse JPG, NEF, and NRW files on camera storage and extract embedded JPEG previews from RAW files without full decode.
+- Download single files or batch-export selections, with EXIF orientation, pinch zoom, double-tap zoom, and pull-to-close gestures.
+- Delete local or camera-side items when supported, jump straight to editing via **Process**, and create pan/zoom collages from mixed JPG / PNG / NEF (RAW) selections (videos are automatically skipped).
 
 ### Transfer engine
 
@@ -105,7 +105,7 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 
 ### Watermark studio
 
-- Built around a swipe-guarded 5-tab editing dock (**Frames / Presets / Film / Retouch / Geometry**), preventing accidental tab switches while dragging sliders or switching AI models.
+- Built around a swipe-guarded 6-tab editing dock (**Frames / Presets / Film / Retouch / Denoise / Geometry**), preventing accidental tab switches while dragging sliders or switching AI models.
 - Choose from 16 gallery-oriented watermark layouts, including blurred borders, Polaroid paper, dark glass, editorial caption, film perforation, gradient caption, and minimal line styles.
 - Adjust border scale, accent color, card color, corner radius, opacity, typography, and spacing, and place free-drag, scalable, rotatable artistic text and SVG brand emblem layers (4 bundled SIL OFL English fonts + 6 cloud-downloadable Chinese artistic fonts).
 - Toggle camera model, lens, exposure settings, GPS metadata, and capture date independently; read EXIF automatically and write dimensions, orientation, camera, lens, exposure, focal length, and timestamp back on export (JPEG 95/92/85 or lossless PNG).
@@ -241,16 +241,16 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.2.0.apk
-Zync-release-3.2.0-arm64-v8a.apk
-Zync-release-3.2.0-armeabi-v7a.apk
-Zync-release-3.2.0.apk.sha256
+Zync-release-3.4.0.apk
+Zync-release-3.4.0-arm64-v8a.apk
+Zync-release-3.4.0-armeabi-v7a.apk
+Zync-release-3.4.0.apk.sha256
 ```
 
 The checksum file should contain the hash and filename:
 
 ```text
-<sha256>  Zync-release-3.2.0.apk
+<sha256>  Zync-release-3.4.0.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.

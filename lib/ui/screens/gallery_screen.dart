@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -33,7 +36,9 @@ part 'gallery/exported_media_image.dart';
 part 'gallery/full_screen_local_viewer.dart';
 part 'gallery/full_screen_photo_viewer.dart';
 part 'gallery/gallery_cards.dart';
+part 'gallery/gallery_date_sections.dart';
 part 'gallery/gallery_modals.dart';
+part 'gallery/gallery_reflow.dart';
 part 'gallery/photo_fetch_helpers.dart';
 part 'gallery/zoomable_photo.dart';
 
@@ -46,7 +51,8 @@ class GalleryScreen extends StatefulWidget {
     Uint8List? imageBytes, {
     bool openFilter,
     String? rawPath,
-  })? onOpenWatermark;
+  })?
+  onOpenWatermark;
 
   const GalleryScreen({
     super.key,
@@ -59,14 +65,14 @@ class GalleryScreen extends StatefulWidget {
   /// 本地拼图过滤：保留所有静态照片（JPG/PNG/NEF/NRW），仅剔除视频。
   static List<ExportedMediaItem> filterLocalCollageItems(
     Iterable<ExportedMediaItem> items,
-  ) =>
-      items.where((e) => !e.isVideo).toList();
+  ) => items.where((e) => !e.isVideo).toList();
 
   @override
   State<GalleryScreen> createState() => GalleryScreenState();
 }
 
-class GalleryScreenState extends State<GalleryScreen> {
+class GalleryScreenState extends State<GalleryScreen>
+    with TickerProviderStateMixin {
   /// 合并后的相机媒体组列表
   List<CameraMediaGroup> _groups = [];
 
@@ -96,7 +102,8 @@ class GalleryScreenState extends State<GalleryScreen> {
   /// 长按滑动多选状态
   final GlobalKey _cameraGridKey = GlobalKey();
   final GlobalKey _historyGridKey = GlobalKey();
-  final ScrollController _historyScrollController = ScrollController();
+  final _GalleryScrollController _historyScrollController =
+      _GalleryScrollController();
   int? _dragStartIndex;
   bool _dragMoved = false;
   Set<int> _dragSnapshot = {};
@@ -104,14 +111,70 @@ class GalleryScreenState extends State<GalleryScreen> {
   /// 当前选中的存储卡槽 ID (null 表示全部存储自动合并)
   int? _selectedStorageId;
 
+  /// 当前相机卡存储容量信息（GetStorageInfo 0x1005）
+  CameraStorageInfo? _storageInfo;
+
+  /// 相机卡 / 已导出各自独立记忆的缩放档位（持久化至 AppSettings）。
+  late GalleryZoomTier _cameraZoomTier;
+  late GalleryZoomTier _exportedZoomTier;
+
+  GalleryZoomTier get _activeZoomTier =>
+      _activeTab == 0 ? _cameraZoomTier : _exportedZoomTier;
+
+  /// Pointer events update motion without rebuilding the screen or its slivers.
+  final Map<int, Offset> _activePointers = {};
+  final _pinchPaint = ValueNotifier(0);
+  final _pinchWindow = ValueNotifier<(GalleryZoomTier?, int)>((null, 0));
+  GalleryZoomTier? get _pinchTarget => _pinchWindow.value.$1;
+  static const double _reflowWindowStep = 64.0;
+  _GalleryZoomSession? _zoomSession;
+  int? _pinchFrame;
+  bool _isPinching = false;
+  bool _pinchSettleActive = false;
+  double _pinchStartDistance = 1.0;
+  double _pinchStartZoom = 0.0;
+  double _pinchZoom = 0.0;
+  Offset _pinchStartFocal = Offset.zero;
+  Offset _pinchFocal = Offset.zero;
+  Offset _pinchStartMidpoint = Offset.zero;
+  double _pinchProgress = 0.0;
+  double _pinchRubberScale = 1.0;
+  double _settleStartProgress = 0.0;
+  double _settleStartScale = 1.0;
+  bool _settleCommit = false;
+  late final AnimationController _pinchSettleController;
+
+  bool get _zoomBusy => _isPinching || _pinchSettleActive;
+  _GalleryScrollController get _activeScrollController =>
+      _activeTab == 0 ? _scrollController : _historyScrollController;
+
+  /// 相机相册首屏从左到右、从上到下波浪入场动画
+  late final AnimationController _cameraEntranceController;
+  bool _cameraEntranceActive = false;
+
   /// 当前激活的快捷筛选标签
   late _GalleryFilter _activeFilter;
 
   /// 顶部子视图切换: 0 = 相机照片, 1 = 历史导出 (手机相册)
-  int _activeTab = 0;
+  int _galleryTab = 0;
+  int get _activeTab => _galleryTab;
+  set _activeTab(int tab) {
+    if (tab == _galleryTab) return;
+    _clearGalleryZoom();
+    _activePointers.clear();
+    _activeScrollController.zoomOffset = null;
+    _dragStartIndex = null;
+    _galleryTab = tab;
+  }
 
   /// 历史导出管理器
   final ExportHistoryManager _historyManager = ExportHistoryManager();
+  int _exportPreviewGeneration = 0;
+
+  Future<void> _refreshExportedPreviews() async {
+    await _historyManager.refresh(silent: true);
+    if (mounted) setState(() => _exportPreviewGeneration++);
+  }
 
   /// 缩略图与原图 LRU 缓存（容量 500 / 12）
   final LruImageCache _thumbCache = LruImageCache(maxEntries: 500);
@@ -140,7 +203,7 @@ class GalleryScreenState extends State<GalleryScreen> {
   int _lastLoadedEpoch = -1;
 
   /// 列表滚动控制器
-  final ScrollController _scrollController = ScrollController();
+  final _GalleryScrollController _scrollController = _GalleryScrollController();
 
   /// 后台预取让路开关
   bool _backgroundPrefetchHold = false;
@@ -156,8 +219,34 @@ class GalleryScreenState extends State<GalleryScreen> {
       (f) => f.name == savedFilter,
       orElse: () => _GalleryFilter.all,
     );
+    _cameraZoomTier = GalleryZoomTier.fromIndex(
+      AppSettings.instance.cameraGalleryZoomTier,
+    );
+    _exportedZoomTier = GalleryZoomTier.fromIndex(
+      AppSettings.instance.exportedGalleryZoomTier,
+    );
 
-    _historyManager.refresh();
+    _pinchSettleController =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 180),
+          )
+          ..addListener(_onPinchSettleTick)
+          ..addStatusListener(_onPinchSettleStatus);
+
+    _cameraEntranceController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 480),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _cameraEntranceActive = false);
+          }
+        });
+
+    _scrollController.addListener(_dismissCameraEntranceOnScroll);
+
+    _historyManager.refresh(silent: _historyManager.items.isNotEmpty);
     _historyManager.addListener(_onHistoryChanged);
 
     if (!widget.driver.isConnected) {
@@ -166,8 +255,9 @@ class GalleryScreenState extends State<GalleryScreen> {
 
     final driver = widget.driver;
     if (driver is NikonDriver) {
-      _objectRemovedSub =
-          driver.onObjectRemoved.listen(_handleRemoteObjectRemoved);
+      _objectRemovedSub = driver.onObjectRemoved.listen(
+        _handleRemoteObjectRemoved,
+      );
     }
 
     _connSub = widget.driver.connectionStateStream.listen((state) {
@@ -187,6 +277,7 @@ class GalleryScreenState extends State<GalleryScreen> {
         _thumbFutures.clear();
         setState(() {
           _groups = [];
+          _storageInfo = null;
           _selectedBaseNames.clear();
           _activeTab = 1;
         });
@@ -207,6 +298,11 @@ class GalleryScreenState extends State<GalleryScreen> {
   }
 
   void _onHistoryChanged() {
+    _exportedSectionCache = null;
+    if (_activeFilter == _GalleryFilter.synced ||
+        _activeFilter == _GalleryFilter.unsynced) {
+      _cameraSectionCache = null;
+    }
     if (mounted) setState(() {});
   }
 
@@ -222,6 +318,12 @@ class GalleryScreenState extends State<GalleryScreen> {
     }
     _thumbRetryDelays.clear();
     _historyManager.removeListener(_onHistoryChanged);
+    _scrollController.removeListener(_dismissCameraEntranceOnScroll);
+    _cancelPinchFrame();
+    _pinchSettleController.dispose();
+    _pinchWindow.dispose();
+    _pinchPaint.dispose();
+    _cameraEntranceController.dispose();
     _historyScrollController.dispose();
     _objectRemovedSub?.cancel();
     _connSub?.cancel();
@@ -242,8 +344,9 @@ class GalleryScreenState extends State<GalleryScreen> {
   void _handleRemoteObjectRemoved(int removedHandle) {
     if (!mounted) return;
     final currentItems = _flattenGroupItems();
-    final removedItems =
-        currentItems.where((e) => e.handle == removedHandle).toList();
+    final removedItems = currentItems
+        .where((e) => e.handle == removedHandle)
+        .toList();
     if (removedItems.isEmpty) return;
 
     for (final item in removedItems) {
@@ -252,8 +355,9 @@ class GalleryScreenState extends State<GalleryScreen> {
       _fullCache.remove(key);
       _thumbFutures.remove(key);
     }
-    final remaining =
-        currentItems.where((e) => e.handle != removedHandle).toList();
+    final remaining = currentItems
+        .where((e) => e.handle != removedHandle)
+        .toList();
     setState(() {
       _updateMediaGroups(remaining);
       final validBaseNames = _groups.map((g) => g.baseName).toSet();
@@ -261,6 +365,7 @@ class GalleryScreenState extends State<GalleryScreen> {
       if (_selectedBaseNames.isEmpty) _isSelectionMode = false;
     });
     unawaited(_writeCameraListCache(_selectedStorageId, remaining));
+    unawaited(_refreshStorageInfo());
   }
 
   /// 供外部 (如 RootScaffold) 主动调用的刷新接口
@@ -279,9 +384,11 @@ class GalleryScreenState extends State<GalleryScreen> {
     }
   }
 
-  /// 切换至手机已导出相册
+  /// 切换至手机已导出相册（已有数据立即展示，后台静默刷新避免闪烁）
   void switchToExportedTab() {
-    if (mounted) setState(() => _activeTab = 1);
+    if (!mounted) return;
+    setState(() => _activeTab = 1);
+    _historyManager.refresh(silent: true);
   }
 
   /// 切换至相机存储卡相册
@@ -292,15 +399,27 @@ class GalleryScreenState extends State<GalleryScreen> {
     }
   }
 
-  /// 进入拼图选片多选模式
+  /// 进入拼图选片多选模式（密集总览档位自动放回第二档以便勾选）
   void enterCollageSelectionMode() {
     if (mounted) {
       setState(() {
         if (widget.driver.isConnected && _groups.isNotEmpty) {
           _activeTab = 0;
+          if (_cameraZoomTier.isDenseOverview) {
+            _cameraZoomTier = GalleryZoomTier.dayCompact;
+            AppSettings.instance.setCameraGalleryZoomTier(
+              _cameraZoomTier.index,
+            );
+          }
           _isSelectionMode = true;
         } else {
           _activeTab = 1;
+          if (_exportedZoomTier.isDenseOverview) {
+            _exportedZoomTier = GalleryZoomTier.dayCompact;
+            AppSettings.instance.setExportedGalleryZoomTier(
+              _exportedZoomTier.index,
+            );
+          }
           _isLocalSelectionMode = true;
         }
       });
@@ -351,7 +470,6 @@ class GalleryScreenState extends State<GalleryScreen> {
           final validDisk = NikonDriver.extractValidJpegSlice(rawBytes);
           if (validDisk != null && validDisk.isNotEmpty) {
             _thumbCache[cacheKey] = validDisk;
-            _thumbRetryCounts.remove(cacheKey);
             return validDisk;
           } else {
             // 发现旧缓存或截断文件，立即清理重拉
@@ -363,7 +481,12 @@ class GalleryScreenState extends State<GalleryScreen> {
       } catch (_) {}
 
       Future<Uint8List> fetchFromCamera() async {
-        final fetched = await widget.driver.getThumbnail(file.handle);
+        Uint8List fetched;
+        try {
+          fetched = await widget.driver.getThumbnail(file.handle);
+        } catch (_) {
+          return Uint8List(0);
+        }
         if (epoch != _cacheEpoch) return Uint8List(0);
         final valid = NikonDriver.extractValidJpegSlice(fetched) ?? fetched;
         if (valid.isNotEmpty &&
@@ -384,7 +507,6 @@ class GalleryScreenState extends State<GalleryScreen> {
       }
       if (validBytes.isNotEmpty) {
         _thumbCache[cacheKey] = validBytes;
-        _thumbRetryCounts.remove(cacheKey);
         try {
           final disk = await _thumbCacheFile(
             file.storageId,
@@ -422,19 +544,18 @@ class GalleryScreenState extends State<GalleryScreen> {
     return completer.future;
   }
 
-  void _evictCorruptedThumb(CameraFileItem file) {
-    final cacheKey = cameraCacheKey(file.storageId, file.handle);
-    _thumbCache.remove(cacheKey);
-    final attempts = (_thumbRetryCounts[cacheKey] ?? 0) + 1;
-    _thumbRetryCounts[cacheKey] = attempts;
-    if (attempts <= 2) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
-      });
-      return;
-    }
-    _thumbRetryCounts.remove(cacheKey);
-    unawaited(() async {
+  void _evictCorruptedThumb(CameraFileItem file, Uint8List bytes) {
+    final key = cameraCacheKey(file.storageId, file.handle);
+    if (!identical(_thumbCache[key], bytes)) return;
+    final attempts = _thumbRetryCounts[key] ?? 0;
+    if (attempts >= 2) return;
+    _thumbRetryCounts[key] = attempts + 1;
+    final epoch = _cacheEpoch;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || epoch != _cacheEpoch) return;
+      final pending = _thumbFutures[key];
+      if (pending != null) await pending;
+      if (!mounted || epoch != _cacheEpoch) return;
       try {
         final disk = await _thumbCacheFile(
           file.storageId,
@@ -442,11 +563,14 @@ class GalleryScreenState extends State<GalleryScreen> {
           fileSize: file.size,
           fileName: file.fileName,
         );
-        if (await disk.exists()) {
-          await disk.delete();
-        }
+        if (await disk.exists()) await disk.delete();
       } catch (_) {}
-    }());
+      if (!mounted || epoch != _cacheEpoch) return;
+      if (widget.driver case final NikonDriver driver) {
+        driver.invalidateThumbnail(file.handle);
+      }
+      setState(() => _thumbCache.remove(key));
+    });
   }
 
   /// 后台低速预取缩略图：先磁盘后相机，让滚动到哪都秒显。
@@ -458,13 +582,16 @@ class GalleryScreenState extends State<GalleryScreen> {
     await _cancelableDelay(const Duration(milliseconds: 300));
     for (final item in items.take(maxPrefetch)) {
       if (!mounted || !widget.driver.isConnected) return;
-      while (_backgroundPrefetchHold && mounted && widget.driver.isConnected) {
+      while ((_backgroundPrefetchHold || (_activeTab == 0 && _zoomBusy)) &&
+          mounted &&
+          widget.driver.isConnected) {
         await _cancelableDelay(const Duration(milliseconds: 150));
       }
       if (!mounted || !widget.driver.isConnected) return;
       if (item.isFolder ||
-          _thumbCache
-              .containsKey(cameraCacheKey(item.storageId, item.handle))) {
+          _thumbCache.containsKey(
+            cameraCacheKey(item.storageId, item.handle),
+          )) {
         continue;
       }
       try {
@@ -481,10 +608,12 @@ class GalleryScreenState extends State<GalleryScreen> {
 
     for (final item in items) {
       final dotIdx = item.fileName.lastIndexOf('.');
-      final baseName =
-          dotIdx != -1 ? item.fileName.substring(0, dotIdx) : item.fileName;
-      final ext =
-          dotIdx != -1 ? item.fileName.substring(dotIdx + 1).toUpperCase() : '';
+      final baseName = dotIdx != -1
+          ? item.fileName.substring(0, dotIdx)
+          : item.fileName;
+      final ext = dotIdx != -1
+          ? item.fileName.substring(dotIdx + 1).toUpperCase()
+          : '';
       final isVid = item.isVideo || ext == 'MOV' || ext == 'MP4';
 
       final key = isVid ? '$baseName#video' : baseName;
@@ -517,6 +646,56 @@ class GalleryScreenState extends State<GalleryScreen> {
       });
   }
 
+  /// 串行读取当前卡槽（或全部卡槽汇总）的存储容量信息。
+  Future<void> _loadStorageInfo(int token) async {
+    final driver = widget.driver;
+    if (!driver.isConnected) return;
+    final ids = _selectedStorageId != null
+        ? <int>[_selectedStorageId!]
+        : (driver.availableStorageIds.isNotEmpty
+              ? driver.availableStorageIds
+              : await driver.listStorageIds());
+    if (!mounted || token != _loadToken || !driver.isConnected) return;
+
+    var totalMax = 0;
+    var totalFree = 0;
+    var totalImages = 0;
+    var validCount = 0;
+    CameraStorageInfo? single;
+
+    for (final id in ids) {
+      if (!mounted || token != _loadToken || !driver.isConnected) return;
+      final info = await driver.getStorageInfo(id);
+      if (info != null && info.hasValidCapacity) {
+        single = info;
+        totalMax += info.maxCapacityBytes;
+        totalFree += info.freeSpaceBytes;
+        if (info.freeSpaceInImages > 0) {
+          totalImages += info.freeSpaceInImages;
+        }
+        validCount++;
+      }
+    }
+    if (!mounted || token != _loadToken) return;
+    final merged = validCount == 0
+        ? null
+        : (validCount == 1
+              ? single
+              : CameraStorageInfo(
+                  storageId: _selectedStorageId ?? 0,
+                  maxCapacityBytes: totalMax,
+                  freeSpaceBytes: totalFree,
+                  freeSpaceInImages: totalImages,
+                ));
+    setState(() => _storageInfo = merged);
+  }
+
+  /// 删除对象后静默刷新存储卡剩余空间。
+  Future<void> _refreshStorageInfo() async {
+    if (!mounted || !widget.driver.isConnected || _loadInProgress) return;
+    await _loadStorageInfo(_loadToken);
+  }
+
   /// 根据当前快捷筛选胶囊过滤媒体组
   List<CameraMediaGroup> get _filteredGroups {
     return _groups.where((g) {
@@ -531,6 +710,408 @@ class GalleryScreenState extends State<GalleryScreen> {
         _GalleryFilter.mp4 => g.isVideo,
       };
     }).toList();
+  }
+
+  _GallerySectionCache<CameraMediaGroup>? _cameraSectionCache;
+  _GallerySectionCache<ExportedMediaItem>? _exportedSectionCache;
+  List<CameraMediaGroup>? _cachedCameraGroups;
+  _GalleryFilter? _cachedCameraFilter;
+
+  _GallerySectionCache<CameraMediaGroup> get _cameraGalleryData {
+    if (_cameraSectionCache == null ||
+        !identical(_cachedCameraGroups, _groups) ||
+        _cachedCameraFilter != _activeFilter) {
+      _cachedCameraGroups = _groups;
+      _cachedCameraFilter = _activeFilter;
+      _cameraSectionCache = _GallerySectionCache(
+        _filteredGroups,
+        (g) => parseCaptureDateDay(g.primaryItem.captureDate),
+      );
+    }
+    return _cameraSectionCache!;
+  }
+
+  _GallerySectionCache<ExportedMediaItem> get _exportedGalleryData =>
+      _exportedSectionCache ??= _GallerySectionCache(
+        _historyManager.items.toList()
+          ..sort((a, b) => b.modifiedTime.compareTo(a.modifiedTime)),
+        (item) => CalendarDay.fromDateTime(item.modifiedTime),
+      );
+
+  List<GalleryDateSection<CameraMediaGroup>> get _cameraSections =>
+      _cameraGalleryData.sectionsFor(_cameraZoomTier);
+
+  List<GalleryDateSection<ExportedMediaItem>> get _exportedSections =>
+      _exportedGalleryData.sectionsFor(_exportedZoomTier);
+
+  void _dismissCameraEntranceOnScroll() {
+    if (_cameraEntranceActive &&
+        _scrollController.hasClients &&
+        _scrollController.offset > 12) {
+      _cameraEntranceController.stop();
+      setState(() => _cameraEntranceActive = false);
+    }
+  }
+
+  void _triggerCameraEntranceAnimation() {
+    if (!mounted) return;
+    if (ZMotion.isDisabled(context)) return;
+    _cameraEntranceActive = true;
+    _cameraEntranceController.forward(from: 0.0);
+  }
+
+  void _setActiveZoomTier(GalleryZoomTier tier) {
+    if (_activeTab == 0) {
+      _cameraZoomTier = tier;
+      AppSettings.instance.setCameraGalleryZoomTier(tier.index);
+      if (tier.isDenseOverview) {
+        _isSelectionMode = false;
+        _selectedBaseNames.clear();
+      }
+    } else {
+      _exportedZoomTier = tier;
+      AppSettings.instance.setExportedGalleryZoomTier(tier.index);
+      if (tier.isDenseOverview) {
+        _isLocalSelectionMode = false;
+        _selectedLocalFileNames.clear();
+      }
+    }
+  }
+
+  _GalleryZoomSession? _createZoomSession(
+    Size size,
+    Offset focal, {
+    int? tappedIndex,
+  }) {
+    final controller = _activeScrollController;
+    if (!controller.hasClients || size.isEmpty) return null;
+    final isCamera = _activeTab == 0;
+    final data = isCamera ? _cameraGalleryData : _exportedGalleryData;
+    final layouts = <GalleryZoomTier, _GalleryReflowLayout>{};
+    _GalleryReflowLayout layoutFor(GalleryZoomTier tier) => layouts.putIfAbsent(
+      tier,
+      () => _GalleryReflowLayout(
+        tier,
+        size.width,
+        _gridPaddingFor(tier, isCamera: isCamera),
+        data.sectionsFor(tier).map((s) => s.items.length).toList(),
+      ),
+    );
+
+    final layout = layoutFor(_activeZoomTier);
+    final scroll = layout.clampScroll(controller.offset, size.height);
+    final anchor = tappedIndex ?? layout.closestItem(focal + Offset(0, scroll));
+    final rect = anchor == null ? null : layout.itemRect(anchor);
+    final fraction = rect == null || rect.height <= 0 || tappedIndex != null
+        ? 0.5
+        : ((focal.dy + scroll - rect.top) / rect.height).clamp(0.0, 1.0);
+    final offset = rect == null || tappedIndex != null
+        ? 0.0
+        : rect.top + rect.height * fraction - scroll - focal.dy;
+    return _GalleryZoomSession(
+      source: data,
+      size: size,
+      layoutFor: layoutFor,
+      baseScroll: scroll,
+      anchor: anchor,
+      anchorFractionY: fraction,
+      anchorFocalOffsetY: offset,
+    );
+  }
+
+  bool _isCurrentZoomSession(_GalleryZoomSession session) => identical(
+    session.source,
+    _activeTab == 0 ? _cameraGalleryData : _exportedGalleryData,
+  );
+
+  void _clearGalleryZoom() {
+    _cancelPinchFrame();
+    _pinchSettleController.stop();
+    _isPinching = false;
+    _pinchSettleActive = false;
+    _zoomSession = null;
+    _pinchWindow.value = (null, 0);
+    _pinchProgress = 0.0;
+    _pinchRubberScale = 1.0;
+    _pinchPaint.value++;
+  }
+
+  void _handleGalleryPointerDown(PointerDownEvent event) {
+    _activePointers[event.pointer] = event.localPosition;
+    if (_activePointers.length == 2) _beginPinch();
+  }
+
+  void _handleGalleryPointerMove(PointerMoveEvent event) {
+    if (!_activePointers.containsKey(event.pointer)) return;
+    _activePointers[event.pointer] = event.localPosition;
+    if (_isPinching) {
+      if (_activePointers.keys.take(2).contains(event.pointer)) {
+        _pinchFrame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+          _pinchFrame = null;
+          _updatePinch();
+        });
+      }
+    } else if (!_pinchSettleActive && _activePointers.length == 1) {
+      _updateDragSelect(event.position);
+    }
+  }
+
+  void _handleGalleryPointerUp(PointerEvent event) {
+    final tracked = _activePointers.keys.take(2).contains(event.pointer);
+    if (_isPinching && tracked && _pinchFrame != null) {
+      _cancelPinchFrame();
+      if (event is! PointerCancelEvent) _updatePinch();
+    }
+    if (_activePointers.remove(event.pointer) == null) return;
+    if (_isPinching) {
+      if (_activePointers.length < 2 ||
+          (tracked && event is PointerCancelEvent)) {
+        _endPinch(cancelled: event is PointerCancelEvent);
+      } else if (tracked) {
+        _rebasePinch();
+      }
+    } else {
+      _endDragSelect();
+    }
+  }
+
+  void _cancelPinchFrame() {
+    final callback = _pinchFrame;
+    if (callback == null) return;
+    SchedulerBinding.instance.cancelFrameCallbackWithId(callback);
+    _pinchFrame = null;
+  }
+
+  (double distance, Offset midpoint) _pinchPair() {
+    final points = _activePointers.values.iterator..moveNext();
+    final first = points.current;
+    points.moveNext();
+    final second = points.current;
+    return (
+      (first - second).distance.clamp(12.0, 2400.0),
+      (first + second) / 2,
+    );
+  }
+
+  void _rebasePinch() {
+    final (distance, midpoint) = _pinchPair();
+    _pinchStartDistance = distance;
+    _pinchStartMidpoint = midpoint;
+    _pinchStartFocal = _pinchFocal;
+    _pinchStartZoom = _pinchZoom;
+  }
+
+  void _beginPinch() {
+    final box = (_activeTab == 0 ? _cameraGridKey : _historyGridKey)
+        .currentContext
+        ?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final (_, midpoint) = _pinchPair();
+    final previous = _zoomSession;
+    final continuing =
+        _pinchSettleActive &&
+        previous != null &&
+        previous.size == box.size &&
+        _isCurrentZoomSession(previous);
+    if (continuing) {
+      _pinchSettleController.stop();
+    } else {
+      _clearGalleryZoom();
+      if (_activeScrollController.hasClients &&
+          _activeScrollController.position.hasContentDimensions) {
+        final position = _activeScrollController.position;
+        position.jumpTo(
+          position.pixels.clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      }
+      _zoomSession = _createZoomSession(box.size, midpoint);
+      if (_zoomSession == null) return;
+      _pinchFocal = midpoint;
+      _pinchZoom = _activeZoomTier.index.toDouble();
+    }
+    _rebasePinch();
+    _dragStartIndex = null;
+    _dragMoved = false;
+    _dragSnapshot = {};
+    if (_cameraEntranceActive) _cameraEntranceController.stop();
+    setState(() {
+      _cameraEntranceActive = false;
+      _isPinching = true;
+      _pinchSettleActive = false;
+    });
+  }
+
+  // Equal distance ratios make the two directions reversible and carry excess
+  // finger travel into the next tier instead of losing it at each boundary.
+  static final double _pinchLogStep = -math.log(0.62);
+  static const double _pinchCommitThreshold = 0.42;
+
+  void _updatePinch() {
+    final session = _zoomSession!;
+    final box = (_activeTab == 0 ? _cameraGridKey : _historyGridKey)
+        .currentContext
+        ?.findRenderObject();
+    if (box is! RenderBox ||
+        !box.hasSize ||
+        box.size != session.size ||
+        !_isCurrentZoomSession(session)) {
+      setState(_clearGalleryZoom);
+      return;
+    }
+    final (distance, midpoint) = _pinchPair();
+    _pinchZoom =
+        _pinchStartZoom -
+        math.log(distance / _pinchStartDistance) / _pinchLogStep;
+    final delta = midpoint - _pinchStartMidpoint;
+    _pinchFocal = _pinchStartFocal + delta;
+
+    final current = _activeZoomTier;
+    final highest = GalleryZoomTier.values.length - 1;
+    final bounded = _pinchZoom.clamp(0.0, highest.toDouble());
+    final previousTarget = _pinchTarget;
+    // A tap from the year overview spans two tiers. Keep that same path if
+    // a pinch picks up the animation before it lands.
+    final tapPath =
+        previousTarget != null &&
+        (previousTarget.index - current.index).abs() > 1 &&
+        bounded < current.index &&
+        bounded > previousTarget.index;
+    final crossed = tapPath
+        ? current.index
+        : (bounded >= current.index ? bounded.floor() : bounded.ceil());
+    if (crossed != current.index) {
+      _commitGalleryZoom(GalleryZoomTier.values[crossed]);
+      HapticFeedback.selectionClick();
+    }
+    final base = _activeZoomTier.index;
+    final difference = bounded - base;
+    final target = tapPath
+        ? previousTarget
+        : difference.abs() < 0.005
+        ? null
+        : GalleryZoomTier.values[base + difference.sign.toInt()];
+    _pinchProgress = target == null
+        ? 0.0
+        : difference.abs() / (target.index - base).abs();
+    final overshoot = _pinchZoom - bounded;
+    _pinchRubberScale = 1.0 - 0.09 * overshoot / (overshoot.abs() + 0.65);
+    _updatePinchWindow(target);
+    _pinchPaint.value++;
+  }
+
+  void _updatePinchWindow(GalleryZoomTier? target) {
+    final session = _zoomSession!;
+    final band = target == null
+        ? 0
+        : (session.scrollFor(target, _pinchFocal.dy) / _reflowWindowStep)
+              .floor();
+    _pinchWindow.value = (target, band);
+  }
+
+  void _commitGalleryZoom(GalleryZoomTier target) {
+    final session = _zoomSession!;
+    final offset = session.scrollFor(target, _pinchFocal.dy);
+    _activeScrollController.zoomOffset = offset;
+    session.baseScroll = offset;
+    setState(() => _setActiveZoomTier(target));
+  }
+
+  void _endPinch({required bool cancelled}) {
+    final target = _pinchTarget;
+    final shouldCommit =
+        !cancelled && target != null && _pinchProgress >= _pinchCommitThreshold;
+    final hasMotion = target != null || _pinchRubberScale != 1.0;
+    if (shouldCommit) HapticFeedback.selectionClick();
+    if (ZMotion.isDisabled(context) || !hasMotion) {
+      _finishGalleryZoom(shouldCommit);
+      return;
+    }
+    final remaining = shouldCommit ? 1.0 - _pinchProgress : _pinchProgress;
+    _startPinchSettle(
+      commit: shouldCommit,
+      duration: Duration(milliseconds: (105 + 90 * remaining).round()),
+    );
+  }
+
+  void _startPinchSettle({required bool commit, required Duration duration}) {
+    _settleCommit = commit;
+    _settleStartProgress = _pinchProgress;
+    _settleStartScale = _pinchRubberScale;
+    final wasBusy = _zoomBusy;
+    _isPinching = false;
+    _pinchSettleActive = true;
+    if (!wasBusy) setState(() {});
+    _pinchSettleController.duration = duration;
+    _pinchSettleController.forward(from: 0);
+  }
+
+  void _onPinchSettleTick() {
+    if (!_pinchSettleActive) return;
+    final t = Curves.easeOutCubic.transform(_pinchSettleController.value);
+    _pinchProgress = lerpDouble(
+      _settleStartProgress,
+      _settleCommit ? 1 : 0,
+      t,
+    )!;
+    _pinchRubberScale = lerpDouble(_settleStartScale, 1, t)!;
+    final base = _activeZoomTier.index;
+    final target = _pinchTarget?.index ?? base;
+    final rubber = 1 - _pinchRubberScale;
+    _pinchZoom =
+        base +
+        (target - base) * _pinchProgress +
+        0.65 * rubber / (0.09 - rubber.abs());
+    _pinchPaint.value++;
+  }
+
+  void _onPinchSettleStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _pinchSettleActive) {
+      _finishGalleryZoom(_settleCommit);
+    }
+  }
+
+  void _finishGalleryZoom(bool commit) {
+    final target = _pinchTarget;
+    final session = _zoomSession;
+    if (commit &&
+        target != null &&
+        session != null &&
+        _isCurrentZoomSession(session)) {
+      _commitGalleryZoom(target);
+    }
+    setState(_clearGalleryZoom);
+  }
+
+  /// Tap an overview tile to return to the compact day grid at that photo.
+  void _zoomToDayCompactAt(
+    int flatIndex,
+    double viewportWidth,
+    double viewportHeight,
+  ) {
+    if (_zoomBusy) return;
+    final focal = Offset(viewportWidth / 2, viewportHeight * 0.25);
+    _zoomSession = _createZoomSession(
+      Size(viewportWidth, viewportHeight),
+      focal,
+      tappedIndex: flatIndex,
+    );
+    if (_zoomSession == null) return;
+    HapticFeedback.selectionClick();
+    _pinchFocal = focal;
+    _pinchProgress = 0.0;
+    _pinchZoom = _activeZoomTier.index.toDouble();
+    _updatePinchWindow(GalleryZoomTier.dayCompact);
+    if (ZMotion.isDisabled(context)) {
+      _finishGalleryZoom(true);
+    } else {
+      _startPinchSettle(
+        commit: true,
+        duration: const Duration(milliseconds: 220),
+      );
+    }
   }
 
   /// 计算已选媒体组的总大小文本
@@ -552,7 +1133,10 @@ class GalleryScreenState extends State<GalleryScreen> {
   }
 
   /// 超快渐进式文件列表加载算法
-  Future<void> _loadCameraFiles({bool forceRefresh = false}) async {
+  Future<void> _loadCameraFiles({
+    bool forceRefresh = false,
+    bool storageChanged = false,
+  }) async {
     if (!widget.driver.isConnected) {
       AppLogManager.instance.add('[gallery] load skipped: not connected');
       return;
@@ -573,7 +1157,9 @@ class GalleryScreenState extends State<GalleryScreen> {
       // 只有明确知道是受限配对会话时才跳过；设备信息迟迟未就绪时宁可尝试读卡，
       // 也不能把相册永久卡在空白状态。
       if (driver.isRestrictedPairingSession) {
-        AppLogManager.instance.add('[gallery] load skipped: restricted pairing');
+        AppLogManager.instance.add(
+          '[gallery] load skipped: restricted pairing',
+        );
         return;
       }
     }
@@ -587,6 +1173,8 @@ class GalleryScreenState extends State<GalleryScreen> {
     }
 
     if (forceRefresh) {
+      _cacheEpoch++;
+      _thumbRetryCounts.clear();
       if (driver is NikonDriver) {
         driver.clearMediaCaches();
       }
@@ -600,14 +1188,17 @@ class GalleryScreenState extends State<GalleryScreen> {
     _loadEpoch = _cacheEpoch;
     if (mounted) setState(() => _isLoading = true);
     AppLogManager.instance.add(
-        '[gallery] load start epoch=$_cacheEpoch force=$forceRefresh '
-        'storage=${_selectedStorageId ?? 'all'}');
+      '[gallery] load start epoch=$_cacheEpoch force=$forceRefresh '
+      'storage=${_selectedStorageId ?? 'all'}',
+    );
 
     var streaming = false;
     try {
       final handles = await driver.listObjectHandles(_selectedStorageId);
       if (!mounted || token != _loadToken) return;
       AppLogManager.instance.add('[gallery] handles=${handles.length}');
+      await _loadStorageInfo(token);
+      if (!mounted || token != _loadToken) return;
       final reversedHandles = handles.reversed.toList();
 
       if (reversedHandles.isEmpty) {
@@ -615,10 +1206,7 @@ class GalleryScreenState extends State<GalleryScreen> {
         _thumbCache.clear();
         _fullCache.clear();
         unawaited(
-          _writeCameraListCache(
-            _selectedStorageId,
-            const <CameraFileItem>[],
-          ),
+          _writeCameraListCache(_selectedStorageId, const <CameraFileItem>[]),
         );
         if (mounted && token == _loadToken) {
           setState(() {
@@ -661,19 +1249,27 @@ class GalleryScreenState extends State<GalleryScreen> {
         }
       }
 
+      final hadGroups = _groups.isNotEmpty;
       _updateMediaGroups(firstItems);
       if (_groups.isNotEmpty) _lastLoadedEpoch = _cacheEpoch;
+      final shouldAnimateEntrance =
+          (!hadGroups || forceRefresh || storageChanged) && _groups.isNotEmpty;
       AppLogManager.instance.add(
-          '[gallery] groups=${_groups.length} (first=${firstItems.length})');
+        '[gallery] groups=${_groups.length} (first=${firstItems.length})',
+      );
 
       if (mounted) {
         setState(() {
           _isLoading = false;
           final validBaseNames = _groups.map((g) => g.baseName).toSet();
-          _selectedBaseNames
-              .removeWhere((name) => !validBaseNames.contains(name));
+          _selectedBaseNames.removeWhere(
+            (name) => !validBaseNames.contains(name),
+          );
           if (_selectedBaseNames.isEmpty) _isSelectionMode = false;
         });
+        if (shouldAnimateEntrance) {
+          _triggerCameraEntranceAnimation();
+        }
       }
 
       final remaining = knownItems.isNotEmpty
@@ -787,42 +1383,77 @@ class GalleryScreenState extends State<GalleryScreen> {
     });
   }
 
+  void _toggleSelectCameraDay(List<CameraMediaGroup> dayItems) {
+    HapticFeedback.selectionClick();
+    final names = dayItems.map((g) => g.baseName).toList();
+    final allSelected = names.every(_selectedBaseNames.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedBaseNames.removeAll(names);
+        if (_selectedBaseNames.isEmpty) _isSelectionMode = false;
+      } else {
+        _selectedBaseNames.addAll(names);
+        _isSelectionMode = true;
+      }
+    });
+  }
+
+  void _toggleSelectLocalDay(List<ExportedMediaItem> dayItems) {
+    HapticFeedback.selectionClick();
+    final names = dayItems.map((e) => e.fileName).toList();
+    final allSelected = names.every(_selectedLocalFileNames.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedLocalFileNames.removeAll(names);
+        if (_selectedLocalFileNames.isEmpty) _isLocalSelectionMode = false;
+      } else {
+        _selectedLocalFileNames.addAll(names);
+        _isLocalSelectionMode = true;
+      }
+    });
+  }
+
   // ==========================================
   // 长按滑动多选（相机相册与历史导出共用）
   // ==========================================
 
-  static const double _gridSpacing = 8;
-  static const EdgeInsets _cameraGridPadding = EdgeInsets.fromLTRB(
-    14,
-    4,
-    14,
-    100,
-  );
-  static const EdgeInsets _historyGridPadding = EdgeInsets.fromLTRB(
-    10,
-    4,
-    10,
-    80,
-  );
   static const double _cameraCardAspect = 1.0;
-  static const double _historyCardAspect = 0.85;
+  static const double _historyCardAspect = 1.0;
 
-  int _gridCrossAxisCountFor(double availableWidth) =>
-      (availableWidth / 130).floor().clamp(3, 8);
+  int _gridCrossAxisCountFor(double availableWidth, [GalleryZoomTier? tier]) =>
+      (tier ?? _activeZoomTier).columnsForWidth(availableWidth);
 
   List<String> _displayKeys() => _activeTab == 0
-      ? _filteredGroups.map((g) => g.baseName).toList()
-      : _historyManager.items.map((e) => e.fileName).toList();
+      ? _cameraGalleryData
+            .flatItemsFor(_cameraZoomTier)
+            .map((g) => g.baseName)
+            .toList()
+      : _exportedGalleryData
+            .flatItemsFor(_exportedZoomTier)
+            .map((e) => e.fileName)
+            .toList();
+
+  List<int> _activeSectionCounts() => _activeTab == 0
+      ? _cameraSections.map((s) => s.items.length).toList()
+      : _exportedSections.map((s) => s.items.length).toList();
 
   Set<String> _currentSelection() =>
       _activeTab == 0 ? _selectedBaseNames : _selectedLocalFileNames;
+
+  EdgeInsets _gridPaddingFor(GalleryZoomTier tier, {required bool isCamera}) =>
+      EdgeInsets.fromLTRB(
+        tier.horizontalPadding,
+        4,
+        tier.horizontalPadding,
+        isCamera ? 104 : 96,
+      );
 
   _GridGeometry? _activeGridGeometry() {
     if (_activeTab == 0 && _cameraGridKey.currentContext != null) {
       return _GridGeometry(
         key: _cameraGridKey,
         controller: _scrollController,
-        padding: _cameraGridPadding,
+        padding: _gridPaddingFor(_cameraZoomTier, isCamera: true),
         aspect: _cameraCardAspect,
       );
     }
@@ -830,7 +1461,7 @@ class GalleryScreenState extends State<GalleryScreen> {
       return _GridGeometry(
         key: _historyGridKey,
         controller: _historyScrollController,
-        padding: _historyGridPadding,
+        padding: _gridPaddingFor(_exportedZoomTier, isCamera: false),
         aspect: _historyCardAspect,
       );
     }
@@ -845,27 +1476,29 @@ class GalleryScreenState extends State<GalleryScreen> {
     final box = ctx.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
 
-    final crossAxisCount = _gridCrossAxisCountFor(box.size.width);
+    final tier = _activeZoomTier;
+    final crossAxisCount = _gridCrossAxisCountFor(box.size.width, tier);
     final local = box.globalToLocal(global);
-    final gridW = box.size.width - geo.padding.horizontal;
-    if (gridW <= 0 || crossAxisCount <= 0) return null;
-    final itemW =
-        (gridW - _gridSpacing * (crossAxisCount - 1)) / crossAxisCount;
-    if (itemW <= 0) return null;
-    final itemH = itemW / geo.aspect;
     final scroll = geo.controller.hasClients ? geo.controller.offset : 0.0;
-
-    var col = ((local.dx - geo.padding.left) / (itemW + _gridSpacing)).floor();
-    final row = ((local.dy - geo.padding.top + scroll) / (itemH + _gridSpacing))
-        .floor();
-    if (col < 0) col = 0;
-    if (col >= crossAxisCount) col = crossAxisCount - 1;
-    if (row < 0) return null;
-    final index = row * crossAxisCount + col;
-    return (index >= 0 && index < itemCount) ? index : null;
+    final index = resolveSectionedGridIndex(
+      localPosition: local,
+      viewportWidth: box.size.width,
+      scrollOffset: scroll,
+      crossAxisCount: crossAxisCount,
+      gridPadding: geo.padding,
+      spacing: tier.spacing,
+      childAspectRatio: geo.aspect,
+      headerHeight: tier.headerHeight,
+      sectionBottomGap: tier.sectionBottomGap,
+      sectionCounts: _activeSectionCounts(),
+    );
+    return (index != null && index >= 0 && index < itemCount) ? index : null;
   }
 
   void _beginDragSelect(int index) {
+    if (_activeZoomTier.isDenseOverview || _isPinching || _pinchSettleActive) {
+      return;
+    }
     final keys = _displayKeys();
     if (index < 0 || index >= keys.length) return;
     final enteringSelection = _currentSelection().isEmpty;
@@ -1001,17 +1634,16 @@ class GalleryScreenState extends State<GalleryScreen> {
     );
   }
 
-  Future<String?> _writeRawTempFile(
-    CameraFileItem raw,
-    Uint8List bytes,
-  ) async {
+  Future<String?> _writeRawTempFile(CameraFileItem raw, Uint8List bytes) async {
     try {
       final dir = await getTemporaryDirectory();
-      final name =
-          raw.fileName.isNotEmpty ? raw.fileName : 'raw_${raw.handle}.nef';
+      final name = raw.fileName.isNotEmpty
+          ? raw.fileName
+          : 'raw_${raw.handle}.nef';
       final safe = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-      final file =
-          File('${dir.path}/zync_raw_${raw.storageId}_${raw.size}_$safe');
+      final file = File(
+        '${dir.path}/zync_raw_${raw.storageId}_${raw.size}_$safe',
+      );
       if (await file.exists() && await file.length() == bytes.length) {
         return file.path;
       }
@@ -1025,14 +1657,15 @@ class GalleryScreenState extends State<GalleryScreen> {
 
   void _pruneRawTempFiles(Directory dir) {
     try {
-      final files = dir
-          .listSync()
-          .whereType<File>()
-          .where((f) => f.path.contains('zync_raw_'))
-          .toList()
-        ..sort(
-          (a, b) => b.statSync().modified.compareTo(a.statSync().modified),
-        );
+      final files =
+          dir
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.contains('zync_raw_'))
+              .toList()
+            ..sort(
+              (a, b) => b.statSync().modified.compareTo(a.statSync().modified),
+            );
       for (final stale in files.skip(8)) {
         try {
           stale.deleteSync();
@@ -1041,8 +1674,11 @@ class GalleryScreenState extends State<GalleryScreen> {
     } catch (_) {}
   }
 
-  void _openFullScreenLocalPreview(int initialIndex) {
-    final items = _historyManager.items;
+  void _openFullScreenLocalPreview(
+    int initialIndex,
+    List<ExportedMediaItem> flatItems,
+  ) {
+    final items = flatItems;
     if (initialIndex >= 0 && initialIndex < items.length) {
       final target = items[initialIndex];
       if (target.isVideo) {
@@ -1063,7 +1699,7 @@ class GalleryScreenState extends State<GalleryScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => FullScreenLocalImageViewer(
-          items: _historyManager.items,
+          items: items,
           initialIndex: initialIndex,
           onOpenWatermark: (item, bytes, {String? rawPath}) {
             final fakeCameraItem = CameraFileItem(
@@ -1117,8 +1753,9 @@ class GalleryScreenState extends State<GalleryScreen> {
   }
 
   Future<void> _handleExport() async {
-    final selected =
-        _groups.where((g) => _selectedBaseNames.contains(g.baseName)).toList();
+    final selected = _groups
+        .where((g) => _selectedBaseNames.contains(g.baseName))
+        .toList();
     if (selected.isEmpty) return;
 
     final hasRawAndJpeg = selected.any((g) => g.isRawAndJpeg);
@@ -1235,8 +1872,9 @@ class GalleryScreenState extends State<GalleryScreen> {
       return;
     }
 
-    final usable =
-        selected.where((g) => _collageTargetItem(g) != null).toList();
+    final usable = selected
+        .where((g) => _collageTargetItem(g) != null)
+        .toList();
     if (usable.length < 2) {
       _collageHint(l10n.galleryCollageNeedJpeg);
       return;
@@ -1387,8 +2025,9 @@ class GalleryScreenState extends State<GalleryScreen> {
 
   /// 多选删除：先选择删除范围，再按“相机先、本地后”逐组删除。
   Future<void> _handleDeleteSelected() async {
-    final selected =
-        _groups.where((g) => _selectedBaseNames.contains(g.baseName)).toList();
+    final selected = _groups
+        .where((g) => _selectedBaseNames.contains(g.baseName))
+        .toList();
     if (selected.isEmpty) return;
 
     final scope = await showModalBottomSheet<_DeleteScope>(
@@ -1509,18 +2148,19 @@ class GalleryScreenState extends State<GalleryScreen> {
               .toList(),
         ),
       );
+      unawaited(_refreshStorageInfo());
     }
 
     final l10n = context.l10n;
     final message = failed == 0
         ? l10n.galleryDeletedGroupsToast(handled.length)
         : localFailedAfterCameraDelete > 0
-            ? l10n.galleryDeletedGroupsPartialLocalFailToast(
-                handled.length,
-                failed,
-                localFailedAfterCameraDelete,
-              )
-            : l10n.galleryDeletedGroupsFailToast(handled.length, failed);
+        ? l10n.galleryDeletedGroupsPartialLocalFailToast(
+            handled.length,
+            failed,
+            localFailedAfterCameraDelete,
+          )
+        : l10n.galleryDeletedGroupsFailToast(handled.length, failed);
     showZToast(context, message);
   }
 
@@ -1673,11 +2313,13 @@ class GalleryScreenState extends State<GalleryScreen> {
                         ? '${l10n.galleryTabCameraCard} (${_groups.length})'
                         : l10n.galleryTabCameraCard,
                     style: TextStyle(
-                      color:
-                          _activeTab == 0 ? zc.textPrimary : zc.textSecondary,
+                      color: _activeTab == 0
+                          ? zc.textPrimary
+                          : zc.textSecondary,
                       fontSize: 12,
-                      fontWeight:
-                          _activeTab == 0 ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: _activeTab == 0
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                     ),
                   ),
                 ],
@@ -1685,12 +2327,12 @@ class GalleryScreenState extends State<GalleryScreen> {
             ),
           ),
           const SizedBox(width: 2),
-          // 2. 手机已导出
+          // 2. 手机已导出（已有数据立即展示，后台静默刷新避免闪烁）
           InkWell(
             onTap: () {
               if (_activeTab != 1) {
                 setState(() => _activeTab = 1);
-                _historyManager.refresh();
+                _historyManager.refresh(silent: true);
               }
             },
             borderRadius: BorderRadius.circular(16),
@@ -1721,8 +2363,9 @@ class GalleryScreenState extends State<GalleryScreen> {
                 style: TextStyle(
                   color: _activeTab == 1 ? zc.textPrimary : zc.textSecondary,
                   fontSize: 12,
-                  fontWeight:
-                      _activeTab == 1 ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: _activeTab == 1
+                      ? FontWeight.bold
+                      : FontWeight.w500,
                 ),
               ),
             ),
@@ -1737,7 +2380,8 @@ class GalleryScreenState extends State<GalleryScreen> {
     final zc = context.zc;
     final l10n = context.l10n;
     final isConnected = widget.driver.isConnected;
-    final displayGroups = _filteredGroups;
+    final cameraSections = _cameraSections;
+    final displayGroups = _cameraGalleryData.flatItemsFor(_cameraZoomTier);
 
     return Scaffold(
       appBar: AppBar(
@@ -1752,7 +2396,7 @@ class GalleryScreenState extends State<GalleryScreen> {
                 tooltip: l10n.gallerySlotSelectTitle,
                 onSelected: (val) {
                   setState(() => _selectedStorageId = val);
-                  _loadCameraFiles();
+                  _loadCameraFiles(storageChanged: true);
                 },
                 itemBuilder: (context) => [
                   PopupMenuItem(
@@ -1777,6 +2421,12 @@ class GalleryScreenState extends State<GalleryScreen> {
               tooltip: l10n.galleryActionSelectAll,
               onPressed: () {
                 setState(() {
+                  if (!_isSelectionMode && _cameraZoomTier.isDenseOverview) {
+                    _cameraZoomTier = GalleryZoomTier.dayCompact;
+                    AppSettings.instance.setCameraGalleryZoomTier(
+                      _cameraZoomTier.index,
+                    );
+                  }
                   _isSelectionMode = !_isSelectionMode;
                   if (!_isSelectionMode) _selectedBaseNames.clear();
                 });
@@ -1798,6 +2448,13 @@ class GalleryScreenState extends State<GalleryScreen> {
               tooltip: l10n.galleryActionSelectAll,
               onPressed: () {
                 setState(() {
+                  if (!_isLocalSelectionMode &&
+                      _exportedZoomTier.isDenseOverview) {
+                    _exportedZoomTier = GalleryZoomTier.dayCompact;
+                    AppSettings.instance.setExportedGalleryZoomTier(
+                      _exportedZoomTier.index,
+                    );
+                  }
                   _isLocalSelectionMode = !_isLocalSelectionMode;
                   if (!_isLocalSelectionMode) _selectedLocalFileNames.clear();
                 });
@@ -1806,9 +2463,7 @@ class GalleryScreenState extends State<GalleryScreen> {
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: l10n.galleryRefreshExportedTooltip,
-              onPressed: () {
-                _historyManager.refresh();
-              },
+              onPressed: _refreshExportedPreviews,
             ),
           ],
         ],
@@ -1868,99 +2523,56 @@ class GalleryScreenState extends State<GalleryScreen> {
                 child: (!isConnected || _activeTab == 1)
                     ? _buildHistoryExportView()
                     : _isLoading
-                        ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircularProgressIndicator(
-                                  valueColor: AlwaysStoppedAnimation(zc.accent),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  l10n.galleryEnumeratingStorage,
-                                  style: TextStyle(
-                                    color: zc.textSecondary,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(
+                              valueColor: AlwaysStoppedAnimation(zc.accent),
                             ),
-                          )
-                        : displayGroups.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.photo_library_outlined,
-                                        size: 48,
-                                        color: zc.textSecondary,
+                            const SizedBox(height: 12),
+                            Text(
+                              l10n.galleryEnumeratingStorage,
+                              style: TextStyle(
+                                color: zc.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : displayGroups.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.photo_library_outlined,
+                                size: 48,
+                                color: zc.textSecondary,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                _groups.isEmpty
+                                    ? l10n.galleryEmptyCameraPhotos
+                                    : l10n.galleryEmptyFilterPhotos(
+                                        _filterLabel(context, _activeFilter),
                                       ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        _groups.isEmpty
-                                            ? l10n.galleryEmptyCameraPhotos
-                                            : l10n.galleryEmptyFilterPhotos(
-                                                _filterLabel(
-                                                  context,
-                                                  _activeFilter,
-                                                ),
-                                              ),
-                                        style: TextStyle(
-                                          color: zc.textSecondary,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            : LayoutBuilder(
-                                builder: (context, gridConstraints) => Listener(
-                                  key: _cameraGridKey,
-                                  onPointerMove: (e) =>
-                                      _updateDragSelect(e.position),
-                                  onPointerUp: (_) => _endDragSelect(),
-                                  onPointerCancel: (_) => _endDragSelect(),
-                                  child: RefreshIndicator(
-                                    color: zc.accent,
-                                    onRefresh: () =>
-                                        _loadCameraFiles(forceRefresh: true),
-                                    child: GridView.builder(
-                                      key: const PageStorageKey<String>(
-                                        'camera_gallery_grid',
-                                      ),
-                                      physics:
-                                          const AlwaysScrollableScrollPhysics(),
-                                      controller: _scrollController,
-                                      padding: _cameraGridPadding,
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: _gridCrossAxisCountFor(
-                                          gridConstraints.maxWidth,
-                                        ),
-                                        crossAxisSpacing: _gridSpacing,
-                                        mainAxisSpacing: _gridSpacing,
-                                        childAspectRatio: _cameraCardAspect,
-                                      ),
-                                      itemCount: displayGroups.length,
-                                      itemBuilder: (context, index) {
-                                        final group = displayGroups[index];
-                                        final isSelected = _selectedBaseNames
-                                            .contains(group.baseName);
-                                        return _buildMediaGroupCard(
-                                          group,
-                                          isSelected,
-                                          index,
-                                          displayGroups,
-                                        );
-                                      },
-                                    ),
-                                  ),
+                                style: TextStyle(
+                                  color: zc.textSecondary,
+                                  fontSize: 13,
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : _buildPinchableCameraGallery(
+                        cameraSections,
+                        displayGroups,
+                      ),
               ),
             ],
           ),

@@ -1399,5 +1399,7 @@
   "retouchMatteModnetTitle": "MODNet 人像",
   "retouchMatteModnetSub": "25 MB · 快速发丝",
   "retouchMatteBirefTitle": "BiRefNet 高精",
-  "retouchMatteBirefSub": "109 MB · 全品类物体"
+  "retouchMatteBirefSub": "109 MB · 全品类物体",
+  "galleryDateUnknown": "未知日期",
+  "galleryStorageCardLabel": "存储卡空间"
 }

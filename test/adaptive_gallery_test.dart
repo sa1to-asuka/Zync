@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:zync/ui/design/theme.dart';
+import 'package:zync/core/settings/app_settings.dart';
 import 'package:zync/core/utils/lru_image_cache.dart';
 import 'package:zync/engine/transfer/download_manager.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
@@ -18,9 +19,8 @@ import 'download_integrity_test.dart' show FakeDriver;
 /// 宽屏竖排工具条的统一 key（全屏查看器两种形态共用）。
 const _toolbarKey = ValueKey('adaptiveGalleryToolbar');
 
-/// 与实现同源的列数期望：每列约 130dp，夹在 3~8 列。
-int _expectedColumns(double availableWidth) =>
-    (availableWidth / 130).floor().clamp(3, 8);
+/// 手机默认 4 列（< 600dp），平板默认 8 列（>= 600dp）。
+int _expectedColumns(double availableWidth) => availableWidth >= 600 ? 8 : 4;
 
 /// 固定 9 张照片的假驱动，列表顺序与相册页既有测试保持一致。
 class _ListDriver extends FakeDriver {
@@ -164,6 +164,7 @@ void main() {
     const native = MethodChannel('com.zync.app/native_camera');
 
     setUp(() async {
+      AppSettings.instance.resetForTest();
       await TestWidgetsFlutterBinding.instance.runAsync(() async {
         directory =
             await Directory.systemTemp.createTemp('zync_gallery_adaptive_');
@@ -216,7 +217,7 @@ void main() {
       addTearDown(tester.view.reset);
       for (final width in <double>[1280, 800, 360]) {
         await mountGallery(tester, width);
-        final grid = tester.widget<GridView>(find.byType(GridView).first);
+        final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
         final delegate =
             grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
         expect(delegate.crossAxisCount, _expectedColumns(width),

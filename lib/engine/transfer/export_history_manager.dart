@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show FileImage;
 import 'package:path_provider/path_provider.dart';
 import '../../protocol/camera_native_bridge.dart';
 
@@ -90,6 +91,106 @@ class ExportHistoryManager extends ChangeNotifier {
   final Map<String, Future<File>> _localReads = {};
   final Map<String, String> _sources = {};
 
+  /// 已解析的本地路径与缩略图预览缓存（切 Tab / 网格缩放重建时实现同步首帧命中、零闪烁）。
+  final Map<String, File> _resolvedFileCache = {};
+  final Map<String, Uint8List> _rawPreviewCache = {};
+  final Map<String, File> _videoThumbCache = {};
+  static const int _maxPreviewCacheEntries = 120;
+
+  static String _cacheKeyFor(ExportedMediaItem item) =>
+      '${item.mediaUri ?? item.file.path}|${item.modifiedTime.millisecondsSinceEpoch}|${item.size}';
+
+  /// 同步查询已解析且存在的本地文件。
+  File? peekLocalFile(ExportedMediaItem item) {
+    final key = _cacheKeyFor(item);
+    final cached = _resolvedFileCache[key];
+    if (cached != null && cached.existsSync()) return cached;
+    if (cached != null) {
+      _resolvedFileCache.remove(key);
+    }
+    if (item.mediaUri == null || !item.mediaUri!.startsWith('content://')) {
+      final candidate = item.mediaUri != null ? File(item.mediaUri!) : item.file;
+      if (candidate.existsSync()) {
+        _resolvedFileCache[key] = candidate;
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  Uint8List? peekRawPreview(ExportedMediaItem item) =>
+      _rawPreviewCache[_cacheKeyFor(item)];
+
+  void cacheRawPreview(ExportedMediaItem item, Uint8List bytes) {
+    if (bytes.isEmpty) return;
+    final key = _cacheKeyFor(item);
+    _rawPreviewCache.remove(key);
+    _rawPreviewCache[key] = bytes;
+    while (_rawPreviewCache.length > _maxPreviewCacheEntries) {
+      _rawPreviewCache.remove(_rawPreviewCache.keys.first);
+    }
+  }
+
+  File? peekVideoThumb(ExportedMediaItem item) {
+    final key = _cacheKeyFor(item);
+    final cached = _videoThumbCache[key];
+    if (cached != null && cached.existsSync()) return cached;
+    if (cached != null) _videoThumbCache.remove(key);
+    return null;
+  }
+
+  void cacheVideoThumb(ExportedMediaItem item, File thumb) {
+    if (!thumb.existsSync()) return;
+    final key = _cacheKeyFor(item);
+    _videoThumbCache.remove(key);
+    _videoThumbCache[key] = thumb;
+    while (_videoThumbCache.length > _maxPreviewCacheEntries) {
+      _videoThumbCache.remove(_videoThumbCache.keys.first);
+    }
+  }
+
+  void _evictCachesForNameOrUri(String upperName, String? mediaUri) {
+    final oldResolved = <File>[];
+    _resolvedFileCache.removeWhere((k, f) {
+      final match = (mediaUri != null && k.startsWith('$mediaUri|')) ||
+          k.toUpperCase().contains(upperName);
+      if (match) oldResolved.add(f);
+      return match;
+    });
+    _rawPreviewCache.removeWhere((k, _) =>
+        (mediaUri != null && k.startsWith('$mediaUri|')) ||
+        k.toUpperCase().contains(upperName));
+    _videoThumbCache.removeWhere((k, f) {
+      final match = (mediaUri != null && k.startsWith('$mediaUri|')) ||
+          k.toUpperCase().contains(upperName);
+      if (match) oldResolved.add(f);
+      return match;
+    });
+    for (final f in oldResolved) {
+      try {
+        FileImage(f).evict();
+      } catch (_) {}
+    }
+  }
+
+  static String _listSignature(List<ExportedMediaItem> list) {
+    final sb = StringBuffer()..write(list.length);
+    for (final e in list) {
+      sb
+        ..write('|')
+        ..write(e.fileName)
+        ..write(':')
+        ..write(e.mediaUri ?? e.file.path)
+        ..write(':')
+        ..write(e.size)
+        ..write(':')
+        ..write(e.modifiedTime.millisecondsSinceEpoch)
+        ..write(':')
+        ..write(e.isOverwritten ? 1 : 0);
+    }
+    return sb.toString();
+  }
+
   static String sourceKey(int storageId, String name, int size, String captured) =>
       '$storageId|${name.toUpperCase()}|$size|$captured';
 
@@ -103,6 +204,11 @@ class ExportHistoryManager extends ChangeNotifier {
   }
 
   Future<File> ensureLocalFile(ExportedMediaItem item) {
+    final cacheKey = _cacheKeyFor(item);
+    final cached = _resolvedFileCache[cacheKey];
+    if (cached != null && cached.existsSync()) {
+      return Future<File>.value(cached);
+    }
     final key = item.mediaUri ?? item.file.path;
     return _localReads.putIfAbsent(key, () async {
       try {
@@ -113,14 +219,18 @@ class ExportHistoryManager extends ChangeNotifier {
           if (!await file.exists() || await file.length() == 0) {
             throw FileSystemException('本地照片为空', path);
           }
+          _resolvedFileCache[cacheKey] = file;
           return file;
         }
         final file = item.mediaUri != null ? File(item.mediaUri!) : item.file;
         if (!await file.exists() || await file.length() == 0) {
           throw FileSystemException('本地照片已删除或无法读取', file.path);
         }
+        _resolvedFileCache[cacheKey] = file;
         return file;
-      } finally { _localReads.remove(key); }
+      } finally {
+        _localReads.remove(key);
+      }
     });
   }
 
@@ -169,10 +279,15 @@ class ExportHistoryManager extends ChangeNotifier {
     return s.toUpperCase().trim();
   }
 
-  /// 扫描手机系统相册与下载目录，刷新已导出列表
-  Future<void> refresh() async {
-    _isLoading = true;
-    notifyListeners();
+  /// 扫描手机系统相册与下载目录，刷新已导出列表。
+  /// [silent] 为 true 或内存中已有数据时，后台静默比对差异，绝不显示转圈遮挡现有网格。
+  Future<void> refresh({bool silent = false}) async {
+    final showSpinner = !silent && _exportedItems.isEmpty;
+    final previousSig = _listSignature(_exportedItems);
+    if (showSpinner) {
+      _isLoading = true;
+      notifyListeners();
+    }
     await _ensureEditedIndexLoaded();
     try {
       final dir = await getApplicationDocumentsDirectory();
@@ -272,11 +387,15 @@ class ExportHistoryManager extends ChangeNotifier {
       foundItems.sort((a, b) => b.modifiedTime.compareTo(a.modifiedTime));
     } catch (_) {}
 
+    final changed = _listSignature(foundItems) != previousSig;
     _exportedItems = foundItems;
     _exportedBaseNames.clear();
     _exportedBaseNames.addAll(foundBaseNames);
+    final wasLoading = _isLoading;
     _isLoading = false;
-    notifyListeners();
+    if (changed || wasLoading) {
+      notifyListeners();
+    }
   }
 
   /// 当下载或导出单张新照片时快速注册。mediaUri 为 MediaStore 返回的 Uri/路径。
@@ -301,15 +420,20 @@ class ExportHistoryManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 编辑“覆盖原图”成功后调用：记录角标并刷新对应条目。
+  /// 编辑“覆盖原图”成功后调用：记录角标并精准失效该文件的图片缓存。
   Future<void> markOverwritten(String fileName, File file, String? mediaUri) async {
     final key = fileName.toUpperCase();
     _overwrittenNames.add(key);
+    _evictCachesForNameOrUri(key, mediaUri);
+    try {
+      await FileImage(file).evict();
+    } catch (_) {}
     await _saveEditedIndex();
     final index = _exportedItems.indexWhere((e) => e.fileName.toUpperCase() == key &&
         (mediaUri == null || e.mediaUri == mediaUri));
     if (index >= 0) {
       final old = _exportedItems[index];
+      _evictCachesForNameOrUri(key, old.mediaUri);
       final stat = file.existsSync() ? file.statSync() : null;
       _exportedItems[index] = ExportedMediaItem(
         file: File(mediaUri ?? old.mediaUri ?? old.file.path),
@@ -369,6 +493,7 @@ class ExportHistoryManager extends ChangeNotifier {
         if (!await CameraNativeBridge.deleteMedia(item.mediaUri!)) return false;
       } else if (await item.file.exists()) { await item.file.delete(); }
       _sources.removeWhere((_, uri) => uri == item.mediaUri);
+      _evictCachesForNameOrUri(item.fileName.toUpperCase(), item.mediaUri);
       _exportedItems.remove(item);
       // 重新评估 baseName 是否还有同组其他文件
       final hasSameBase = _exportedItems.any((e) => e.baseName == item.baseName);

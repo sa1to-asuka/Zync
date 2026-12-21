@@ -43,6 +43,7 @@ class AppSettings extends ChangeNotifier {
   static const String defaultAiGuidePromptVersion = '';
   static const bool defaultConfirmDelete = true;
   static const String defaultGalleryFilter = 'all';
+  static const int defaultGalleryZoomTier = 0;
 
   /// 水印导出 JPEG 质量：95 原图质量 / 92 标准 / 85 省空间
   static const int defaultExportQuality = 92;
@@ -125,6 +126,8 @@ class AppSettings extends ChangeNotifier {
   int exportQuality = defaultExportQuality;
   String ptpClientGuid = '';
   String galleryFilter = defaultGalleryFilter;
+  int cameraGalleryZoomTier = defaultGalleryZoomTier;
+  int exportedGalleryZoomTier = defaultGalleryZoomTier;
 
   int? watermarkCardColorValue;
   int? watermarkTextColorValue;
@@ -344,6 +347,10 @@ class AppSettings extends ChangeNotifier {
           _readBool(m, 'tabletFilterViewPaged', false);
       galleryFilter =
           _normalizeGalleryFilter(_readString(m, 'galleryFilter', defaultGalleryFilter));
+      cameraGalleryZoomTier =
+          _readInt(m, 'cameraGalleryZoomTier', defaultGalleryZoomTier).clamp(0, 3);
+      exportedGalleryZoomTier =
+          _readInt(m, 'exportedGalleryZoomTier', defaultGalleryZoomTier).clamp(0, 3);
     } catch (_) {
       // 配置文件损坏：保持默认值
     } finally {
@@ -410,6 +417,8 @@ class AppSettings extends ChangeNotifier {
         'tabletWatermarkViewPaged': tabletWatermarkViewPaged,
         'tabletFilterViewPaged': tabletFilterViewPaged,
         'galleryFilter': galleryFilter,
+        'cameraGalleryZoomTier': cameraGalleryZoomTier,
+        'exportedGalleryZoomTier': exportedGalleryZoomTier,
         'liveViewFpsCap': liveViewFpsCap,
         'liveViewAutoStart': liveViewAutoStart,
         'liveViewShowFps': liveViewShowFps,
@@ -849,6 +858,22 @@ class AppSettings extends ChangeNotifier {
     _scheduleSave();
   }
 
+  void setCameraGalleryZoomTier(int tier) {
+    final clamped = tier.clamp(0, 3);
+    if (clamped == cameraGalleryZoomTier) return;
+    cameraGalleryZoomTier = clamped;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void setExportedGalleryZoomTier(int tier) {
+    final clamped = tier.clamp(0, 3);
+    if (clamped == exportedGalleryZoomTier) return;
+    exportedGalleryZoomTier = clamped;
+    notifyListeners();
+    _scheduleSave();
+  }
+
   /// 实时取景设置的批量更新入口（与 [updateWatermarkStyle] 同一套哨兵值写法）。
   void updateLiveView({
     Object? fpsCap = liveViewUnset,
@@ -1000,6 +1025,8 @@ class AppSettings extends ChangeNotifier {
     onboardingCompleted = defaultOnboardingCompleted;
     aiGuidePromptVersion = defaultAiGuidePromptVersion;
     galleryFilter = defaultGalleryFilter;
+    cameraGalleryZoomTier = defaultGalleryZoomTier;
+    exportedGalleryZoomTier = defaultGalleryZoomTier;
     L10n.syncWithLocale(const Locale('zh'));
     confirmDelete = defaultConfirmDelete;
     exportQuality = defaultExportQuality;
