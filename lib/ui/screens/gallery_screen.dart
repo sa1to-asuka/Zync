@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart' show Drag, VelocityTracker;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -138,7 +140,7 @@ class GalleryScreenState extends State<GalleryScreen>
   Offset _pinchFocal = Offset.zero;
   Offset _pinchStartMidpoint = Offset.zero;
   double _pinchProgress = 0.0;
-  double _pinchRubberScale = 1.0;
+  final _pinchRubberScale = ValueNotifier(1.0);
   double _settleStartProgress = 0.0;
   double _settleStartScale = 1.0;
   bool _settleCommit = false;
@@ -323,6 +325,7 @@ class GalleryScreenState extends State<GalleryScreen>
     _pinchSettleController.dispose();
     _pinchWindow.dispose();
     _pinchPaint.dispose();
+    _pinchRubberScale.dispose();
     _cameraEntranceController.dispose();
     _historyScrollController.dispose();
     _objectRemovedSub?.cancel();
@@ -813,6 +816,7 @@ class GalleryScreenState extends State<GalleryScreen>
       size: size,
       layoutFor: layoutFor,
       baseScroll: scroll,
+      startFocalY: focal.dy,
       anchor: anchor,
       anchorFractionY: fraction,
       anchorFocalOffsetY: offset,
@@ -832,7 +836,7 @@ class GalleryScreenState extends State<GalleryScreen>
     _zoomSession = null;
     _pinchWindow.value = (null, 0);
     _pinchProgress = 0.0;
-    _pinchRubberScale = 1.0;
+    _pinchRubberScale.value = 1.0;
     _pinchPaint.value++;
   }
 
@@ -997,7 +1001,7 @@ class GalleryScreenState extends State<GalleryScreen>
         ? 0.0
         : difference.abs() / (target.index - base).abs();
     final overshoot = _pinchZoom - bounded;
-    _pinchRubberScale = 1.0 - 0.09 * overshoot / (overshoot.abs() + 0.65);
+    _pinchRubberScale.value = 1.0 - 0.09 * overshoot / (overshoot.abs() + 0.65);
     _updatePinchWindow(target);
     _pinchPaint.value++;
   }
@@ -1023,7 +1027,7 @@ class GalleryScreenState extends State<GalleryScreen>
     final target = _pinchTarget;
     final shouldCommit =
         !cancelled && target != null && _pinchProgress >= _pinchCommitThreshold;
-    final hasMotion = target != null || _pinchRubberScale != 1.0;
+    final hasMotion = target != null || _pinchRubberScale.value != 1.0;
     if (shouldCommit) HapticFeedback.selectionClick();
     if (ZMotion.isDisabled(context) || !hasMotion) {
       _finishGalleryZoom(shouldCommit);
@@ -1039,7 +1043,7 @@ class GalleryScreenState extends State<GalleryScreen>
   void _startPinchSettle({required bool commit, required Duration duration}) {
     _settleCommit = commit;
     _settleStartProgress = _pinchProgress;
-    _settleStartScale = _pinchRubberScale;
+    _settleStartScale = _pinchRubberScale.value;
     final wasBusy = _zoomBusy;
     _isPinching = false;
     _pinchSettleActive = true;
@@ -1056,10 +1060,10 @@ class GalleryScreenState extends State<GalleryScreen>
       _settleCommit ? 1 : 0,
       t,
     )!;
-    _pinchRubberScale = lerpDouble(_settleStartScale, 1, t)!;
+    _pinchRubberScale.value = lerpDouble(_settleStartScale, 1, t)!;
     final base = _activeZoomTier.index;
     final target = _pinchTarget?.index ?? base;
-    final rubber = 1 - _pinchRubberScale;
+    final rubber = 1 - _pinchRubberScale.value;
     _pinchZoom =
         base +
         (target - base) * _pinchProgress +

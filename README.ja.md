@@ -17,7 +17,7 @@
 Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）の撮影から仕上げまでを一つの流れにまとめた、Flutter ＋ Kotlin/C++ 製のオープンソースフォトスタジオです。Wi-Fi PTP/IP（カメラ AP / LAN STA モード両対応）または USB OTG PTP でカメラと直接通信し、ライブビュー遠隔撮影、AI 構図コーチ、レジューム対応転送、カメラ内 `.NP3` ピクチャーコントロール 208 種＆クラウド 11 シーンサンプル、16-bit RAW・SpektraFilm 分光フィルム処理、オンデバイス AI レタッチ＆消去スタジオ（人物 14 項目ウェーブレット/468 点美肌、PatchMatch/LaMa マジック消去、ゆがみ補正、MODNet/BiRefNet FP16 切り抜き）、AI スマート補正、自由配置ウォーターマーク、JPG/NEF 混在コラージュまでを完結。メーカーアカウントや専用 SDK は一切不要です。
 
 - プロジェクト: <https://github.com/sa1to-asuka/Zync>
-- バージョン: `3.4.0`
+- バージョン: `3.4.1`
 - ライセンス: MIT
 - 主な対象プラットフォーム: Android（スマートフォン／タブレット 2 ペイン対応）
 - 対応言語: English / 简体中文 / 日本語
@@ -240,16 +240,16 @@ Android がインストールを拒否する場合:
 Zync は <https://github.com/sa1to-asuka/Zync/releases> を確認します。APK と SHA-256 ファイルを公開してください。
 
 ```text
-Zync-release-3.4.0.apk
-Zync-release-3.4.0-arm64-v8a.apk
-Zync-release-3.4.0-armeabi-v7a.apk
-Zync-release-3.4.0.apk.sha256
+Zync-release-3.4.1.apk
+Zync-release-3.4.1-arm64-v8a.apk
+Zync-release-3.4.1-armeabi-v7a.apk
+Zync-release-3.4.1.apk.sha256
 ```
 
 チェックサムファイルの形式:
 
 ```text
-<sha256>  Zync-release-3.4.0.apk
+<sha256>  Zync-release-3.4.1.apk
 ```
 
 アプリ内アップデーターはインストール前にチェックサムを検証し、一致しない場合はインストールを中止します。

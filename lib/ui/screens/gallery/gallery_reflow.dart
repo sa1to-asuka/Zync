@@ -33,13 +33,21 @@ class _GalleryReflowLayout {
               .clamp(0.0, double.infinity) {
     var top = padding.top;
     var start = 0;
+    var firstRow = 0;
     for (final count in counts) {
       final rows = (count + columns - 1) ~/ columns;
       final end =
           top + tier.headerHeight + rows * tile + (rows - 1) * tier.spacing;
-      sections.add((top: top, end: end, start: start, count: count));
+      sections.add((
+        top: top,
+        end: end,
+        start: start,
+        count: count,
+        firstRow: firstRow,
+      ));
       top = end + tier.sectionBottomGap;
       start += count;
+      firstRow += rows;
     }
   }
 
@@ -47,7 +55,8 @@ class _GalleryReflowLayout {
   final EdgeInsets padding;
   final int columns;
   final double tile;
-  final sections = <({double top, double end, int start, int count})>[];
+  final sections =
+      <({double top, double end, int start, int count, int firstRow})>[];
   double get stride => tile + tier.spacing;
 
   double clampScroll(double offset, double height) => offset.clamp(
@@ -86,31 +95,41 @@ class _GalleryReflowLayout {
     );
   }
 
-  Iterable<int> visibleItems(double scroll, double height) sync* {
-    for (var i = _firstSectionEndingAfter(scroll); i < sections.length; i++) {
-      final s = sections[i];
-      final gridTop = s.top + tier.headerHeight;
-      if (gridTop >= scroll + height) break;
-      if (s.end <= scroll || stride <= 0) continue;
-      final first = (((scroll - gridTop) / stride).floor() * columns).clamp(
-        0,
-        s.count,
-      );
-      final end =
-          ((((scroll + height - gridTop) / stride).floor() + 1) * columns)
-              .clamp(0, s.count);
-      for (var i = first; i < end; i++) {
-        yield s.start + i;
-      }
-    }
+  int rowOf(int index) {
+    final section = sections[sectionOf(index)];
+    return section.firstRow + (index - section.start) ~/ columns;
   }
 
-  Iterable<(int, double)> visibleHeaders(double scroll, double height) sync* {
+  // Index rows relative to the focal row so scrolling deep into a large
+  // collection doesn't make the entire grid travel across the viewport.
+  Map<int, _GalleryRow> visibleRows(double scroll, double height, int origin) {
+    final rows = <int, _GalleryRow>{};
+    if (stride <= 0) return rows;
     for (var i = _firstSectionEndingAfter(scroll); i < sections.length; i++) {
-      final top = sections[i].top;
-      if (top >= scroll + height) break;
-      if (top + tier.headerHeight > scroll) yield (i, top);
+      final section = sections[i];
+      if (section.top >= scroll + height) break;
+      final top = section.top + tier.headerHeight;
+      final first = math.max(0, ((scroll - top) / stride).floor());
+      for (var row = first; row * columns < section.count; row++) {
+        final y = top + row * stride;
+        if (y - (row == 0 ? tier.headerHeight : 0) >= scroll + height) break;
+        rows[section.firstRow + row - origin] = _GalleryRow(
+          top: y,
+          start: section.start + row * columns,
+          count: math.min(columns, section.count - row * columns),
+          header: row == 0 ? i : null,
+        );
+      }
     }
+    return rows;
+  }
+
+  // Continue the edge rows beyond the viewport for rows visible at only
+  // one endpoint. They enter/leave on the same grid rhythm as their peers.
+  double projectRow(Map<int, _GalleryRow> rows, int row, double scroll) {
+    if (rows.isEmpty) return scroll + padding.top + tier.headerHeight;
+    final edge = row < rows.keys.first ? rows.keys.first : rows.keys.last;
+    return rows[edge]!.top + (row - edge) * stride;
   }
 
   int _firstSectionEndingAfter(double y) {
@@ -162,6 +181,7 @@ class _GalleryZoomSession {
     required this.size,
     required this.layoutFor,
     required this.baseScroll,
+    required this.startFocalY,
     required this.anchor,
     required this.anchorFractionY,
     required this.anchorFocalOffsetY,
@@ -174,6 +194,7 @@ class _GalleryZoomSession {
   final double anchorFractionY;
   final double anchorFocalOffsetY;
   double baseScroll;
+  final double startFocalY;
 
   double scrollFor(GalleryZoomTier tier, double focalY) {
     final layout = layoutFor(tier);
@@ -251,19 +272,29 @@ class _GalleryScrollPosition extends ScrollPositionWithSingleContext {
   }
 }
 
-class _GalleryReflowTile {
-  const _GalleryReflowTile(
-    this.from,
-    this.to,
-    this.layoutSize, {
-    this.headerSide,
+class _GalleryRow {
+  const _GalleryRow({
+    required this.top,
+    required this.start,
+    required this.count,
+    this.header,
   });
+
+  final double top;
+  final int start;
+  final int count;
+  final int? header;
+}
+
+enum _GalleryFade { steady, incoming, outgoing, oldHeader, newHeader }
+
+class _GalleryReflowTile {
+  const _GalleryReflowTile(this.from, this.to, this.layoutSize, this.fade);
 
   final Rect from;
   final Rect to;
   final Size layoutSize;
-  // null = moves in both layouts. false/true = source/destination header.
-  final bool? headerSide;
+  final _GalleryFade fade;
 }
 
 /// The image and header widgets keep fixed constraints. Finger movement only
@@ -292,13 +323,15 @@ class _GalleryReflowFlow extends FlowDelegate {
     final destinationScroll = endScroll();
     final scroll = lerpDouble(startScroll, destinationScroll, t)!;
     final size = context.size;
+    final mix = Curves.easeInOut.transform(t);
     for (var i = 0; i < tiles.length; i++) {
       final tile = tiles[i];
-      final side = tile.headerSide;
-      final opacity = switch (side) {
-        false => 1.0 - ((t - 0.22) / 0.28).clamp(0.0, 1.0),
-        true => ((t - 0.50) / 0.28).clamp(0.0, 1.0),
-        null => 1.0,
+      final opacity = switch (tile.fade) {
+        _GalleryFade.steady => 1.0,
+        _GalleryFade.incoming => mix,
+        _GalleryFade.outgoing => 1.0 - mix,
+        _GalleryFade.oldHeader => (1.0 - 2 * mix).clamp(0.0, 1.0),
+        _GalleryFade.newHeader => (2 * mix - 1.0).clamp(0.0, 1.0),
       };
       if (opacity <= 0) continue;
       final top = lerpDouble(tile.from.top, tile.to.top, t)! - scroll;
@@ -307,7 +340,6 @@ class _GalleryReflowFlow extends FlowDelegate {
       final height = lerpDouble(tile.from.height, tile.to.height, t)!;
       if (top >= size.height ||
           top + height <= 0 ||
-          left >= size.width ||
           left + width <= 0 ||
           width <= 0 ||
           height <= 0) {
@@ -318,7 +350,14 @@ class _GalleryReflowFlow extends FlowDelegate {
         height / tile.layoutSize.height,
         1,
       )..setTranslationRaw(left, top, 0);
-      context.paintChild(i, transform: transform, opacity: opacity);
+      // The last columns in a dense overview enter much later than the
+      // first. Fade each over its own visible width, in either direction.
+      final visible = ((size.width - left) / width).clamp(0.0, 1.0);
+      context.paintChild(
+        i,
+        transform: transform,
+        opacity: math.min(opacity, visible),
+      );
     }
   }
 

@@ -102,19 +102,19 @@ class _Host extends StatelessWidget {
   }
 }
 
-/// 读取当前页 InteractiveViewer 的缩放倍数。
-double _scale(WidgetTester tester) => tester
-    .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
-    .transformationController!
-    .value
-    .getMaxScaleOnAxis();
+TransformationController _transformController(WidgetTester tester) => tester
+    .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+    .transformationController!;
+
+double _scale(WidgetTester tester) =>
+    _transformController(tester).value.getMaxScaleOnAxis();
 
 Future<void> _doubleTapAt(WidgetTester tester, Offset position) async {
   await tester.tapAt(position);
   await tester.pump(const Duration(milliseconds: 60));
   await tester.tapAt(position);
-  await tester.pump(const Duration(milliseconds: 60));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 260));
 }
 
 void main() {
@@ -290,6 +290,145 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('先横滑再加入第二指，能锁定当前照片并连续放大缩小', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+
+    final left = await tester.startGesture(const Offset(170, 400));
+    await left.moveBy(const Offset(-35, 0));
+    await left.moveBy(const Offset(-25, 0));
+    await tester.pump();
+    final right = await tester.startGesture(const Offset(230, 400));
+    await left.moveTo(const Offset(50, 400));
+    await right.moveTo(const Offset(290, 400));
+    await tester.pump();
+    expect(_scale(tester), closeTo(2, 0.05));
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
+    await right.moveTo(const Offset(220, 400));
+    await left.moveTo(const Offset(120, 400));
+    await tester.pump();
+    expect(_scale(tester), closeTo(1, 0.01));
+    await right.up();
+    await left.moveBy(const Offset(0, 170));
+    await left.up();
+    await _settle(tester, 15);
+    expect(find.text('1 / 2'), findsOneWidget);
+  });
+
+  testWidgets('放大后横向拖动只移动照片，双击还原后可翻页', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    const center = Offset(200, 400);
+    await _doubleTapAt(tester, center);
+    final controller = _transformController(tester);
+    final start = controller.value.getTranslation().x;
+    await tester.flingFrom(const Offset(350, 400), const Offset(-290, 0), 1200);
+    await _settle(tester, 18);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(controller.value.getTranslation().x, lessThan(start - 50));
+    await _doubleTapAt(tester, center);
+    await tester.flingFrom(const Offset(350, 400), const Offset(-290, 0), 1200);
+    await _settle(tester, 18);
+    expect(find.text('2 / 2'), findsOneWidget);
+  });
+
+  testWidgets('双指以触点为中心缩放，松开一指能继续平移，松手后可再次缩小', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    final controller = _transformController(tester);
+    const focus = Offset(160, 370);
+    final left = await tester.startGesture(focus.translate(-50, 0));
+    final right = await tester.startGesture(focus.translate(50, 0));
+    await left.moveBy(const Offset(-50, 0));
+    await right.moveBy(const Offset(50, 0));
+    await tester.pump();
+    expect(_scale(tester), closeTo(2, 0.02));
+    expect((controller.toScene(focus) - focus).distance, lessThan(1));
+    await right.up();
+    final x = controller.value.getTranslation().x;
+    await left.moveBy(const Offset(55, 0));
+    await tester.pump();
+    expect(controller.value.getTranslation().x, closeTo(x + 55, 1));
+    await left.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    final a = await tester.startGesture(const Offset(75, 400));
+    final b = await tester.startGesture(const Offset(325, 400));
+    await a.moveBy(const Offset(85, 0));
+    await b.moveBy(const Offset(-85, 0));
+    await a.up();
+    await b.up();
+    await _settle(tester, 10);
+    expect(_scale(tester), closeTo(1, 0.01));
+    expect(find.text('1 / 2'), findsOneWidget);
+  });
+
+  testWidgets('单击显隐工具栏，撤回下拉及系统取消均留在原图', (tester) async {
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    final center = tester.getCenter(find.byType(InteractiveViewer));
+    for (final visible in [false, true]) {
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byIcon(Icons.close), visible ? findsOneWidget : findsNothing);
+      expect(find.text('1 / 2'), visible ? findsOneWidget : findsNothing);
+    }
+    final pull = await tester.startGesture(center);
+    await pull.moveBy(const Offset(0, 170));
+    await tester.pump();
+    await pull.moveTo(center.translate(0, -5));
+    await pull.up();
+    await _settle(tester, 12);
+    expect(find.text('1 / 2'), findsOneWidget);
+    final drag = await tester.startGesture(center);
+    await drag.moveBy(const Offset(-250, 0));
+    await tester.pump();
+    await drag.cancel();
+    await _settle(tester, 12);
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
+  });
+
+  testWidgets('横图保持垂直居中，双击平滑放大且拖到边缘能立即反向', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    items.first.file.writeAsBytesSync(img.encodePng(img.Image(width: 120, height: 60)));
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    const center = Offset(200, 400);
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(_scale(tester), inExclusiveRange(1.0, 2.2));
+    await tester.pump(const Duration(milliseconds: 300));
+    final controller = _transformController(tester);
+    final finger = await tester.startGesture(center);
+    await finger.moveBy(const Offset(320, 260));
+    await tester.pump();
+    expect(controller.toScene(center).dy, closeTo(400, 0.1));
+    expect(controller.value.getTranslation().x, closeTo(0, 0.1));
+    await finger.moveBy(const Offset(-35, 0));
+    await tester.pump();
+    expect(controller.value.getTranslation().x, closeTo(-35, 0.1));
+    await finger.up();
+    await _settle(tester, 10);
+  });
+
   testWidgets('相机查看器可以一键导出当前这张', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -315,6 +454,15 @@ void main() {
     ));
     await _settle(tester, 20);
 
+    final first = await tester.startGesture(const Offset(160, 400));
+    final second = await tester.startGesture(const Offset(240, 400));
+    await first.moveBy(const Offset(-40, 0));
+    await second.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(_scale(tester), closeTo(2, 0.01));
+    await first.up();
+    await second.up();
+    await tester.pump(const Duration(milliseconds: 350));
     final exportButton = find.byIcon(Icons.download_outlined);
     expect(exportButton, findsOneWidget, reason: '相机大图应提供「导出这张」入口');
 

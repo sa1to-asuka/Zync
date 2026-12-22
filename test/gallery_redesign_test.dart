@@ -24,6 +24,28 @@ Uint8List _pngBytes() {
   return Uint8List.fromList(img.encodePng(image));
 }
 
+class _GalleryPaintProbe implements FlowPaintingContext {
+  _GalleryPaintProbe(this.size, this.flow);
+
+  @override
+  final Size size;
+  final Flow flow;
+  final opacityByKey = <Key?, double>{};
+
+  @override
+  int get childCount => flow.children.length;
+
+  @override
+  Size? getChildSize(int i) => flow.delegate
+      .getConstraintsForChild(i, BoxConstraints.tight(size))
+      .biggest;
+
+  @override
+  void paintChild(int i, {Matrix4? transform, double opacity = 1.0}) {
+    opacityByKey[flow.children[i].key] = opacity;
+  }
+}
+
 class _DatedDriver extends FakeDriver {
   _DatedDriver({this.storageInfo, required this.items})
     : super(payload: _pngBytes());
@@ -703,13 +725,13 @@ void main() {
     await _flushTimers(tester);
   });
 
-  testWidgets('双指跨档保持滚动锚点，回弹可中断且取消不提交档位', (tester) async {
+  Future<Finder> pumpZoomGrid(WidgetTester tester, int count) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final driver = _DatedDriver(
       items: List.generate(
-        160,
+        count,
         (i) => CameraFileItem(
           handle: i + 1,
           storageId: 1,
@@ -748,6 +770,70 @@ void main() {
       await tester.pump();
     }
     await tester.pump(const Duration(milliseconds: 550));
+    return grid;
+  }
+
+  testWidgets('过拉只放大照片，换列在同一格叠化，右侧新增列和末行独立淡入淡出', (tester) async {
+    final grid = await pumpZoomGrid(tester, 9);
+    final date = find.text('12月17日');
+    final card = find.byKey(const ValueKey('IMG_0009'));
+    final image = find
+        .descendant(of: card, matching: find.byType(Transform))
+        .first;
+    final dateRect = tester.getRect(date);
+    final cardRect = tester.getRect(card);
+    double scale() =>
+        tester.widget<Transform>(image).transform.getMaxScaleOnAxis();
+    final center = tester.getCenter(grid);
+    final left = await tester.startGesture(center.translate(-90, 0));
+    final right = await tester.startGesture(center.translate(90, 0));
+    Future<void> spread(double radius) async {
+      await left.moveTo(center.translate(-radius, 0));
+      await right.moveTo(center.translate(radius, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    await spread(135);
+    expect(tester.getRect(date), dateRect);
+    expect(tester.getRect(card), cardRect);
+    expect(scale(), inExclusiveRange(1.0, 1.10));
+    await spread(71);
+    final secondRow = find.byKey(const ValueKey(('reflow', 4)));
+    final replacement = find.byKey(const ValueKey(('reflow-in', 5)));
+    final newColumn = find.byKey(const ValueKey(('reflow-in', 4)));
+    final oldTail = find.byKey(const ValueKey(('reflow', 8)));
+    final rect = tester.getRect(secondRow);
+    expect(rect.left, closeTo(cardRect.left, 0.01));
+    expect(tester.getRect(replacement), rectMoreOrLessEquals(rect));
+    expect(tester.getRect(newColumn).left, greaterThan(300));
+    expect(tester.getRect(newColumn).top, lessThan(rect.top));
+    expect(tester.getRect(oldTail).top, greaterThan(rect.top));
+    expect(find.byKey(const ValueKey(('reflow-in', 0))), findsNothing);
+    double alpha(Finder tile) {
+      final overlay = find.byType(Flow);
+      final flow = tester.widget<Flow>(overlay);
+      final probe = _GalleryPaintProbe(tester.getSize(overlay), flow);
+      flow.delegate.paintChildren(probe);
+      return probe.opacityByKey[tester.widget(tile).key]!;
+    }
+
+    expect(alpha(secondRow), 1.0);
+    expect(alpha(replacement), inExclusiveRange(0.4, 0.6));
+    expect(alpha(newColumn), inExclusiveRange(0.3, 0.7));
+    expect(alpha(oldTail), closeTo(1 - alpha(replacement), 0.01));
+    await spread(78);
+    expect(alpha(newColumn), lessThan(0.3));
+    expect(alpha(oldTail), greaterThan(0.7));
+    await spread(90);
+    expect(find.byType(Flow), findsNothing);
+    expect(scale(), 1.0);
+    await left.up();
+    await right.up();
+    await _flushTimers(tester);
+  });
+
+  testWidgets('双指跨档保持滚动锚点，回弹可中断且取消不提交档位', (tester) async {
+    final grid = await pumpZoomGrid(tester, 160);
     final controller = tester.widget<CustomScrollView>(grid).controller!;
     controller.jumpTo(1450);
     await tester.pump();

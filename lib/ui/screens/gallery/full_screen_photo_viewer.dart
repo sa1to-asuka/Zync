@@ -42,6 +42,7 @@ class FullScreenPhotoViewer extends StatefulWidget {
 class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
   late final PageController _pageController;
   late int _currentIndex;
+  bool _showControls = true;
   final Set<String> _fullTried = {};
   final Map<String, PhotoMetadata> _parsedMetas = {};
 
@@ -417,28 +418,31 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
         children: [
           // 1. 暗房画布全屏滑动预览
           Positioned.fill(
-            child: PageView.builder(
-              controller: _pageController,
-              itemCount: totalCount,
-              onPageChanged: (idx) {
-                setState(() => _currentIndex = idx);
-                _preloadMetaForCurrent();
-              },
-              itemBuilder: (context, index) {
-                final file = widget.groups[index].primaryItem;
-                return _ZoomablePhoto(
-                  child: _buildPhotoWidget(
+            child: _ZoomablePhoto(
+              pages: _pageController,
+              onTap: () => setState(() => _showControls = !_showControls),
+              child: PageView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                controller: _pageController,
+                itemCount: totalCount,
+                onPageChanged: (idx) {
+                  setState(() => _currentIndex = idx);
+                  _preloadMetaForCurrent();
+                },
+                itemBuilder: (context, index) {
+                  final file = widget.groups[index].primaryItem;
+                  return _buildPhotoWidget(
                     file,
                     fit: BoxFit.contain,
                     isCurrent: index == _currentIndex,
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
 
           // 2. 顶部相机内编号/格式与关闭/参数按钮
-          Positioned(
+          if (_showControls) Positioned(
             top: MediaQuery.of(context).padding.top + 8,
             left: 12,
             right: 12,
@@ -522,7 +526,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
           ),
 
           // 3. 底部悬浮暗房操作坞 (EXIF 速览 + 快捷动作)
-          Positioned.fill(
+          if (_showControls) Positioned.fill(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;

@@ -257,6 +257,19 @@ extension _GalleryCards on GalleryScreenState {
     );
   }
 
+  // Only the image zooms inside the card's clip. Date labels, badges and
+  // selection borders stay in the original grid coordinate space.
+  Widget _elasticThumbnail(Widget image) {
+    return ValueListenableBuilder<double>(
+      valueListenable: _pinchRubberScale,
+      child: image,
+      builder: (context, scale, child) => Transform.scale(
+        scale: ZMotion.isDisabled(context) ? 1.0 : scale,
+        child: child,
+      ),
+    );
+  }
+
   /// Keep the real grid mounted. Only change the overlay's child list when
   /// the target tier or its visible window changes.
   Widget _buildPinchableGalleryBody<T>({
@@ -303,24 +316,13 @@ extension _GalleryCards on GalleryScreenState {
                     _zoomSession != null &&
                     target != null &&
                     target != currentTier;
-                final rubber = motion && !reflow;
                 return Stack(
                   fit: StackFit.expand,
                   children: [
                     // Preserve the scroll position and the grid's image state.
                     Opacity(
                       opacity: reflow ? 0 : 1,
-                      child: AnimatedBuilder(
-                        animation: rubber
-                            ? _pinchPaint
-                            : const AlwaysStoppedAnimation(0),
-                        child: IgnorePointer(ignoring: _zoomBusy, child: child),
-                        builder: (context, child) => Transform.scale(
-                          scale: rubber ? _pinchRubberScale : 1,
-                          origin: _pinchFocal - size.center(Offset.zero),
-                          child: child,
-                        ),
-                      ),
+                      child: IgnorePointer(ignoring: _zoomBusy, child: child),
                     ),
                     if (reflow)
                       IgnorePointer(
@@ -364,17 +366,50 @@ extension _GalleryCards on GalleryScreenState {
     final tiles = <_GalleryReflowTile>[];
     final children = <Widget>[];
 
-    void addHeader(int i, Rect start, Rect end, {bool? destination}) {
-      final useTarget = destination == true;
-      final section = (useTarget ? next : current)[i];
-      final tier = useTarget ? targetTier : currentTier;
-      final rect = useTarget ? end : start;
+    final anchor = session.anchor;
+    final alignTop =
+        anchor == null ||
+        (scroll == 0 &&
+            session.scrollFor(targetTier, session.startFocalY) == 0);
+    final sourceRows = from.visibleRows(
+      scroll,
+      size.height,
+      alignTop ? 0 : from.rowOf(anchor),
+    );
+    final targetRows = to.visibleRows(
+      endStart,
+      size.height + step,
+      alignTop ? 0 : to.rowOf(anchor),
+    );
+    final sourceItems = data.flatItemsFor(currentTier);
+    final targetItems = data.flatItemsFor(targetTier);
+
+    void addHeader(
+      int index,
+      double start,
+      double end, {
+      required bool incoming,
+      required bool shared,
+    }) {
+      final tier = incoming ? targetTier : currentTier;
+      final section = (incoming ? next : current)[index];
+      final height = tier.headerHeight;
+      Rect header(double y) => Rect.fromLTWH(0, y - height, size.width, height);
       tiles.add(
-        _GalleryReflowTile(start, end, rect.size, headerSide: destination),
+        _GalleryReflowTile(
+          header(start),
+          header(end),
+          Size(size.width, height),
+          shared
+              ? _GalleryFade.steady
+              : incoming
+              ? _GalleryFade.newHeader
+              : _GalleryFade.oldHeader,
+        ),
       );
       children.add(
         RepaintBoundary(
-          key: ValueKey(('reflow-header', destination, section.day)),
+          key: ValueKey(('reflow-header', incoming, section.day)),
           child: _buildDateSectionHeader(
             day: section.day,
             tier: tier,
@@ -387,70 +422,75 @@ extension _GalleryCards on GalleryScreenState {
       );
     }
 
-    final samePeriod = currentTier.granularity == targetTier.granularity;
-    final startHeaders = from.visibleHeaders(scroll, size.height);
-    final endHeaders = to.visibleHeaders(endStart, size.height + step);
-    Rect headerRect(double top, GalleryZoomTier tier) =>
-        Rect.fromLTWH(0, top, size.width, tier.headerHeight);
-    if (samePeriod) {
-      final indices = {
-        for (final (i, _) in startHeaders) i,
-        for (final (i, _) in endHeaders) i,
-      };
-      for (final i in indices) {
-        addHeader(
-          i,
-          headerRect(from.sections[i].top, currentTier),
-          headerRect(to.sections[i].top, targetTier),
-        );
-      }
-    } else {
-      for (final (i, top) in startHeaders) {
-        final end =
-            to.itemRect(current[i].startIndex)!.top - targetTier.headerHeight;
-        addHeader(
-          i,
-          headerRect(top, currentTier),
-          headerRect(end, targetTier),
-          destination: false,
-        );
-      }
-      for (final (i, top) in endHeaders) {
-        final start =
-            from.itemRect(next[i].startIndex)!.top - currentTier.headerHeight;
-        addHeader(
-          i,
-          headerRect(start, currentTier),
-          headerRect(top, targetTier),
-          destination: true,
-        );
-      }
+    // A slot follows its row and column, never the photo's new list index.
+    // Extra columns open in the space freed along the right edge.
+    Rect slot(_GalleryReflowLayout layout, double top, int col) {
+      return Rect.fromLTWH(
+        layout.padding.left + col * layout.stride,
+        top,
+        layout.tile,
+        layout.tile,
+      );
     }
 
-    final sourceVisible = from.visibleItems(scroll, size.height).toSet();
-    final indices = {
-      ...sourceVisible,
-      ...to.visibleItems(endStart, size.height + step),
-    };
-    for (final index in indices) {
-      final start = from.itemRect(index)!;
-      final end = to.itemRect(index)!;
-      final section = current[from.sectionOf(index)];
-      final useSource = sourceVisible.contains(index);
-      tiles.add(
-        _GalleryReflowTile(start, end, useSource ? start.size : end.size),
-      );
-      children.add(
-        RepaintBoundary(
-          key: ValueKey(('reflow', index)),
-          child: movingTile(
-            section.items[index - section.startIndex],
-            useSource ? currentTier : targetTier,
-          ),
-        ),
-      );
+    for (final row in {...sourceRows.keys, ...targetRows.keys}) {
+      final oldRow = sourceRows[row];
+      final newRow = targetRows[row];
+      final start = oldRow?.top ?? from.projectRow(sourceRows, row, scroll);
+      final end = newRow?.top ?? to.projectRow(targetRows, row, endStart);
+      final oldHeader = oldRow?.header;
+      final newHeader = newRow?.header;
+      final sameHeader =
+          currentTier.granularity == targetTier.granularity &&
+          oldHeader == newHeader;
+      if (oldHeader != null) {
+        addHeader(oldHeader, start, end, incoming: false, shared: sameHeader);
+      }
+      if (newHeader != null && !sameHeader) {
+        addHeader(newHeader, start, end, incoming: true, shared: false);
+      }
+      final columns = math.max(oldRow?.count ?? 0, newRow?.count ?? 0);
+      for (var col = 0; col < columns; col++) {
+        final oldIndex = oldRow != null && col < oldRow.count
+            ? oldRow.start + col
+            : null;
+        final newIndex = newRow != null && col < newRow.count
+            ? newRow.start + col
+            : null;
+        final first = slot(from, start, col);
+        final last = slot(to, end, col);
+        if (oldIndex != null) {
+          // Keep an opaque backing image during replacement. The incoming
+          // layer supplies the blend, avoiding a dip in brightness midway.
+          tiles.add(
+            _GalleryReflowTile(
+              first,
+              last,
+              first.size,
+              newIndex == null ? _GalleryFade.outgoing : _GalleryFade.steady,
+            ),
+          );
+          children.add(
+            RepaintBoundary(
+              key: ValueKey(('reflow', oldIndex)),
+              child: movingTile(sourceItems[oldIndex], currentTier),
+            ),
+          );
+        }
+        if (newIndex != null && newIndex != oldIndex) {
+          tiles.add(
+            _GalleryReflowTile(first, last, last.size, _GalleryFade.incoming),
+          );
+          children.add(
+            RepaintBoundary(
+              key: ValueKey(('reflow-in', newIndex)),
+              child: movingTile(targetItems[newIndex], targetTier),
+            ),
+          );
+        }
+      }
     }
-    return Flow(
+    return Flow.unwrapped(
       delegate: _GalleryReflowFlow(
         repaint: _pinchPaint,
         tiles: tiles,
@@ -1284,17 +1324,19 @@ extension _GalleryCards on GalleryScreenState {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ExportedMediaImage(
-                item: item,
-                fit: BoxFit.cover,
-                cacheWidth: tier.thumbCacheWidth,
-                showVideoOverlay: !isDense,
-                retryGeneration: _exportPreviewGeneration,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Icon(
-                    Icons.broken_image,
-                    size: isDense ? 14 : 28,
-                    color: zc.textSecondary,
+              _elasticThumbnail(
+                ExportedMediaImage(
+                  item: item,
+                  fit: BoxFit.cover,
+                  cacheWidth: tier.thumbCacheWidth,
+                  showVideoOverlay: !isDense,
+                  retryGeneration: _exportPreviewGeneration,
+                  errorBuilder: (_, __, ___) => Center(
+                    child: Icon(
+                      Icons.broken_image,
+                      size: isDense ? 14 : 28,
+                      color: zc.textSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -1462,10 +1504,12 @@ extension _GalleryCards on GalleryScreenState {
             fit: StackFit.expand,
             children: [
               // 核心缩略图展示 (铺满 1:1 正方形卡片)
-              _buildThumbnailImage(
-                group.primaryItem,
-                cacheWidth: tier.thumbCacheWidth,
-                isDense: isDense,
+              _elasticThumbnail(
+                _buildThumbnailImage(
+                  group.primaryItem,
+                  cacheWidth: tier.thumbCacheWidth,
+                  isDense: isDense,
+                ),
               ),
 
               if (isSelected) ColoredBox(color: zc.accent.withAlpha(48)),

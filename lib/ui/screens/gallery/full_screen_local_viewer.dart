@@ -28,6 +28,7 @@ class _FullScreenLocalImageViewerState
     extends State<FullScreenLocalImageViewer> {
   late final PageController _pageController;
   late int _currentIndex;
+  bool _showControls = true;
 
   /// 可删除的可变副本（widget.items 是只读快照）。
   late final List<ExportedMediaItem> _items;
@@ -212,19 +213,24 @@ class _FullScreenLocalImageViewerState
         children: [
           // 1. 暗房画布全屏滑动预览
           Positioned.fill(
-            child: PageView.builder(
-              controller: _pageController,
-              itemCount: totalCount,
-              onPageChanged: (idx) => setState(() => _currentIndex = idx),
-              itemBuilder: (context, index) {
-                final old = _items[index];
-                final item = ExportHistoryManager().items.where((e) {
-                      return e.mediaUri == old.mediaUri &&
-                          e.fileName == old.fileName;
-                    }).firstOrNull ??
-                    old;
-                return _ZoomablePhoto(
-                  child: ExportedMediaImage(
+            child: _ZoomablePhoto(
+              key: ValueKey(_items.length),
+              pages: _pageController,
+              onTap: () => setState(() => _showControls = !_showControls),
+              child: PageView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                controller: _pageController,
+                itemCount: totalCount,
+                onPageChanged: (idx) => setState(() => _currentIndex = idx),
+                itemBuilder: (context, index) {
+                  final old = _items[index];
+                  final item = ExportHistoryManager().items.where((e) {
+                        return e.mediaUri == old.mediaUri &&
+                            e.fileName == old.fileName;
+                      }).firstOrNull ??
+                      old;
+                  return ExportedMediaImage(
+                    key: ValueKey(item.mediaUri ?? item.file.path),
                     item: item,
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => Icon(
@@ -232,14 +238,14 @@ class _FullScreenLocalImageViewerState
                       color: dark.textTertiary,
                       size: 64,
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
 
           // 2. 顶部编号/总编号
-          Positioned(
+          if (_showControls) Positioned(
             top: MediaQuery.of(context).padding.top + 12,
             left: 0,
             right: 0,
@@ -269,7 +275,7 @@ class _FullScreenLocalImageViewerState
           ),
 
           // 3. 操作栏：宽屏（平板 / 横屏）竖排在右侧，窄屏保持底部横条
-          Positioned.fill(
+          if (_showControls) Positioned.fill(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
