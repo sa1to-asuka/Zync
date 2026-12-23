@@ -32,7 +32,8 @@ img.Image _photoLike(int w, int h) {
 
 Future<ui.Image> _toUiImage(img.Image frame) async {
   final codec = await ui.instantiateImageCodec(
-      Uint8List.fromList(img.encodePng(frame)));
+    Uint8List.fromList(img.encodePng(frame)),
+  );
   try {
     return (await codec.getNextFrame()).image;
   } finally {
@@ -65,7 +66,9 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-            const MethodChannel('plugins.flutter.io/path_provider'), null);
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
     AppSettings.instance.resetForTest();
     try {
       if (dir.existsSync()) dir.deleteSync(recursive: true);
@@ -173,7 +176,8 @@ void main() {
           weight: WatermarkFontWeight.black,
         );
         final borderPlain = await export(
-            template: WatermarkTemplate.darkGlassBlur);
+          template: WatermarkTemplate.darkGlassBlur,
+        );
         final borderThick = await export(
           template: WatermarkTemplate.darkGlassBlur,
           border: 2.0,
@@ -186,7 +190,14 @@ void main() {
           customLines: const ['© 2026 Zync'],
           customScale: 1.4,
         );
-        return [plain, typography, borderPlain, borderThick, customPlain, customLarge];
+        return [
+          plain,
+          typography,
+          borderPlain,
+          borderThick,
+          customPlain,
+          customLarge,
+        ];
       } finally {
         image.dispose();
       }
@@ -201,23 +212,23 @@ void main() {
 
   testWidgets('水印标量设置可持久化并归一化非法值', (tester) async {
     final s = AppSettings.instance;
-    s.updateWatermarkStyle(
-      cardColorValue: 0xFF123456,
-      textColorValue: 0xFFFFFFFF,
-      titleTextScale: 1.25,
-      metaTextScale: 9.0,
-      customLine1: '© 2026 Zync',
-      fontWeightIndex: 99,
-      opacity: 0.1,
-    );
-
-    expect(s.watermarkCardColorValue, 0xFF123456);
-    expect(s.watermarkTitleTextScale, 1.25);
-    expect(s.watermarkMetaTextScale, 1.5);
-    expect(s.watermarkFontWeightIndex, 0);
-    expect(s.watermarkOpacity, 0.5);
-
     await tester.runAsync(() async {
+      s.updateWatermarkStyle(
+        cardColorValue: 0xFF123456,
+        textColorValue: 0xFFFFFFFF,
+        titleTextScale: 1.25,
+        metaTextScale: 9.0,
+        customLine1: '© 2026 Zync',
+        fontWeightIndex: 99,
+        opacity: 0.1,
+      );
+
+      expect(s.watermarkCardColorValue, 0xFF123456);
+      expect(s.watermarkTitleTextScale, 1.25);
+      expect(s.watermarkMetaTextScale, 1.5);
+      expect(s.watermarkFontWeightIndex, 0);
+      expect(s.watermarkOpacity, 0.5);
+
       await s.save();
       s.resetForTest();
       await s.load();

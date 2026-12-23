@@ -2,9 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/gestures.dart' show Drag, VelocityTracker;
+import 'package:flutter/gestures.dart'
+    show
+        Drag,
+        PointerPanZoomEndEvent,
+        PointerPanZoomStartEvent,
+        PointerPanZoomUpdateEvent,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        VelocityTracker;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/scheduler.dart';
@@ -13,12 +22,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/constants/network_config.dart';
+import '../../core/constants/ptp_opcodes.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/app_log_manager.dart';
 import '../../core/utils/capture_date.dart';
 import '../../core/utils/exif_helper.dart';
 import '../../core/utils/lru_image_cache.dart';
 import '../../core/utils/raw_preview_extractor.dart';
+import '../../core/utils/raw_range_preview.dart';
+import '../../engine/transfer/camera_reads.dart';
+import 'gallery/photo_detail_controller.dart';
+import '../../engine/transfer/download_plan.dart';
 import '../../engine/transfer/download_manager.dart';
 import '../../engine/transfer/export_history_manager.dart';
 import '../../engine/transfer/shoot_and_transfer.dart';
@@ -26,6 +40,7 @@ import '../../l10n/l10n.dart';
 import '../../protocol/camera_driver.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../../protocol/nikon_driver.dart';
+import '../../protocol/ptp_ip_client.dart';
 import '../design/design.dart';
 import '../widgets/adaptive_layout.dart';
 import 'collage_screen.dart';
@@ -43,6 +58,7 @@ part 'gallery/gallery_modals.dart';
 part 'gallery/gallery_reflow.dart';
 part 'gallery/photo_fetch_helpers.dart';
 part 'gallery/zoomable_photo.dart';
+part 'gallery/detail_view.dart';
 
 class GalleryScreen extends StatefulWidget {
   final CameraDriver driver;
@@ -213,19 +229,42 @@ class GalleryScreenState extends State<GalleryScreen>
   StreamSubscription<CameraConnectionState>? _connSub;
   StreamSubscription<int>? _objectRemovedSub;
 
+  late int _appliedRevision;
+  Timer? _layoutDelay;
+  void _applyPreferences() {
+    final prefs = AppSettings.instance;
+    if (!mounted || _appliedRevision == prefs.galleryRevision) return;
+    if (_zoomBusy || _activePointers.isNotEmpty || _dragStartIndex != null) {
+      _layoutDelay?.cancel();
+      _layoutDelay = Timer(const Duration(milliseconds: 80), _applyPreferences);
+      return;
+    }
+    setState(() {
+      _appliedRevision = prefs.galleryRevision;
+      _activeFilter = _GalleryFilter.values.byName(prefs.activeFilter);
+      _cameraZoomTier = GalleryZoomTier.fromIndex(prefs.cameraTier);
+      _exportedZoomTier = GalleryZoomTier.fromIndex(prefs.localTier);
+      _selectedBaseNames.clear();
+      _selectedLocalFileNames.clear();
+      _isSelectionMode = _isLocalSelectionMode = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
-    final savedFilter = AppSettings.instance.galleryFilter;
+    _appliedRevision = AppSettings.instance.galleryRevision;
+    AppSettings.instance.addListener(_applyPreferences);
+    final savedFilter = AppSettings.instance.activeFilter;
     _activeFilter = _GalleryFilter.values.firstWhere(
       (f) => f.name == savedFilter,
       orElse: () => _GalleryFilter.all,
     );
     _cameraZoomTier = GalleryZoomTier.fromIndex(
-      AppSettings.instance.cameraGalleryZoomTier,
+      AppSettings.instance.cameraTier,
     );
     _exportedZoomTier = GalleryZoomTier.fromIndex(
-      AppSettings.instance.exportedGalleryZoomTier,
+      AppSettings.instance.localTier,
     );
 
     _pinchSettleController =
@@ -319,6 +358,8 @@ class GalleryScreenState extends State<GalleryScreen>
       if (!entry.value.isCompleted) entry.value.complete();
     }
     _thumbRetryDelays.clear();
+    AppSettings.instance.removeListener(_applyPreferences);
+    _layoutDelay?.cancel();
     _historyManager.removeListener(_onHistoryChanged);
     _scrollController.removeListener(_dismissCameraEntranceOnScroll);
     _cancelPinchFrame();
@@ -486,7 +527,10 @@ class GalleryScreenState extends State<GalleryScreen>
       Future<Uint8List> fetchFromCamera() async {
         Uint8List fetched;
         try {
-          fetched = await widget.driver.getThumbnail(file.handle);
+          fetched = await CameraReads.of(widget.driver).run(
+            'thumb:${file.storageId}:${file.handle}',
+            () => widget.driver.getThumbnail(file.handle),
+          );
         } catch (_) {
           return Uint8List(0);
         }
@@ -1621,7 +1665,11 @@ class GalleryScreenState extends State<GalleryScreen>
 
     var preview = await RawPreviewExtractor.extractEmbeddedJpeg(nefBytes);
     if (preview == null || preview.isEmpty) {
-      final thumb = await widget.driver.getThumbnail(raw.handle);
+      final thumb = await CameraReads.of(widget.driver).run(
+        'thumbnail:${raw.storageId}:${raw.captureDate}:'
+        '${raw.fileName}:${raw.size}',
+        () => widget.driver.getThumbnail(raw.handle),
+      );
       preview = thumb.isNotEmpty ? thumb : null;
     }
     if (!mounted) return;
@@ -1728,32 +1776,9 @@ class GalleryScreenState extends State<GalleryScreen>
   }
 
   Future<void> _handleExportSingle(CameraMediaGroup group) async {
-    List<CameraFileItem> filesToDownload = [];
-    if (group.isRawAndJpeg) {
-      final choice = await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: context.zc.surfaceElevated,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        builder: (ctx) => _buildExportFormatSheet(ctx, 1),
-      );
-      if (choice == null) return;
-      if (choice == 'both') {
-        if (group.rawItem != null) filesToDownload.add(group.rawItem!);
-        if (group.jpegItem != null) filesToDownload.add(group.jpegItem!);
-      } else {
-        if (group.jpegItem != null) filesToDownload.add(group.jpegItem!);
-      }
-    } else {
-      if (group.rawItem != null) filesToDownload.add(group.rawItem!);
-      if (group.jpegItem != null) filesToDownload.add(group.jpegItem!);
-      if (group.videoItem != null) filesToDownload.add(group.videoItem!);
-    }
-
-    if (filesToDownload.isNotEmpty) {
-      _showBlockingTransferDialog(filesToDownload);
-    }
+    final plan = await _chooseDownloadPlan(<CameraMediaGroup>[group]);
+    if (plan == null || plan.items.isEmpty) return;
+    _showBlockingTransferDialog(plan.items);
   }
 
   Future<void> _handleExport() async {
@@ -1762,54 +1787,18 @@ class GalleryScreenState extends State<GalleryScreen>
         .toList();
     if (selected.isEmpty) return;
 
-    final hasRawAndJpeg = selected.any((g) => g.isRawAndJpeg);
-    List<CameraFileItem> filesToDownload = [];
-
-    if (hasRawAndJpeg) {
-      final choice = await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: context.zc.surfaceElevated,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        builder: (ctx) => _buildExportFormatSheet(ctx, selected.length),
-      );
-
-      if (choice == null) return;
-
-      for (final g in selected) {
-        if (g.isRawAndJpeg) {
-          if (choice == 'both') {
-            if (g.rawItem != null) filesToDownload.add(g.rawItem!);
-            if (g.jpegItem != null) filesToDownload.add(g.jpegItem!);
-          } else {
-            if (g.jpegItem != null) filesToDownload.add(g.jpegItem!);
-          }
-        } else {
-          if (g.rawItem != null) filesToDownload.add(g.rawItem!);
-          if (g.jpegItem != null) filesToDownload.add(g.jpegItem!);
-          if (g.videoItem != null) filesToDownload.add(g.videoItem!);
-        }
-      }
-    } else {
-      for (final g in selected) {
-        if (g.rawItem != null) filesToDownload.add(g.rawItem!);
-        if (g.jpegItem != null) filesToDownload.add(g.jpegItem!);
-        if (g.videoItem != null) filesToDownload.add(g.videoItem!);
-      }
-    }
-
-    if (filesToDownload.isEmpty) return;
+    final plan = await _chooseDownloadPlan(selected);
+    if (plan == null || plan.items.isEmpty || !mounted) return;
 
     setState(() {
       _selectedBaseNames.clear();
       _isSelectionMode = false;
     });
 
-    widget.downloadManager.enqueueAll(filesToDownload);
+    widget.downloadManager.enqueueAll(plan.items);
     if (mounted) {
       _showTransferMessage(
-        context.l10n.galleryEnqueuedToast(filesToDownload.length),
+        context.l10n.galleryEnqueuedToast(plan.items.length),
       );
     }
   }

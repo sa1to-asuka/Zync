@@ -88,9 +88,10 @@ kotlin {
 }
 
 flutter {
-    source = if (file("S:/Zync").exists()) "S:/Zync" else "../.."
+    source = "../.."
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")

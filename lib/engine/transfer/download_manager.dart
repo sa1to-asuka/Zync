@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../../core/constants/ptp_opcodes.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/app_log_manager.dart';
@@ -10,69 +14,73 @@ import '../../l10n/l10n.dart';
 import '../../protocol/camera_driver.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../../protocol/ptp_ip_client.dart';
+import 'camera_reads.dart';
 import 'download_queue_store.dart';
 import 'export_history_manager.dart';
 import 'keep_alive_arbiter.dart';
+import 'transfer_metrics.dart';
 
-/// 单个下载任务状态
 enum DownloadTaskStatus {
   queued,
   downloading,
-  completed,
-  failed,
-  canceled,
-
-  /// 相机断线，等重连后自动续传。
+  paused,
   pausedWaitingReconnect,
+  failed,
+  completed,
+  canceled,
 }
 
-/// 媒体下载任务项
 class DownloadTask {
-  CameraFileItem fileItem;
-  DownloadTaskStatus status;
-  int downloadedBytes;
-  int totalBytes;
-  double progress; // 0.0 ~ 1.0
-  String? localPath;
-  String? error;
-  int retryCount;
-
-  /// 临时 `.part` 文件的绝对路径（重连 / 重启后续传要靠它定位已下载字节）。
-  String? partPath;
-
-  /// 同一次包围曝光 / 录像回传的任务共享，UI 按批次分组。
-  String? batchGroupId;
-
   DownloadTask({
     required this.fileItem,
     this.status = DownloadTaskStatus.queued,
     this.downloadedBytes = 0,
     required this.totalBytes,
-    this.progress = 0.0,
+    this.progress = 0,
     this.localPath,
     this.error,
     this.retryCount = 0,
     this.partPath,
     this.batchGroupId,
+    this.needsHandleRefresh = false,
   });
 
-  /// 跨会话稳定的身份：handle 会随重连变化，文件名 + 拍摄时间不会。
+  CameraFileItem fileItem;
+  DownloadTaskStatus status;
+  int downloadedBytes;
+  int totalBytes;
+  double progress;
+  String? localPath;
+  String? error;
+  int retryCount;
+  String? partPath;
+  String? batchGroupId;
+  bool cancelRequested = false;
+  bool needsHandleRefresh = false;
+
   String get id => DownloadQueueEntry.buildId(
-        storageId: fileItem.storageId,
-        fileName: fileItem.fileName,
-        captureDate: fileItem.captureDate,
-      );
+    storageId: fileItem.storageId,
+    fileName: fileItem.fileName,
+    captureDate: fileItem.captureDate,
+    sizeBytes: totalBytes,
+  );
 
   bool get isPending =>
       status == DownloadTaskStatus.queued ||
       status == DownloadTaskStatus.downloading ||
+      status == DownloadTaskStatus.paused ||
       status == DownloadTaskStatus.pausedWaitingReconnect;
+
+  bool get isCancelable =>
+      status == DownloadTaskStatus.queued ||
+      status == DownloadTaskStatus.paused ||
+      status == DownloadTaskStatus.pausedWaitingReconnect ||
+      status == DownloadTaskStatus.failed ||
+      status == DownloadTaskStatus.downloading;
 }
 
-/// 传输保活状态：决定是否显示 / 如何显示前台服务通知。
 enum TransferKeepAliveState { none, active, paused }
 
-/// 检查前 128KB 是否含 JPEG 的 EXIF 标记（APP1 "Exif\0\0"），用于导出诊断日志。
 bool bytesContainExifMarker(List<int> bytes) {
   const marker = <int>[0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
   final limit = bytes.length - marker.length;
@@ -89,7 +97,6 @@ bool bytesContainExifMarker(List<int> bytes) {
   return false;
 }
 
-/// 导出诊断：把原图是否带 EXIF 写进应用日志，便于定位「相册看不到拍摄参数」。
 void logExportExifPresence(File file, String fileName) {
   try {
     final raf = file.openSync();
@@ -107,8 +114,6 @@ void logExportExifPresence(File file, String fileName) {
   }
 }
 
-/// 由队列状态推导保活状态（纯函数，便于单测）：
-/// 队列清空 → none；有未完成任务且暂停 → paused；否则 → active。
 TransferKeepAliveState transferKeepAliveState({
   required int queued,
   required int downloading,
@@ -118,117 +123,180 @@ TransferKeepAliveState transferKeepAliveState({
   return paused ? TransferKeepAliveState.paused : TransferKeepAliveState.active;
 }
 
-/// 4MB 分块流式媒体下载管理器
-/// 低电量保护状态机 (Hysteresis +5%) 与指数退避重试策略
+typedef TransferStorageSpaceProvider = Future<int> Function();
+typedef TransferSavedLengthProvider = Future<int?> Function(String target);
+typedef TransferSavedDelete = Future<bool> Function(String target);
+typedef TransferSaveMedia = Future<String?> Function(
+  String sourcePath,
+  String fileName, {
+  String? subDir,
+});
+typedef TransferRetryDelay = Future<void> Function(Duration duration);
+typedef TransferCompletionNotifier = Future<void> Function({
+  required String title,
+  required String message,
+});
+
+const int _transferChunkBytes = 512 * 1024;
+const int _storageReserveBytes = 32 * 1024 * 1024;
+
+/// One serial, resumable camera transfer queue.
+///
+/// Every camera read goes through [CameraReads], so a preview cannot overlap a
+/// formal media transfer on the same PTP transport. A task only becomes
+/// completed after both the temporary and saved files match the declared size.
 class DownloadManager extends ChangeNotifier {
+  DownloadManager({
+    required this.driver,
+    DateTime Function()? clock,
+    TransferStorageSpaceProvider? storageSpaceProvider,
+    TransferSaveMedia? saveMedia,
+    TransferSavedLengthProvider? savedLengthProvider,
+    TransferSavedDelete? savedDelete,
+    TransferRetryDelay? retryDelay,
+    TransferCompletionNotifier? completionNotifier,
+    Future<Directory> Function()? tempDirectoryProvider,
+    this.retryBackoff = const <Duration>[
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+      Duration(seconds: 10),
+      Duration(seconds: 30),
+    ],
+  }) : _clock = clock ?? DateTime.now,
+       _storageSpaceProvider =
+           storageSpaceProvider ?? CameraNativeBridge.availableStorageBytes,
+       _saveMedia = saveMedia ?? CameraNativeBridge.saveMediaToGallery,
+       _savedLengthProvider =
+           savedLengthProvider ?? CameraNativeBridge.savedMediaLength,
+       _savedDelete = savedDelete ?? CameraNativeBridge.deleteMedia,
+       _retryDelay =
+           retryDelay ?? ((duration) => Future<void>.delayed(duration)),
+       _completionNotifier =
+           completionNotifier ??
+           (({required title, required message}) =>
+               CameraNativeBridge.notifyTransferComplete(
+                 title: title,
+                 message: message,
+               )),
+       _tempDirectoryProvider =
+           tempDirectoryProvider ?? _defaultTempDirectoryProvider;
+
   final CameraDriver driver;
-  final List<DownloadTask> _tasks = [];
-  bool _isProcessing = false;
+  final DateTime Function() _clock;
+  final TransferStorageSpaceProvider _storageSpaceProvider;
+  final TransferSaveMedia _saveMedia;
+  final TransferSavedLengthProvider _savedLengthProvider;
+  final TransferSavedDelete _savedDelete;
+  final TransferRetryDelay _retryDelay;
+  final TransferCompletionNotifier _completionNotifier;
+  final Future<Directory> Function() _tempDirectoryProvider;
+  final List<Duration> retryBackoff;
 
-  /// 队列持久化（可不接：单测与某些页面只需要内存队列）。
+  final List<DownloadTask> _tasks = <DownloadTask>[];
+  final TransferRateTracker _rate = TransferRateTracker();
   DownloadQueueStore? _store;
-
-  /// 当前正在执行的批次（包围曝光 / 焦点堆叠），用于给任务打组。
+  bool _isProcessing = false;
+  bool _disposed = false;
+  Future<void>? _resumeFuture;
+  bool _wasWorking = false;
+  int _completedSinceWork = 0;
+  bool _interruptedSinceWork = false;
   String? _activeBatchId;
 
-  // ----------------------------------------------------
-  // 低电量保护状态机
-  // ----------------------------------------------------
-  // 低电量保护参数统一来自 AppSettings，避免设置页改了但传输不生效
-  bool get _powerProtectionEnabled =>
-      AppSettings.instance.powerProtectionEnabled;
-  int get _lowPowerThreshold => AppSettings.instance.powerThreshold;
   bool _isPowerPaused = false;
   bool _isManualPaused = false;
   String _powerPauseReason = '';
+  Future<void>? _powerCheck;
 
-  DownloadManager({required this.driver});
-
-  // ----------------------------------------------------
-  // 传输保活前台服务同步
-  // ----------------------------------------------------
-  // 进度回调非常频繁，通知最多每 500ms 刷新一次；状态切换（开始 / 暂停 / 结束）不节流。
   static const Duration _keepAliveThrottle = Duration(milliseconds: 500);
   static const String _keepAliveKey = 'transfer';
   DateTime _lastKeepAliveSync = DateTime.fromMillisecondsSinceEpoch(0);
   TransferKeepAliveState _keepAliveState = TransferKeepAliveState.none;
 
-  /// 唯一同步点：所有队列变化都经由这里驱动保活仲裁，
-  /// 因此「边拍边传」与手动批量下载都被自动覆盖，无需各自埋点。
+  bool get _powerProtectionEnabled =>
+      AppSettings.instance.powerProtectionEnabled;
+  int get _lowPowerThreshold => AppSettings.instance.powerThreshold;
+  bool get _notifyDownloads => AppSettings.instance.notifyDownloads;
+
   @override
   void notifyListeners() {
+    if (_disposed) return;
     _syncTransferKeepAlive();
-    _store?.scheduleSave(_snapshotForStore());
+    _store?.scheduleSave(_snapshotForStore(), manualPaused: _isManualPaused);
     super.notifyListeners();
   }
 
-  /// 只持久化「还会继续」的任务：已完成 / 已取消的重启后没有意义，
-  /// 而且已经交给 MediaStore 的条目重新入队会生成重复副本。
-  List<DownloadQueueEntry> _snapshotForStore() {
-    return _tasks
-        .where((t) =>
-            t.status != DownloadTaskStatus.completed &&
-            t.status != DownloadTaskStatus.canceled)
+  List<DownloadQueueEntry> _snapshotForStore() => _tasks
+      .where(
+        (task) =>
+            task.status != DownloadTaskStatus.completed &&
+            task.status != DownloadTaskStatus.canceled,
+      )
+      .map(_toEntry)
+      .toList(growable: false);
+
+  Future<void> _persistCompletedTask(DownloadTask completed) async {
+    final store = _store;
+    if (store == null) return;
+    final remaining = _tasks
+        .where(
+          (task) =>
+              !identical(task, completed) &&
+              task.status != DownloadTaskStatus.completed &&
+              task.status != DownloadTaskStatus.canceled,
+        )
         .map(_toEntry)
         .toList(growable: false);
+    await store.save(remaining, manualPaused: _isManualPaused);
   }
 
   DownloadQueueEntry _toEntry(DownloadTask task) => DownloadQueueEntry(
-        id: task.id,
-        storageId: task.fileItem.storageId,
-        handle: task.fileItem.handle,
-        fileName: task.fileItem.fileName,
-        captureDate: task.fileItem.captureDate,
-        sizeBytes: task.totalBytes,
-        isRaw: task.fileItem.isRaw,
-        isVideo: task.fileItem.isVideo,
-        tempPartPath: task.partPath ?? '',
-        targetPath: task.localPath ?? '',
-        bytesTransferred: task.downloadedBytes,
-        status: _statusToQueue(task.status),
-        batchGroupId: task.batchGroupId,
-        lastError: task.error,
-      );
+    id: task.id,
+    storageId: task.fileItem.storageId,
+    handle: task.fileItem.handle,
+    fileName: task.fileItem.fileName,
+    captureDate: task.fileItem.captureDate,
+    sizeBytes: task.totalBytes,
+    isRaw: task.fileItem.isRaw,
+    isVideo: task.fileItem.isVideo,
+    tempPartPath: task.partPath ?? '',
+    targetPath: task.localPath ?? '',
+    bytesTransferred: task.downloadedBytes,
+    status: _statusToQueue(task.status),
+    batchGroupId: task.batchGroupId,
+    lastError: task.error,
+  );
 
-  static DownloadQueueStatus _statusToQueue(DownloadTaskStatus s) {
-    switch (s) {
-      case DownloadTaskStatus.queued:
-        return DownloadQueueStatus.queued;
-      case DownloadTaskStatus.downloading:
-        return DownloadQueueStatus.downloading;
-      case DownloadTaskStatus.pausedWaitingReconnect:
-        return DownloadQueueStatus.pausedWaitingReconnect;
-      case DownloadTaskStatus.failed:
-        return DownloadQueueStatus.failed;
-      case DownloadTaskStatus.completed:
-        return DownloadQueueStatus.completed;
-      case DownloadTaskStatus.canceled:
-        return DownloadQueueStatus.canceled;
-    }
-  }
+  static DownloadQueueStatus _statusToQueue(DownloadTaskStatus status) =>
+      switch (status) {
+        DownloadTaskStatus.queued => DownloadQueueStatus.queued,
+        DownloadTaskStatus.downloading => DownloadQueueStatus.downloading,
+        DownloadTaskStatus.paused => DownloadQueueStatus.paused,
+        DownloadTaskStatus.pausedWaitingReconnect =>
+          DownloadQueueStatus.pausedWaitingReconnect,
+        DownloadTaskStatus.failed => DownloadQueueStatus.failed,
+        DownloadTaskStatus.completed => DownloadQueueStatus.completed,
+        DownloadTaskStatus.canceled => DownloadQueueStatus.canceled,
+      };
 
-  static DownloadTaskStatus _statusFromQueue(DownloadQueueStatus s) {
-    switch (s) {
-      case DownloadQueueStatus.queued:
-        return DownloadTaskStatus.queued;
-      case DownloadQueueStatus.downloading:
-        return DownloadTaskStatus.queued;
-      case DownloadQueueStatus.pausedWaitingReconnect:
-        return DownloadTaskStatus.pausedWaitingReconnect;
-      case DownloadQueueStatus.failed:
-        return DownloadTaskStatus.failed;
-      case DownloadQueueStatus.completed:
-        return DownloadTaskStatus.completed;
-      case DownloadQueueStatus.canceled:
-        return DownloadTaskStatus.canceled;
-    }
-  }
+  static DownloadTaskStatus _statusFromQueue(DownloadQueueStatus status) =>
+      switch (status) {
+        DownloadQueueStatus.queued => DownloadTaskStatus.queued,
+        DownloadQueueStatus.downloading => DownloadTaskStatus.queued,
+        DownloadQueueStatus.paused => DownloadTaskStatus.paused,
+        DownloadQueueStatus.pausedWaitingReconnect =>
+          DownloadTaskStatus.pausedWaitingReconnect,
+        DownloadQueueStatus.failed => DownloadTaskStatus.failed,
+        DownloadQueueStatus.completed => DownloadTaskStatus.completed,
+        DownloadQueueStatus.canceled => DownloadTaskStatus.canceled,
+      };
 
   void _syncTransferKeepAlive() {
+    final waiting = queuedCount + pausedCount + waitingReconnectCount;
     final next = transferKeepAliveState(
-      queued: queuedCount,
+      queued: waiting,
       downloading: activeCount,
-      paused: isPaused,
+      paused: isPaused || pausedCount > 0,
     );
     final isTransition = next != _keepAliveState;
     if (!isTransition &&
@@ -243,221 +311,411 @@ class DownloadManager extends ChangeNotifier {
     if (next == TransferKeepAliveState.none) {
       if (previous != TransferKeepAliveState.none) {
         arbiter.release(_keepAliveKey);
+        final hasFreshCompletion = _completedSinceWork > 0;
+        _completedSinceWork = 0;
+        if (_wasWorking &&
+            hasFreshCompletion &&
+            !_interruptedSinceWork &&
+            _notifyDownloads &&
+            !isPaused) {
+          unawaited(
+            _completionNotifier(
+              title: L10n.current.transferCompleteTitle,
+              message: L10n.current.transferFinished,
+            ),
+          );
+        }
       }
+      _wasWorking = false;
       return;
     }
     if (previous == TransferKeepAliveState.none) {
-      final lang = L10n.current.localeName;
+      _completedSinceWork = 0;
+      _interruptedSinceWork = false;
+      _rate.clear();
+    }
+    _wasWorking = true;
+    if (previous == TransferKeepAliveState.none) {
       arbiter.acquire(
         _keepAliveKey,
-        title: EngineL10n.transferKeepAliveTitle(lang),
+        title: EngineL10n.transferKeepAliveTitle(L10n.current.localeName),
       );
     }
     arbiter.update(
       _keepAliveKey,
-      completed: completedCount,
-      total: _tasks.length,
+      completed: transferredBytes,
+      total: totalTransferBytes,
       paused: next == TransferKeepAliveState.paused,
     );
   }
 
-  /// 整体进度 0..1（传输入口的进度徽标用）。
+  int get transferredBytes => _tasks
+      .where((task) => task.status != DownloadTaskStatus.canceled)
+      .fold<int>(
+        0,
+        (sum, task) =>
+            sum +
+            mathMin(
+              task.downloadedBytes,
+              task.totalBytes < 0 ? 0 : task.totalBytes,
+            ),
+      );
+
+  int get totalTransferBytes => _tasks
+      .where((task) => task.status != DownloadTaskStatus.canceled)
+      .fold<int>(
+        0,
+        (sum, task) => sum + (task.totalBytes < 0 ? 0 : task.totalBytes),
+      );
+
   double get progress {
-    if (_tasks.isEmpty) return 0;
-    final done =
-        _tasks.where((t) => t.status == DownloadTaskStatus.completed).length;
-    return done / _tasks.length;
+    final total = totalTransferBytes;
+    if (total <= 0) {
+      final count = totalCount;
+      if (count == 0) return 0;
+      return completedCount / count;
+    }
+    return (transferredBytes / total).clamp(0.0, 1.0);
   }
 
-  /// 未结束任务数（排队 + 下载中 + 等待重连 + 失败），用于入口徽标。
-  int get pendingCount => _tasks
-      .where((t) =>
-          t.status == DownloadTaskStatus.queued ||
-          t.status == DownloadTaskStatus.downloading ||
-          t.status == DownloadTaskStatus.pausedWaitingReconnect ||
-          t.status == DownloadTaskStatus.failed)
-      .length;
+  double get bytesPerSecond =>
+      isPaused || activeCount == 0 ? 0 : _rate.bytesPerSecondAt(_clock());
 
-  /// 等待重连续传的任务数。
+  Duration? get remainingTime {
+    final remaining = totalTransferBytes - transferredBytes;
+    if (remaining <= 0) return Duration.zero;
+    if (isPaused || activeCount == 0) return null;
+    return _rate.remainingAt(
+      totalBytes: totalTransferBytes,
+      transferredBytes: transferredBytes,
+      at: _clock(),
+    );
+  }
+
+  int get pendingCount => _tasks.where((task) => task.isPending).length;
+
   int get waitingReconnectCount => _tasks
-      .where((t) => t.status == DownloadTaskStatus.pausedWaitingReconnect)
+      .where((task) => task.status == DownloadTaskStatus.pausedWaitingReconnect)
       .length;
 
-  /// 设置了持久化后，启动时把上次没传完的队列接回来。
-  ///
-  /// `.part` 的真实长度是唯一可信的进度来源：App 被强杀时内存里的
-  /// `downloadedBytes` 一定比磁盘上的字节多。
   Future<void> attachStore(DownloadQueueStore store) async {
     _store = store;
-    final entries = await store.load();
-    if (entries.isEmpty) return;
-
+    final restored = await store.loadState();
+    _isManualPaused = restored.manualPaused;
+    if (restored.entries.isEmpty) return;
     final connected = driver.isConnected;
-    for (final entry in entries) {
-      if (_tasks.any((t) => t.id == entry.id)) continue;
+    for (final entry in restored.entries) {
+      if (_tasks.any((task) => task.id == entry.id)) continue;
       var actual = await _fileLength(entry.tempPartPath);
-      final reconciled =
-          reconcilePartWithDisk(entry, actual, isConnected: connected);
       if (actual != null &&
           entry.sizeBytes > 0 &&
           actual > entry.sizeBytes &&
           entry.tempPartPath.isNotEmpty) {
-        // 长度超出预期的 .part 一定是坏的，留着会让续传写进一个错位的文件。
         try {
           await File(entry.tempPartPath).delete();
         } catch (_) {}
         actual = null;
       }
-
-      final task = DownloadTask(
-        fileItem: CameraFileItem(
-          handle: entry.handle,
-          storageId: entry.storageId,
-          format: entry.isRaw ? 0xB101 : 0,
-          size: entry.sizeBytes,
-          fileName: entry.fileName,
-          captureDate: entry.captureDate,
-        ),
-        totalBytes: entry.sizeBytes,
-        downloadedBytes: reconciled.bytesTransferred,
-        status: _statusFromQueue(reconciled.status),
-        partPath: entry.tempPartPath.isEmpty ? null : entry.tempPartPath,
-        batchGroupId: entry.batchGroupId,
-        error: reconciled.lastError,
+      final reconciled = reconcilePartWithDisk(
+        entry,
+        actual,
+        isConnected: connected,
       );
-      _tasks.add(task);
+      final restoredStatus = _statusFromQueue(reconciled.status);
+      _tasks.add(
+        DownloadTask(
+          fileItem: CameraFileItem(
+            handle: entry.handle,
+            storageId: entry.storageId,
+            format: entry.isRaw ? 0xB101 : 0,
+            size: entry.sizeBytes,
+            fileName: entry.fileName,
+            captureDate: entry.captureDate,
+          ),
+          totalBytes: entry.sizeBytes,
+          downloadedBytes: reconciled.bytesTransferred,
+          status: restoredStatus,
+          partPath: entry.tempPartPath.isEmpty ? null : entry.tempPartPath,
+          batchGroupId: entry.batchGroupId,
+          error: reconciled.lastError,
+          // Object handles belong to one PTP session. A task restored from
+          // disk must always be rebound before its first range request.
+          needsHandleRefresh:
+              restoredStatus != DownloadTaskStatus.completed &&
+              restoredStatus != DownloadTaskStatus.canceled,
+        ),
+      );
     }
-
     notifyListeners();
-    if (connected && !isPaused) _processQueue();
+    if (connected) {
+      unawaited(resumeAfterReconnect());
+    }
   }
 
-  /// 相机掉线：把还没传完的任务挂起，等重连后续传，而不是判失败。
   void pauseForReconnect() {
     var changed = false;
-    for (final t in _tasks) {
-      if (t.status == DownloadTaskStatus.queued ||
-          t.status == DownloadTaskStatus.downloading) {
-        t.status = DownloadTaskStatus.pausedWaitingReconnect;
+    for (final task in _tasks) {
+      if (task.status == DownloadTaskStatus.completed ||
+          task.status == DownloadTaskStatus.canceled) {
+        continue;
+      }
+      if (task.status == DownloadTaskStatus.queued ||
+          task.status == DownloadTaskStatus.downloading) {
+        task.status = DownloadTaskStatus.pausedWaitingReconnect;
+        changed = true;
+      }
+      if (!task.needsHandleRefresh) {
+        // PTP object handles are scoped to a camera session. This includes
+        // tasks the user paused individually: disconnecting and reconnecting
+        // changes their handles even though their paused status must survive.
+        task.needsHandleRefresh = true;
         changed = true;
       }
     }
-    if (changed) notifyListeners();
+    if (changed) {
+      _markTransferInterrupted();
+      notifyListeners();
+    }
   }
 
-  /// 重连成功：重新绑定 ObjectHandle，然后把队列跑起来。
-  ///
-  /// 重连会换掉整个 PTP 会话，旧 handle 可能指向别的文件，
-  /// 因此必须先用 `listObjectHandles + getObjectInfo` 建索引再匹配。
-  Future<void> resumeAfterReconnect() async {
-    final waiting = _tasks
-        .where((t) => t.status == DownloadTaskStatus.pausedWaitingReconnect)
+  Future<void> resumeAfterReconnect() {
+    final running = _resumeFuture;
+    if (running != null) return running;
+    final future = _resumeAfterReconnect();
+    _resumeFuture = future;
+    return future.whenComplete(() {
+      if (identical(_resumeFuture, future)) _resumeFuture = null;
+    });
+  }
+
+  Future<void> _resumeAfterReconnect() async {
+    final refreshable = _tasks
+        .where(
+          (task) =>
+              task.needsHandleRefresh &&
+              task.status != DownloadTaskStatus.failed &&
+              task.status != DownloadTaskStatus.completed &&
+              task.status != DownloadTaskStatus.canceled,
+        )
         .toList(growable: false);
-    if (waiting.isEmpty) {
-      if (!isPaused) _processQueue();
+    if (refreshable.isEmpty) {
+      if (!isPaused) unawaited(_processQueue());
       return;
     }
     if (!driver.isConnected) return;
 
-    final byStorage = <int, List<CameraFileItem>>{};
-    for (final storageId in waiting.map((t) => t.fileItem.storageId).toSet()) {
+    final byStorage = <int, List<CameraFileItem>?>{};
+    for (final storageId
+        in refreshable.map((task) => task.fileItem.storageId).toSet()) {
+      if (!driver.isConnected) break;
       byStorage[storageId] = await _indexStorage(storageId);
     }
 
-    for (final task in waiting) {
-      final entry = _toEntry(task);
-      final candidates = byStorage[task.fileItem.storageId] ?? const [];
-      final handle = matchHandleFor(entry, candidates);
-      if (handle == null) {
-        task.status = DownloadTaskStatus.failed;
-        task.error = '重连后相机端已找不到该文件，可能已被删除或换卡';
+    for (final task in refreshable) {
+      final candidates = byStorage[task.fileItem.storageId];
+      if (candidates == null) {
+        // The storage index itself failed (camera busy, disconnect during the
+        // scan, etc.). Keep the old part and status for a later retry rather
+        // than declaring the source file missing.
+        if (task.status == DownloadTaskStatus.queued) {
+          task.status = DownloadTaskStatus.pausedWaitingReconnect;
+        }
+        task.error = L10n.current.sourceIssue;
         continue;
       }
-      final renewed =
-          candidates.firstWhere((c) => c.handle == handle);
+      final entry = _toEntry(task);
+      final handle = matchHandleFor(entry, candidates);
+      if (handle == null) {
+        task.error = L10n.current.sourceIssue;
+        if (task.status != DownloadTaskStatus.paused) {
+          task.status = DownloadTaskStatus.failed;
+        }
+        continue;
+      }
+      final renewed = candidates.firstWhere(
+        (candidate) => candidate.handle == handle,
+      );
       task.fileItem = renewed;
       task.totalBytes = renewed.size > 0 ? renewed.size : task.totalBytes;
-      task.status = DownloadTaskStatus.queued;
+      task.needsHandleRefresh = false;
+      if (task.status == DownloadTaskStatus.pausedWaitingReconnect) {
+        task.status = DownloadTaskStatus.queued;
+      }
       task.error = null;
       task.retryCount = 0;
     }
-
     notifyListeners();
-    if (!isPaused) _processQueue();
+    if (!isPaused) unawaited(_processQueue());
   }
 
-  /// 读取一个存储卷的对象索引。相机端对象可能上万，只取有需要的分组，
-  /// 并限制上限避免重连后卡在一个巨大的列表上。
-  Future<List<CameraFileItem>> _indexStorage(int storageId) async {
+  Future<List<CameraFileItem>?> _indexStorage(int storageId) async {
     const maxObjects = 4000;
     try {
       final handles = await driver.listObjectHandles(storageId);
+      if (!driver.isConnected) return null;
       final result = <CameraFileItem>[];
-      for (final h in handles.take(maxObjects)) {
-        final info = await driver.getObjectInfo(h);
+      for (final handle in handles.take(maxObjects)) {
+        if (!driver.isConnected) return null;
+        final info = await driver.getObjectInfo(handle);
         if (info != null) result.add(info);
       }
       return result;
     } catch (_) {
-      return const <CameraFileItem>[];
+      return null;
     }
   }
 
   Future<int?> _fileLength(String? path) async {
     if (path == null || path.isEmpty) return null;
     try {
-      final f = File(path);
-      if (!await f.exists()) return null;
-      return await f.length();
+      final file = File(path);
+      return await file.exists() ? await file.length() : null;
     } catch (_) {
       return null;
     }
   }
 
-  /// 给接下来入队的任务打批次标记（包围曝光 / 焦点堆叠 / 录像回传）。
-  void beginBatch(String batchGroupId) {
-    _activeBatchId = batchGroupId;
+  void beginBatch(String batchGroupId) => _activeBatchId = batchGroupId;
+  void endBatch() => _activeBatchId = null;
+
+  bool pauseTask(DownloadTask task) {
+    if (task.cancelRequested) return false;
+    if (task.status == DownloadTaskStatus.queued ||
+        task.status == DownloadTaskStatus.pausedWaitingReconnect ||
+        task.status == DownloadTaskStatus.downloading) {
+      task.status = DownloadTaskStatus.paused;
+      task.error = null;
+      _markTransferInterrupted();
+      notifyListeners();
+      return true;
+    }
+    return false;
   }
 
-  void endBatch() {
-    _activeBatchId = null;
+  bool resumeTask(DownloadTask task) {
+    if (task.status != DownloadTaskStatus.paused) return false;
+    task.error = null;
+    if (task.needsHandleRefresh) {
+      task.status = DownloadTaskStatus.pausedWaitingReconnect;
+      notifyListeners();
+      unawaited(resumeAfterReconnect());
+      return true;
+    }
+    task.status = DownloadTaskStatus.queued;
+    notifyListeners();
+    unawaited(_processQueue());
+    return true;
   }
 
-  /// 单条取消：排队中或等待重连的任务（正在下载的会在当前分块结束后由队列自然处理）。
   bool cancelTask(DownloadTask task) {
-    if (task.status != DownloadTaskStatus.queued &&
-        task.status != DownloadTaskStatus.pausedWaitingReconnect) {
-      return false;
+    if (!task.isCancelable) return false;
+    if (task.status == DownloadTaskStatus.downloading) {
+      task.cancelRequested = true;
+      task.error = null;
+      _markTransferInterrupted();
+      notifyListeners();
+      return true;
     }
     task.status = DownloadTaskStatus.canceled;
+    task.error = null;
+    _markTransferInterrupted();
+    final part = task.partPath;
+    if (part != null) unawaited(_deleteIfExists(File(part)));
     notifyListeners();
     return true;
   }
 
-  /// 从列表移除终态任务（完成 / 失败 / 已取消）。
   bool removeTask(DownloadTask task) {
     if (task.status == DownloadTaskStatus.downloading ||
-        task.status == DownloadTaskStatus.queued) {
+        task.status == DownloadTaskStatus.queued ||
+        task.cancelRequested) {
       return false;
     }
     if (!_tasks.remove(task)) return false;
+    final part = task.partPath;
+    if (part != null && task.status != DownloadTaskStatus.completed) {
+      unawaited(_deleteIfExists(File(part)));
+    }
     notifyListeners();
     return true;
   }
 
-  List<DownloadTask> get tasks => List.unmodifiable(_tasks);
-  DownloadTask? get currentTask => _tasks.cast<DownloadTask?>().firstWhere(
-      (t) => t?.status == DownloadTaskStatus.downloading,
-      orElse: () => null);
-  int get activeCount =>
-      _tasks.where((t) => t.status == DownloadTaskStatus.downloading).length;
-  int get completedCount =>
-      _tasks.where((t) => t.status == DownloadTaskStatus.completed).length;
+  bool prioritizeTask(DownloadTask task) {
+    if (!_tasks.contains(task) ||
+        (task.status != DownloadTaskStatus.queued &&
+            task.status != DownloadTaskStatus.paused &&
+            task.status != DownloadTaskStatus.pausedWaitingReconnect)) {
+      return false;
+    }
+    _tasks.remove(task);
+    final firstWaiting = _tasks.indexWhere(
+      (candidate) =>
+          candidate.status == DownloadTaskStatus.queued &&
+          !candidate.cancelRequested,
+    );
+    _tasks.insert(firstWaiting < 0 ? 0 : firstWaiting, task);
+    notifyListeners();
+    return true;
+  }
+
+  /// Reorders the queued/paused/reconnecting subset. [newIndex] is already
+  /// adjusted for the removed item, matching `onReorderItem`.
+  bool reorderWaiting(int oldIndex, int newIndex) {
+    final waiting = _tasks.where(_isWaitingForOrder).toList();
+    if (oldIndex < 0 || oldIndex >= waiting.length) return false;
+    if (newIndex < 0 || newIndex >= waiting.length) return false;
+    if (newIndex == oldIndex) return true;
+    final moving = waiting.removeAt(oldIndex);
+    waiting.insert(newIndex, moving);
+    var cursor = 0;
+    for (var i = 0; i < _tasks.length; i++) {
+      if (_isWaitingForOrder(_tasks[i])) _tasks[i] = waiting[cursor++];
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool _isWaitingForOrder(DownloadTask task) =>
+      task.status == DownloadTaskStatus.queued ||
+      task.status == DownloadTaskStatus.paused ||
+      task.status == DownloadTaskStatus.pausedWaitingReconnect;
+
+  List<DownloadTask> get tasks => List<DownloadTask>.unmodifiable(_tasks);
+
+  DownloadTask? get currentTask {
+    for (final task in _tasks) {
+      if (task.status == DownloadTaskStatus.downloading) return task;
+    }
+    return null;
+  }
+
+  List<DownloadTask> get activeTasks => _tasks
+      .where((task) => task.status == DownloadTaskStatus.downloading)
+      .toList(growable: false);
+
+  List<DownloadTask> get waitingTasks => _tasks
+      .where(
+        (task) =>
+            task.status == DownloadTaskStatus.queued ||
+            task.status == DownloadTaskStatus.paused ||
+            task.status == DownloadTaskStatus.pausedWaitingReconnect,
+      )
+      .toList(growable: false);
+
+  int get activeCount => _tasks
+      .where((task) => task.status == DownloadTaskStatus.downloading)
+      .length;
+  int get pausedCount =>
+      _tasks.where((task) => task.status == DownloadTaskStatus.paused).length;
+  int get completedCount => _tasks
+      .where((task) => task.status == DownloadTaskStatus.completed)
+      .length;
   int get queuedCount =>
-      _tasks.where((t) => t.status == DownloadTaskStatus.queued).length;
+      _tasks.where((task) => task.status == DownloadTaskStatus.queued).length;
   int get failedCount =>
-      _tasks.where((t) => t.status == DownloadTaskStatus.failed).length;
-  int get totalCount => _tasks.length;
+      _tasks.where((task) => task.status == DownloadTaskStatus.failed).length;
+  int get totalCount =>
+      _tasks.where((task) => task.status != DownloadTaskStatus.canceled).length;
 
   bool get powerProtectionEnabled => _powerProtectionEnabled;
   int get lowPowerThreshold => _lowPowerThreshold;
@@ -466,52 +724,49 @@ class DownloadManager extends ChangeNotifier {
   bool get isPaused => _isPowerPaused || _isManualPaused;
   String get powerPauseReason => _powerPauseReason;
 
-  set powerProtectionEnabled(bool val) {
-    AppSettings.instance.setPowerProtectionEnabled(val);
-    checkPowerState();
+  set powerProtectionEnabled(bool value) {
+    AppSettings.instance.setPowerProtectionEnabled(value);
+    unawaited(checkPowerState());
     notifyListeners();
   }
 
-  set lowPowerThreshold(int val) {
-    AppSettings.instance.setPowerThreshold(val);
-    checkPowerState();
+  set lowPowerThreshold(int value) {
+    AppSettings.instance.setPowerThreshold(value);
+    unawaited(checkPowerState());
     notifyListeners();
   }
 
-  /// 手动暂停 / 继续传输 (与省电暂停独立维护，互不覆盖)
   void setManualPaused(bool paused) {
     if (_isManualPaused == paused) return;
     _isManualPaused = paused;
+    if (paused) _markTransferInterrupted();
     notifyListeners();
-    if (!isPaused) {
-      _processQueue();
-    }
+    if (!isPaused) unawaited(_processQueue());
   }
 
-  void toggleManualPause() {
-    setManualPaused(!_isManualPaused);
+  void toggleManualPause() => setManualPaused(!_isManualPaused);
+
+  Future<void> checkPowerState() {
+    final existing = _powerCheck;
+    if (existing != null) return existing;
+    final future = _checkPowerState();
+    _powerCheck = future;
+    return future.whenComplete(() {
+      if (identical(_powerCheck, future)) _powerCheck = null;
+    });
   }
 
-  /// 评估相机与手机电源状态 (Hysteresis 迟滞逻辑)
-  Future<void> checkPowerState() async {
-    if (!driver.isConnected) {
-      if (_isPowerPaused) {
-        _isPowerPaused = false;
-        _powerPauseReason = '';
-        notifyListeners();
-      }
-      return;
-    }
-
+  Future<void> _checkPowerState() async {
     if (!_powerProtectionEnabled) {
       if (_isPowerPaused) {
         _isPowerPaused = false;
         _powerPauseReason = '';
         notifyListeners();
-        if (!_isManualPaused) _processQueue();
+        if (!_isManualPaused) unawaited(_processQueue());
       }
       return;
     }
+    if (!driver.isConnected) return;
 
     try {
       final phonePower = await CameraNativeBridge.getDevicePowerInfo();
@@ -520,226 +775,312 @@ class DownloadManager extends ChangeNotifier {
       final isPowerSave = phonePower['isPowerSaveMode'] as bool? ?? false;
       final cameraLevel = driver.batteryLevel;
       final lang = L10n.current.localeName;
-
       String? pauseReason;
       if (isPowerSave) {
         pauseReason = EngineL10n.powerPausePowerSave(lang);
       } else if (!isCharging && phoneLevel <= _lowPowerThreshold) {
-        pauseReason =
-            EngineL10n.powerPausePhoneLow(lang, phoneLevel, _lowPowerThreshold);
+        pauseReason = EngineL10n.powerPausePhoneLow(
+          lang,
+          phoneLevel,
+          _lowPowerThreshold,
+        );
       } else if (cameraLevel > 0 && cameraLevel <= _lowPowerThreshold) {
         pauseReason = EngineL10n.powerPauseCameraLow(
-            lang, cameraLevel, _lowPowerThreshold);
+          lang,
+          cameraLevel,
+          _lowPowerThreshold,
+        );
       }
 
       if (pauseReason != null) {
         if (!_isPowerPaused || _powerPauseReason != pauseReason) {
           _isPowerPaused = true;
           _powerPauseReason = pauseReason;
+          _markTransferInterrupted();
           notifyListeners();
         }
       } else if (_isPowerPaused) {
-        // 迟滞恢复判定: 必须达到 threshold + 5% (避免电量波动频繁启停)
         final resumeThreshold = _lowPowerThreshold + 5;
         final phoneOk = isCharging || phoneLevel > resumeThreshold;
         final cameraOk = cameraLevel <= 0 || cameraLevel > resumeThreshold;
-
         if (!isPowerSave && phoneOk && cameraOk) {
           _isPowerPaused = false;
           _powerPauseReason = '';
           notifyListeners();
-          if (!_isManualPaused) {
-            _processQueue();
-          }
+          if (!_isManualPaused) unawaited(_processQueue());
         }
       }
     } catch (_) {}
   }
 
-  /// 添加下载任务并入队
   void enqueue(CameraFileItem file) {
+    final task = _newTask(file);
+    if (task == null) return;
+    _tasks.add(task);
+    notifyListeners();
+    unawaited(checkPowerState());
+    unawaited(_processQueue());
+  }
+
+  void enqueueAll(List<CameraFileItem> files) {
+    var changed = false;
+    for (final file in files) {
+      final task = _newTask(file);
+      if (task == null) continue;
+      _tasks.add(task);
+      changed = true;
+    }
+    if (!changed) return;
+    notifyListeners();
+    unawaited(checkPowerState());
+    unawaited(_processQueue());
+  }
+
+  DownloadTask? _newTask(CameraFileItem file) {
     final id = DownloadQueueEntry.buildId(
       storageId: file.storageId,
       fileName: file.fileName,
       captureDate: file.captureDate,
+      sizeBytes: file.size,
     );
-    if (_tasks.any((t) => t.id == id)) return; // 避免重复添加
-
-    final task = DownloadTask(
+    final existingIndex = _tasks.indexWhere((task) => task.id == id);
+    DownloadTask? previous;
+    if (existingIndex >= 0) {
+      previous = _tasks[existingIndex];
+      if (previous.isPending || previous.cancelRequested) return null;
+      _tasks.removeAt(existingIndex);
+      if (previous.status != DownloadTaskStatus.failed) previous = null;
+    }
+    return DownloadTask(
       fileItem: file,
       totalBytes: file.size,
       batchGroupId: _activeBatchId,
+      partPath: previous?.partPath,
+      downloadedBytes: previous?.downloadedBytes ?? 0,
+      progress: previous?.progress ?? 0,
     );
-    _tasks.add(task);
-    notifyListeners();
-    checkPowerState();
-    _processQueue();
   }
 
-  /// 批量添加任务
-  void enqueueAll(List<CameraFileItem> files) {
-    for (final f in files) {
-      final id = DownloadQueueEntry.buildId(
-        storageId: f.storageId,
-        fileName: f.fileName,
-        captureDate: f.captureDate,
-      );
-      if (_tasks.any((t) => t.id == id)) continue;
-      _tasks.add(DownloadTask(
-        fileItem: f,
-        totalBytes: f.size,
-        batchGroupId: _activeBatchId,
-      ));
-    }
-    notifyListeners();
-    checkPowerState();
-    _processQueue();
-  }
-
-  /// 失败重试单项任务（「等待重连」的任务也可以手动重试）。
   void retryTask(DownloadTask task) {
     if (task.status != DownloadTaskStatus.failed &&
         task.status != DownloadTaskStatus.pausedWaitingReconnect) {
       return;
     }
-    task.status = DownloadTaskStatus.queued;
     task.error = null;
     task.retryCount = 0;
-    task.progress = 0.0;
+    if (task.needsHandleRefresh ||
+        task.status == DownloadTaskStatus.pausedWaitingReconnect) {
+      task.status = DownloadTaskStatus.pausedWaitingReconnect;
+      task.needsHandleRefresh = true;
+      notifyListeners();
+      unawaited(resumeAfterReconnect());
+      return;
+    }
+    task.status = DownloadTaskStatus.queued;
     notifyListeners();
-    _processQueue();
+    unawaited(_processQueue());
   }
 
-  /// 批量重试所有失败任务
   void retryAllFailed() {
-    for (final t in _tasks) {
-      if (t.status == DownloadTaskStatus.failed) {
-        t.status = DownloadTaskStatus.queued;
-        t.error = null;
-        t.retryCount = 0;
-        t.progress = 0.0;
+    var changed = false;
+    for (final task in _tasks) {
+      if (task.status != DownloadTaskStatus.failed) continue;
+      task.error = null;
+      task.retryCount = 0;
+      if (task.needsHandleRefresh) {
+        task.status = DownloadTaskStatus.pausedWaitingReconnect;
+      } else {
+        task.status = DownloadTaskStatus.queued;
       }
+      changed = true;
     }
+    if (!changed) return;
     notifyListeners();
-    _processQueue();
+    if (_tasks.any((task) => task.needsHandleRefresh)) {
+      unawaited(resumeAfterReconnect());
+    } else {
+      unawaited(_processQueue());
+    }
   }
 
-  /// 取消所有等待中的任务
   void cancelAll() {
-    for (final t in _tasks) {
-      if (t.status == DownloadTaskStatus.queued) {
-        t.status = DownloadTaskStatus.canceled;
+    var changed = false;
+    for (final task in _tasks) {
+      if (task.isCancelable) {
+        cancelTask(task);
+        changed = true;
       }
     }
-    notifyListeners();
+    if (!changed) return;
   }
 
-  /// 应用私有临时下载目录（下载/续传都写这里，成功后再交给 MediaStore 保存到公共相册）
-  Future<Directory> _getTempDir() async {
+  static Future<Directory> _defaultTempDirectoryProvider() async {
     Directory base;
     try {
-      base = await getExternalStorageDirectory() ??
+      base =
+          await getExternalStorageDirectory() ??
           await getApplicationDocumentsDirectory();
     } catch (_) {
       base = Directory.systemTemp;
     }
-    final dir = Directory('${base.path}/zync_downloads');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    return dir;
+    final directory = Directory('${base.path}/zync_downloads');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    return directory;
   }
 
   Future<File> _partialFileFor(DownloadTask task) async {
-    final dir = await _getTempDir();
-    final safeName =
-        task.fileItem.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    return File('${dir.path}/$safeName.part');
+    final existing = task.partPath;
+    if (existing != null && existing.isNotEmpty) return File(existing);
+    final directory = await _tempDirectoryProvider();
+    final safeName = task.fileItem.fileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '');
+    final digest = sha256
+        .convert(utf8.encode(task.id))
+        .toString()
+        .substring(0, 16);
+    return File(
+      '${directory.path}/${safeName.isEmpty ? "media" : safeName}_$digest.part',
+    );
   }
 
-  /// 分块流式下载到临时文件：失败/断开时保留已写部分，下次从 [downloadedBytes] 续传。
-  /// 长度校验在 [_downloadToFile] 内完成，任何缺口都会抛错，绝不产出残缺文件。
   Future<void> _downloadToFile(
     DownloadTask task,
     File target, {
-    required Function(int current, int total) onProgress,
+    required void Function(int current, int total) onProgress,
   }) async {
-    const chunkSize = 512 * 1024; // 512KB 分块（兼顾 Wi-Fi 高吞吐与进度条平滑实时流动）
+    if (!driver.isConnected) {
+      throw const CameraFailure(CameraFailureKind.disconnected);
+    }
+    if (await target.exists()) {
+      final existing = await target.length();
+      if (existing > task.totalBytes) {
+        await target.delete();
+      }
+    }
+    var received = await target.exists() ? await target.length() : 0;
+    task.downloadedBytes = received;
+    task.progress = task.totalBytes > 0
+        ? (received / task.totalBytes).clamp(0.0, 1.0)
+        : 0;
     final sink = target.openWrite(mode: FileMode.append);
-    var received = task.downloadedBytes;
+    final reads = CameraReads.of(driver);
+
+    bool shouldStop() =>
+        _disposed ||
+        !driver.isConnected ||
+        isPaused ||
+        task.status == DownloadTaskStatus.paused ||
+        task.status == DownloadTaskStatus.pausedWaitingReconnect ||
+        task.cancelRequested;
+
+    void checkedProgress(int current, int total) {
+      task.downloadedBytes = current;
+      task.progress = task.totalBytes > 0
+          ? (current / task.totalBytes).clamp(0.0, 1.0)
+          : 0;
+      onProgress(current, task.totalBytes);
+    }
 
     try {
       while (received < task.totalBytes) {
-        if (!driver.isConnected || isPaused) {
+        if (shouldStop()) {
           throw const CameraFailure(CameraFailureKind.transferInterrupted);
         }
-        final requestBytes = (task.totalBytes - received > chunkSize)
-            ? chunkSize
-            : (task.totalBytes - received);
-
-        // downloadPartialObject 内部已含 0x101B -> 0x9431 自动回退。
-        // 若零偏移首个分块被相机拒绝或返回空，自动回退整图 0x1009 下载，避免卡死导出队列。
+        final requested = mathMin(
+          _transferChunkBytes,
+          task.totalBytes - received,
+        );
+        final offset = received;
         Uint8List chunk;
         try {
-          chunk = await driver.downloadPartialObject(
-              task.fileItem.handle, received, requestBytes);
-        } on PtpException catch (e) {
-          if (received == 0 &&
-              (e.responseCode == PtpOpCodes.responseAccessDenied ||
-                  e.responseCode == PtpOpCodes.responseOperationNotSupported ||
-                  e.responseCode == PtpOpCodes.responseParameterNotSupported)) {
-            final fullBytes = await driver.downloadFullObject(
+          chunk = await reads.run(
+            'transfer:${task.id}:$offset:$requested',
+            () => driver.downloadPartialObject(
               task.fileItem.handle,
-              task.totalBytes,
-              onProgress: (current, total) {
-                task.downloadedBytes = current;
-                task.progress =
-                    total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
-                onProgress(current, total > 0 ? total : task.totalBytes);
+              offset,
+              requested,
+            ),
+            isActive: () => !shouldStop(),
+          );
+        } on CameraReadCancelled {
+          throw const CameraFailure(CameraFailureKind.transferInterrupted);
+        } on PtpException catch (error) {
+          final fallback =
+              offset == 0 &&
+              (error.responseCode == PtpOpCodes.responseAccessDenied ||
+                  error.responseCode ==
+                      PtpOpCodes.responseOperationNotSupported ||
+                  error.responseCode ==
+                      PtpOpCodes.responseParameterNotSupported);
+          if (!fallback) rethrow;
+          final full = await _downloadFullFallback(
+            reads,
+            task,
+            checkedProgress,
+            shouldStop,
+          );
+          if (full.length != task.totalBytes) {
+            throw CameraFailure(
+              CameraFailureKind.incomplete,
+              details: <String, Object?>{
+                'actual': full.length,
+                'total': task.totalBytes,
               },
             );
-            sink.add(fullBytes);
-            received = fullBytes.length;
-            task.downloadedBytes = received;
-            task.progress = 1.0;
-            onProgress(received, task.totalBytes);
-            break;
           }
-          rethrow;
+          sink.add(full);
+          received = full.length;
+          checkedProgress(received, task.totalBytes);
+          break;
         }
+
         if (chunk.isEmpty) {
-          if (received == 0) {
-            final fullBytes = await driver.downloadFullObject(
-              task.fileItem.handle,
-              task.totalBytes,
-              onProgress: (current, total) {
-                task.downloadedBytes = current;
-                task.progress =
-                    total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
-                onProgress(current, total > 0 ? total : task.totalBytes);
-              },
+          if (offset == 0) {
+            final full = await _downloadFullFallback(
+              reads,
+              task,
+              checkedProgress,
+              shouldStop,
             );
-            if (fullBytes.isNotEmpty) {
-              sink.add(fullBytes);
-              received = fullBytes.length;
-              task.downloadedBytes = received;
-              task.progress = 1.0;
-              onProgress(received, task.totalBytes);
-              break;
+            if (full.isEmpty) {
+              throw const CameraFailure(CameraFailureKind.emptyChunk);
             }
+            if (full.length != task.totalBytes) {
+              throw CameraFailure(
+                CameraFailureKind.incomplete,
+                details: <String, Object?>{
+                  'actual': full.length,
+                  'total': task.totalBytes,
+                },
+              );
+            }
+            sink.add(full);
+            received = full.length;
+            checkedProgress(received, task.totalBytes);
+            break;
           }
           throw CameraFailure(
             CameraFailureKind.emptyChunk,
-            details: <String, Object?>{'offset': received},
+            details: <String, Object?>{'offset': offset},
+          );
+        }
+        if (chunk.length > requested) {
+          throw CameraFailure(
+            CameraFailureKind.incomplete,
+            details: <String, Object?>{
+              'actual': received + chunk.length,
+              'total': task.totalBytes,
+            },
           );
         }
         sink.add(chunk);
         received += chunk.length;
-        task.downloadedBytes = received;
-        task.progress = task.totalBytes > 0
-            ? (received / task.totalBytes).clamp(0.0, 1.0)
-            : 0.0;
-        onProgress(received, task.totalBytes);
+        checkedProgress(received, task.totalBytes);
+        if (shouldStop()) {
+          await sink.flush();
+          throw const CameraFailure(CameraFailureKind.transferInterrupted);
+        }
       }
       await sink.flush();
     } finally {
@@ -747,22 +1088,272 @@ class DownloadManager extends ChangeNotifier {
     }
 
     final actual = await target.length();
-    if (actual < task.totalBytes) {
+    if (shouldStop()) {
+      throw const CameraFailure(CameraFailureKind.transferInterrupted);
+    }
+    if (actual != task.totalBytes) {
+      if (actual > task.totalBytes) await target.delete();
       throw CameraFailure(
         CameraFailureKind.incomplete,
-        details: <String, Object?>{
-          'actual': actual,
-          'total': task.totalBytes,
-        },
+        details: <String, Object?>{'actual': actual, 'total': task.totalBytes},
       );
     }
   }
 
-  /// 流式下载到应用私有临时目录，供视频编辑器等需要本地文件的场景使用。
-  /// 不写入公共相册，不把大视频整段读进内存。
-  ///
-  /// [suffix] 用来区分「序列合成」这类旁路下载，避免和队列里同名的 `.part`
-  /// 互相覆盖——队列会删掉已存在的临时文件再续传。
+  Future<Uint8List> _downloadFullFallback(
+    CameraReads reads,
+    DownloadTask task,
+    void Function(int current, int total) onProgress,
+    bool Function() shouldStop,
+  ) {
+    return reads.run(
+      'transfer-full:${task.id}',
+      () => driver.downloadFullObject(
+        task.fileItem.handle,
+        task.totalBytes,
+        onProgress: (current, _) => onProgress(current, task.totalBytes),
+      ),
+      isActive: () => !shouldStop(),
+    );
+  }
+
+  Future<void> _checkStorage(DownloadTask task) async {
+    final free = await _storageSpaceProvider();
+    if (free <= 0) return; // Unknown capacity must not block older transports.
+    final downloaded = await _fileLength(task.partPath) ?? 0;
+    final remaining = (task.totalBytes - downloaded).clamp(0, task.totalBytes);
+    // The full final copy and the unfinished part coexist until verification.
+    final required = task.totalBytes + remaining + _storageReserveBytes;
+    if (free < required) throw const _TransferStorageFailure();
+  }
+
+  Future<void> _processQueue() async {
+    if (_isProcessing || !driver.isConnected || _disposed) return;
+    _isProcessing = true;
+    final autoRetry = AppSettings.instance.autoRetry;
+    final maxRetries = AppSettings.instance.maxRetries.clamp(0, 20);
+
+    try {
+      while (!_disposed) {
+        await checkPowerState();
+        if (isPaused || !driver.isConnected) break;
+
+        DownloadTask? task;
+        for (final candidate in _tasks) {
+          if (candidate.status == DownloadTaskStatus.queued &&
+              !candidate.needsHandleRefresh) {
+            task = candidate;
+            break;
+          }
+        }
+        if (task == null) break;
+
+        await _runTask(task, autoRetry: autoRetry, maxRetries: maxRetries);
+      }
+    } finally {
+      _isProcessing = false;
+      if (!_disposed &&
+          driver.isConnected &&
+          !isPaused &&
+          _tasks.any((task) => task.status == DownloadTaskStatus.queued)) {
+        Future<void>.microtask(() => unawaited(_processQueue()));
+      }
+    }
+  }
+
+  Future<void> _runTask(
+    DownloadTask task, {
+    required bool autoRetry,
+    required int maxRetries,
+  }) async {
+    if (task.totalBytes <= 0) {
+      task.status = DownloadTaskStatus.failed;
+      task.error = L10n.current.sourceIssue;
+      _markTransferInterrupted();
+      notifyListeners();
+      return;
+    }
+    task.status = DownloadTaskStatus.downloading;
+    task.cancelRequested = false;
+    task.retryCount = 0;
+    task.error = null;
+    notifyListeners();
+    _rate.record(transferredBytes, _clock());
+
+    var success = false;
+    while (!success) {
+      File? partial;
+      String? saved;
+      var committed = false;
+      try {
+        if (_disposed) return;
+        partial = await _partialFileFor(task);
+        task.partPath = partial.path;
+        await _checkStorage(task);
+        _rate.record(transferredBytes, _clock());
+        await _downloadToFile(
+          task,
+          partial,
+          onProgress: (current, total) {
+            _rate.record(transferredBytes, _clock());
+            notifyListeners();
+          },
+        );
+
+        logExportExifPresence(partial, task.fileItem.fileName);
+        saved = await _saveMedia(
+          partial.path,
+          task.fileItem.fileName,
+          subDir: AppSettings.instance.exportFolder,
+        );
+        if (saved == null || saved.isEmpty) {
+          throw CameraFailure(
+            CameraFailureKind.saveFailed,
+            details: <String, Object?>{'fileName': task.fileItem.fileName},
+          );
+        }
+        final savedLength = await _savedLengthProvider(saved);
+        if (savedLength != task.totalBytes) {
+          throw const _TransferVerificationFailure();
+        }
+        if (_isStopped(task)) {
+          throw const CameraFailure(CameraFailureKind.transferInterrupted);
+        }
+
+        // From this point on the saved media and export history form one
+        // commit. A late cancel/pause request waits for the commit to finish
+        // instead of leaving a gallery entry whose file was deleted again.
+        final source = task.fileItem;
+        try {
+          await ExportHistoryManager().recordSource(
+            ExportHistoryManager.sourceKey(
+              source.storageId,
+              source.fileName,
+              source.size,
+              source.captureDate,
+            ),
+            saved,
+          );
+        } catch (error) {
+          AppLogManager.instance.add('照片已保存，但来源索引写入失败：$error');
+        }
+        try {
+          ExportHistoryManager().registerExported(
+            source.fileName,
+            partial,
+            saved,
+          );
+        } catch (error) {
+          AppLogManager.instance.add('照片已保存，但导出历史写入失败：$error');
+        }
+        committed = true;
+        task.cancelRequested = false;
+        await _deleteIfExists(partial);
+        task.localPath = saved;
+        task.downloadedBytes = task.totalBytes;
+        task.progress = 1;
+        task.error = null;
+        _rate.record(transferredBytes, _clock());
+        // A notification is only safe after the durable queue snapshot has
+        // dropped this task. Otherwise a process killed right after the notice
+        // can resurrect an item that was already exported to the gallery.
+        await _persistCompletedTask(task);
+        task.status = DownloadTaskStatus.completed;
+        _completedSinceWork++;
+        success = true;
+        notifyListeners();
+      } catch (error) {
+        if (saved != null && !committed) {
+          try {
+            await _savedDelete(saved);
+          } catch (_) {}
+        }
+        if (_isStopped(task)) {
+          final canceled =
+              task.cancelRequested ||
+              task.status == DownloadTaskStatus.canceled;
+          if (canceled) {
+            task.cancelRequested = false;
+            if (partial != null) await _deleteIfExists(partial);
+            task.status = DownloadTaskStatus.canceled;
+          } else if (task.status != DownloadTaskStatus.paused) {
+            if (task.status == DownloadTaskStatus.pausedWaitingReconnect ||
+                !driver.isConnected) {
+              task.status = DownloadTaskStatus.pausedWaitingReconnect;
+            } else {
+              // Manual or low-power pause is global. Keep the task eligible
+              // for the same global resume action.
+              task.status = DownloadTaskStatus.queued;
+            }
+          }
+          notifyListeners();
+          return;
+        }
+        if (!driver.isConnected) {
+          task.status = DownloadTaskStatus.pausedWaitingReconnect;
+          task.needsHandleRefresh = true;
+          task.error = L10n.current.errDisconnected;
+          _markTransferInterrupted();
+          notifyListeners();
+          return;
+        }
+        if (!_isRetryable(error) ||
+            !autoRetry ||
+            task.retryCount >= maxRetries) {
+          task.status = DownloadTaskStatus.failed;
+          task.error = _describeFailure(error);
+          _markTransferInterrupted();
+          notifyListeners();
+          return;
+        }
+        final delay = retryBackoff.isEmpty
+            ? Duration.zero
+            : retryBackoff[task.retryCount.clamp(0, retryBackoff.length - 1)];
+        task.retryCount++;
+        task.error = EngineL10n.transferRetryNotice(
+          L10n.current.localeName,
+          delay.inSeconds,
+          task.retryCount,
+        );
+        notifyListeners();
+        await _retryDelay(delay);
+      }
+    }
+  }
+
+  bool _isStopped(DownloadTask task) =>
+      _disposed ||
+      task.cancelRequested ||
+      task.status == DownloadTaskStatus.paused ||
+      task.status == DownloadTaskStatus.pausedWaitingReconnect ||
+      isPaused ||
+      !driver.isConnected;
+
+  void _markTransferInterrupted() {
+    if (_wasWorking && _keepAliveState != TransferKeepAliveState.none) {
+      _interruptedSinceWork = true;
+    }
+  }
+
+  bool _isRetryable(Object error) {
+    if (error is _TransferStorageFailure ||
+        error is _TransferVerificationFailure) {
+      return false;
+    }
+    final kind = CameraErrorMapper.kindOf(error);
+    return kind != CameraFailureKind.accessDenied &&
+        kind != CameraFailureKind.unsupported &&
+        kind != CameraFailureKind.saveFailed;
+  }
+
+  String _describeFailure(Object error) {
+    if (error is _TransferStorageFailure) return L10n.current.lowSpace;
+    if (error is _TransferVerificationFailure) {
+      return L10n.current.saveIssue;
+    }
+    return CameraErrorMapper.describe(error, L10n.current);
+  }
+
   Future<File?> downloadToTemp(
     CameraFileItem file, {
     void Function(double progress)? onProgress,
@@ -774,12 +1365,25 @@ class DownloadManager extends ChangeNotifier {
       totalBytes: file.size,
       status: DownloadTaskStatus.downloading,
     );
-    final dir = await _getTempDir();
-    final safeName =
-        file.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final partial = File('${dir.path}/$safeName$suffix.part');
+    final directory = await _tempDirectoryProvider();
+    final safeName = file.fileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '');
+    final suffixSafe = suffix.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final digest = sha256
+        .convert(
+          utf8.encode(
+            '${file.storageId}|${file.fileName}|${file.captureDate}|${file.size}',
+          ),
+        )
+        .toString()
+        .substring(0, 16);
+    final partial = File(
+      '${directory.path}/${safeName.isEmpty ? "media" : safeName}$suffixSafe'
+      '_$digest.part',
+    );
     try {
-      if (await partial.exists()) await partial.delete();
+      await _deleteIfExists(partial);
       await _downloadToFile(
         task,
         partial,
@@ -791,163 +1395,39 @@ class DownloadManager extends ChangeNotifier {
           ? partial.path.substring(0, partial.path.length - 5)
           : '${partial.path}.media';
       final finalFile = File(finalPath);
-      if (await finalFile.exists()) await finalFile.delete();
-      await partial.rename(finalFile.path);
-      return finalFile;
+      await _deleteIfExists(finalFile);
+      return await partial.rename(finalFile.path);
     } catch (_) {
       return null;
     }
   }
 
-  /// 队列处理循环 (带有限退避重试、断点续传与低电量无缝暂停保护)
-  Future<void> _processQueue() async {
-    if (_isProcessing || !driver.isConnected) return;
-    _isProcessing = true;
-
-    // 退避延迟梯度 (秒): 2/5/10/30s
-    const backoffDelays = [2, 5, 10, 30];
-
-    while (true) {
-      // 检查电源状态
-      await checkPowerState();
-
-      // 若处于手动暂停或低电量暂停，退出当前循环 (但绝不截断正在写入中的文件)
-      if (isPaused || !driver.isConnected) {
-        break;
-      }
-
-      final pendingTask = _tasks.firstWhere(
-        (t) => t.status == DownloadTaskStatus.queued,
-        orElse: () => DownloadTask(
-          fileItem: CameraFileItem(
-              handle: 0,
-              storageId: 0,
-              format: 0,
-              size: 0,
-              fileName: '',
-              captureDate: ''),
-          totalBytes: 0,
-          status: DownloadTaskStatus.canceled,
-        ),
-      );
-
-      if (pendingTask.status == DownloadTaskStatus.canceled ||
-          !driver.isConnected) {
-        break;
-      }
-
-      pendingTask.status = DownloadTaskStatus.downloading;
-      notifyListeners();
-
-      bool success = false;
-      File? partial;
-      while (pendingTask.retryCount <= 4 && !success) {
-        try {
-          partial ??= await _partialFileFor(pendingTask);
-          pendingTask.partPath = partial.path;
-
-          // 断点续传：沿用已写入的字节数，从缺口处继续
-          final existing = await partial.exists() ? await partial.length() : 0;
-          pendingTask.downloadedBytes = existing;
-          pendingTask.progress = pendingTask.totalBytes > 0
-              ? (existing / pendingTask.totalBytes).clamp(0.0, 1.0)
-              : 0.0;
-
-          await _downloadToFile(
-            pendingTask,
-            partial,
-            onProgress: (current, total) {
-              pendingTask.downloadedBytes = current;
-              pendingTask.totalBytes = total;
-              pendingTask.progress =
-                  total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
-              notifyListeners();
-            },
-          );
-
-          // 导出前记录原图是否带 EXIF：手机相册的拍摄参数面板（焦距/ISO/快门/光圈）
-          // 完全依赖文件里的 EXIF，日志里能直接看出是「文件没带」还是「相册没解析」。
-          logExportExifPresence(partial, pendingTask.fileItem.fileName);
-
-          // 交给 MediaStore 保存进系统公共相册；失败必须视为任务失败
-          final saved = await CameraNativeBridge.saveMediaToGallery(
-            partial.path,
-            pendingTask.fileItem.fileName,
-            subDir: AppSettings.instance.exportFolder,
-          );
-          if (saved == null || saved.isEmpty) {
-            throw CameraFailure(
-              CameraFailureKind.saveFailed,
-              details: <String, Object?>{
-                'fileName': pendingTask.fileItem.fileName,
-              },
-            );
-          }
-
-          final source = pendingTask.fileItem;
-          try {
-            await ExportHistoryManager().recordSource(
-                ExportHistoryManager.sourceKey(source.storageId,
-                    source.fileName, source.size, source.captureDate),
-                saved);
-          } catch (e) {
-            // 公共相册已保存成功，索引失败不应重复下载或生成重复副本。
-            AppLogManager.instance.add('已保存照片，但来源索引写入失败: $e');
-          }
-          ExportHistoryManager()
-              .registerExported(source.fileName, partial, saved);
-
-          pendingTask.localPath = saved;
-          pendingTask.status = DownloadTaskStatus.completed;
-          pendingTask.progress = 1.0;
-          pendingTask.error = null;
-          success = true;
-
-          // 成功后清理临时分块文件
-          try {
-            if (await partial.exists()) await partial.delete();
-          } catch (_) {}
-        } catch (e) {
-          if (pendingTask.retryCount < 4 && driver.isConnected && !isPaused) {
-            final delaySec = backoffDelays[pendingTask.retryCount];
-            pendingTask.retryCount++;
-            pendingTask.error = EngineL10n.transferRetryNotice(
-              L10n.current.localeName,
-              delaySec,
-              pendingTask.retryCount,
-            );
-            notifyListeners();
-            await Future.delayed(Duration(seconds: delaySec));
-          } else {
-            if (!driver.isConnected) {
-              // 掉线不是任务失败：保留 .part，重连后从这里继续。
-              pendingTask.status = DownloadTaskStatus.pausedWaitingReconnect;
-              pendingTask.error = '相机已断开，等待重连后续传';
-            } else {
-              pendingTask.status = DownloadTaskStatus.failed;
-              pendingTask.error = CameraErrorMapper.describe(e, L10n.current);
-            }
-            break;
-          }
-        }
-      }
-
-      notifyListeners();
-    }
-
-    _isProcessing = false;
+  void clearCompleted() {
+    _tasks.removeWhere((task) => task.status == DownloadTaskStatus.completed);
+    notifyListeners();
   }
 
-  void clearCompleted() {
-    _tasks.removeWhere((t) => t.status == DownloadTaskStatus.completed);
-    notifyListeners();
+  static Future<void> _deleteIfExists(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    // 退出前把防抖中的队列快照落盘，否则刚入队的任务会丢。
+    _disposed = true;
     unawaited(_store?.flush());
     _store?.dispose();
     super.dispose();
   }
+}
+
+int mathMin(int a, int b) => a < b ? a : b;
+
+class _TransferStorageFailure implements Exception {
+  const _TransferStorageFailure();
+}
+
+class _TransferVerificationFailure implements Exception {
+  const _TransferVerificationFailure();
 }

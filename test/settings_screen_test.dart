@@ -14,13 +14,17 @@ import 'package:zync/ui/screens/settings_screen.dart';
 void main() {
   setUp(() => AppSettings.instance.resetForTest());
 
-  testWidgets('设置一级页只显示六个分类入口', (tester) async {
+  testWidgets('设置一级页展示完整分类入口且不混入详情控件', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
     await tester.pumpAndSettle();
 
     for (final title in const [
       '外观与显示',
+      '应用语言',
+      'AI 视觉引擎与密钥',
       '相机连接',
+      '实时取景',
+      '相册与浏览',
       '无线与传输',
       '电池与传输保护',
       '诊断与日志',
@@ -31,6 +35,39 @@ void main() {
 
     expect(find.byType(Switch), findsNothing, reason: '一级页不应直接展示开关');
     expect(find.text('默认相机 IP 地址'), findsNothing, reason: '一级页不应展示详情控件');
+  });
+
+  testWidgets('相册与浏览设置开放布局、缩放和 RAW 加载入口', (tester) async {
+    tester.view.physicalSize = const Size(390, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpAndSettle();
+
+    final galleryTile = find.byKey(
+      const ValueKey<String>('settings_tile_gallery'),
+    );
+    await tester.ensureVisible(galleryTile);
+    await tester.tap(galleryTile);
+    await tester.pumpAndSettle();
+
+    for (final label in const [
+      '相机相册布局',
+      '已导出相册布局',
+      '记住上次相册布局',
+      '默认筛选条件',
+      '记住上次筛选条件',
+      '双击放大倍率',
+      '最大缩放倍率',
+      '高清细节自动加载',
+      '相邻照片预加载',
+      'RAW 原片加载方式',
+      'RAW 极速预览',
+      '删除前再次确认',
+      '恢复相册与浏览默认设置',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: '$label 应可配置');
+    }
   });
 
   testWidgets('关于页展示新的 GitHub 项目地址', (tester) async {
@@ -47,34 +84,43 @@ void main() {
   });
 
   for (final language in ['zh', 'en', 'ja']) {
-    testWidgets('settings shows 3.4.1 and readable denoise credits ($language)', (tester) async {
-      tester.view.physicalSize = const Size(390, 850);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      addTearDown(() => L10n.syncWithLocale(const Locale('zh')));
-      L10n.syncWithLocale(Locale(language));
-      final l10n = L10n.current;
-      await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
-      await tester.pumpAndSettle();
-      final about = find.byKey(const ValueKey<String>('settings_tile_about'));
-      await tester.scrollUntilVisible(about, 180,
-          scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(find.text('v3.4.1'), findsOneWidget);
-      await tester.ensureVisible(about);
-      await tester.tap(about);
-      await tester.pumpAndSettle();
-      expect(find.text('v3.4.1 (Build 29)'), findsOneWidget);
-      final credits = find.text(l10n.settingsOpenSourceCreditsTile);
-      await tester.ensureVisible(credits);
-      await tester.tap(credits);
-      await tester.pumpAndSettle();
-      expect(find.text('FFDNet'), findsOneWidget);
-      expect(find.widgetWithText(ZTag, 'MIT / Apache-2.0'), findsOneWidget);
-      expect(find.widgetWithText(ZTag, 'Academic Public License'), findsOneWidget);
-      expect(find.text('https://github.com/cszn/FFDNet'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'settings shows 3.5.0 and readable denoise credits ($language)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 850);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(() => L10n.syncWithLocale(const Locale('zh')));
+        L10n.syncWithLocale(Locale(language));
+        final l10n = L10n.current;
+        await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+        await tester.pumpAndSettle();
+        final about = find.byKey(const ValueKey<String>('settings_tile_about'));
+        await tester.scrollUntilVisible(
+          about,
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('v3.5.0'), findsOneWidget);
+        await tester.ensureVisible(about);
+        await tester.tap(about);
+        await tester.pumpAndSettle();
+        expect(find.text('v3.5.0 (Build 30)'), findsOneWidget);
+        final credits = find.text(l10n.settingsOpenSourceCreditsTile);
+        await tester.ensureVisible(credits);
+        await tester.tap(credits);
+        await tester.pumpAndSettle();
+        expect(find.text('FFDNet'), findsOneWidget);
+        expect(find.widgetWithText(ZTag, 'MIT / Apache-2.0'), findsOneWidget);
+        expect(
+          find.widgetWithText(ZTag, 'Academic Public License'),
+          findsOneWidget,
+        );
+        expect(find.text('https://github.com/cszn/FFDNet'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('开源致谢页展示重点项目和真实地址', (tester) async {
@@ -104,7 +150,10 @@ void main() {
     expect(find.text('https://github.com/T8RIN/ImageToolbox'), findsOneWidget);
     expect(find.text('https://github.com/hurui200320/nsg'), findsOneWidget);
     expect(find.text('https://github.com/cszn/FFDNet'), findsOneWidget);
-    expect(find.text('https://github.com/megvii-research/NAFNet'), findsOneWidget);
+    expect(
+      find.text('https://github.com/megvii-research/NAFNet'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('外观详情可切换主题模式', (tester) async {
@@ -127,34 +176,44 @@ void main() {
   testWidgets('开始为深色，切到浅色后设置项立即用浅色', (tester) async {
     AppSettings.instance.setThemeMode(AppThemeMode.dark);
     ZyncColors.use(Brightness.dark);
-    await tester.pumpWidget(SettingsScope(
-      settings: AppSettings.instance,
-      child: Builder(builder: (context) {
-        final settings = SettingsScope.of(context);
-        return MaterialApp(
-          theme: ZyncTheme.lightTheme,
-          darkTheme: ZyncTheme.darkTheme,
-          themeMode: settings.materialThemeMode,
-          builder: (context, child) {
-            ZyncColors.use(ZyncTheme.brightnessFor(
-              settings.materialThemeMode,
-              MediaQuery.platformBrightnessOf(context),
-            ));
-            return child ?? const SizedBox.shrink();
+    await tester.pumpWidget(
+      SettingsScope(
+        settings: AppSettings.instance,
+        child: Builder(
+          builder: (context) {
+            final settings = SettingsScope.of(context);
+            return MaterialApp(
+              theme: ZyncTheme.lightTheme,
+              darkTheme: ZyncTheme.darkTheme,
+              themeMode: settings.materialThemeMode,
+              builder: (context, child) {
+                ZyncColors.use(
+                  ZyncTheme.brightnessFor(
+                    settings.materialThemeMode,
+                    MediaQuery.platformBrightnessOf(context),
+                  ),
+                );
+                return child ?? const SizedBox.shrink();
+              },
+              home: const SettingsScreen(),
+            );
           },
-          home: const SettingsScreen(),
-        );
-      }),
-    ));
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(Theme.of(tester.element(find.text('系统设置'))).brightness,
-        Brightness.dark);
+    expect(
+      Theme.of(tester.element(find.text('系统设置'))).brightness,
+      Brightness.dark,
+    );
     expect(ZyncColors.textPrimary, ZyncPalette.dark.textPrimary);
 
     AppSettings.instance.setThemeMode(AppThemeMode.light);
     await tester.pumpAndSettle();
-    expect(Theme.of(tester.element(find.text('系统设置'))).brightness,
-        Brightness.light);
+    expect(
+      Theme.of(tester.element(find.text('系统设置'))).brightness,
+      Brightness.light,
+    );
     expect(ZyncColors.card, ZyncPalette.light.card);
     expect(ZyncColors.textPrimary, ZyncPalette.light.textPrimary);
     final cellTitle = tester.widget<Text>(find.text('外观与显示'));
@@ -164,7 +223,9 @@ void main() {
     final groupContainer = tester.widget<Container>(
       find
           .descendant(
-              of: find.byType(ZSection), matching: find.byType(Container))
+            of: find.byType(ZSection),
+            matching: find.byType(Container),
+          )
           .first,
     );
     final groupDecoration = groupContainer.decoration! as BoxDecoration;
@@ -174,7 +235,8 @@ void main() {
   group('AI 设置页风格一致、自适应与无识图限制', () {
     testWidgets('使用 ZTile + Switch 且放行 DeepSeek 模型，无不支持识图限制', (tester) async {
       final tmp = await tester.runAsync(
-          () => Directory.systemTemp.createTemp('zync_ai_settings_test_'));
+        () => Directory.systemTemp.createTemp('zync_ai_settings_test_'),
+      );
       addTearDown(() async {
         try {
           if (tmp != null && tmp.existsSync()) tmp.deleteSync(recursive: true);
@@ -238,14 +300,17 @@ void main() {
 
     testWidgets('协议选择卡片选中态视觉对比清晰（浅色/深色主题）', (tester) async {
       final tmp = await tester.runAsync(
-          () => Directory.systemTemp.createTemp('zync_ai_proto_test_'));
+        () => Directory.systemTemp.createTemp('zync_ai_proto_test_'),
+      );
       addTearDown(() async {
         try {
           if (tmp != null && tmp.existsSync()) tmp.deleteSync(recursive: true);
         } catch (_) {}
       });
       await tester.runAsync(
-          () => AiSettingsStore.instance.ensureInitialized(overrideDirectory: tmp));
+        () =>
+            AiSettingsStore.instance.ensureInitialized(overrideDirectory: tmp),
+      );
 
       for (final theme in [ZyncTheme.lightTheme, ZyncTheme.darkTheme]) {
         final palette = theme.extension<ZyncPalette>()!;
@@ -278,8 +343,9 @@ void main() {
         // 切换到 Anthropic 兼容：选中高亮与勾选图标跟随切换
         await tester.tap(find.text('Anthropic 兼容').first);
         await tester.pumpAndSettle();
-        final anthropicText =
-            tester.widget<Text>(find.text('Anthropic 兼容').first);
+        final anthropicText = tester.widget<Text>(
+          find.text('Anthropic 兼容').first,
+        );
         expect(anthropicText.style!.color, palette.accent);
         expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
 

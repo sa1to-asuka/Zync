@@ -11,6 +11,24 @@ import '../../l10n/l10n.dart';
 export '../../l10n/l10n.dart' show AppLanguage;
 
 /// 轻量级应用设置（path_provider + JSON 持久化，不引入新依赖）。
+enum SyncFormat {
+  jpeg,
+  raw,
+  both,
+  jpegFirst,
+  missing;
+
+  String label(AppLocalizations l) => switch (this) {
+    jpeg => l.syncJpeg,
+    raw => l.syncRaw,
+    both => l.syncBoth,
+    jpegFirst => l.syncFirst,
+    missing => l.syncMissing,
+  };
+}
+
+enum RawLoadMode { manual, zoom, dwell }
+
 class AppSettings extends ChangeNotifier {
   AppSettings._();
   static final AppSettings instance = AppSettings._();
@@ -23,6 +41,7 @@ class AppSettings extends ChangeNotifier {
   static const String defaultLastLinkMethod = 'hotspot';
   static const bool defaultAutoBindNetwork = true;
   static const bool defaultAutoKeepAlive = true;
+  static const int defaultHeartbeatSeconds = 15;
   static const bool defaultDownloadRaw = false;
   static const bool defaultShootAndTransferEnabled = false;
   static const bool defaultAutoReconnectEnabled = true;
@@ -88,6 +107,7 @@ class AppSettings extends ChangeNotifier {
 
   static const List<int> powerThresholdOptions = [10, 15, 20, 30];
   static const List<int> exportQualityOptions = [95, 92, 85];
+  static const List<int> heartbeatSecondsOptions = [10, 15, 30, 60];
 
   /// 导出质量档位的多语言名称（设置页与水印工坊共用同一份文案）。
   static String exportQualityLabel(int quality, [AppLocalizations? l10n]) {
@@ -109,12 +129,14 @@ class AppSettings extends ChangeNotifier {
   String lastLinkMethod = defaultLastLinkMethod;
   bool autoBindNetwork = defaultAutoBindNetwork;
   bool autoKeepAlive = defaultAutoKeepAlive;
+  int heartbeatSeconds = defaultHeartbeatSeconds;
   bool downloadRaw = defaultDownloadRaw;
   bool shootAndTransferEnabled = defaultShootAndTransferEnabled;
   bool autoReconnectEnabled = defaultAutoReconnectEnabled;
   String exportFolder = defaultExportFolder;
-  List<String> recentExportFolders =
-      List<String>.of(defaultRecentExportFolders);
+  List<String> recentExportFolders = List<String>.of(
+    defaultRecentExportFolders,
+  );
   bool resumeTransfersAfterReconnect = defaultResumeTransfersAfterReconnect;
   bool powerProtectionEnabled = defaultPowerProtectionEnabled;
   int powerThreshold = defaultPowerThreshold;
@@ -125,6 +147,79 @@ class AppSettings extends ChangeNotifier {
   bool confirmDelete = defaultConfirmDelete;
   int exportQuality = defaultExportQuality;
   String ptpClientGuid = '';
+  bool rememberLayout = true;
+  bool rememberFilter = true;
+  int fixedCameraTier = 0;
+  int fixedLocalTier = 0;
+  String fixedFilter = 'all';
+  double doubleTapScale = 2.2;
+  double maxPhotoScale = 10.0;
+  bool autoDetail = true;
+  bool preloadNeighbors = true;
+  bool fastRaw = true;
+  RawLoadMode rawLoadMode = RawLoadMode.manual;
+  SyncFormat fixedFormat = SyncFormat.jpeg;
+  SyncFormat lastFormat = SyncFormat.jpeg;
+  bool rememberFormat = true;
+  bool askFormat = true;
+  bool skipDownloaded = true;
+  bool autoRetry = true;
+  int maxRetries = 4;
+  bool notifyDownloads = true;
+
+  int get cameraTier =>
+      rememberLayout ? cameraGalleryZoomTier : fixedCameraTier;
+  int get localTier =>
+      rememberLayout ? exportedGalleryZoomTier : fixedLocalTier;
+  String get activeFilter => rememberFilter ? galleryFilter : fixedFilter;
+  SyncFormat get syncFormat => rememberFormat ? lastFormat : fixedFormat;
+  int galleryRevision = 0;
+
+  static double _choice(Object? value, List<double> allowed, double fallback) =>
+      value is num && allowed.contains(value) ? value.toDouble() : fallback;
+
+  void updatePreferences(VoidCallback change, {bool layout = false}) {
+    change();
+    if (layout) galleryRevision++;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void resetGallery() => updatePreferences(() {
+    rememberLayout = true;
+    rememberFilter = true;
+    fixedCameraTier = 0;
+    fixedLocalTier = 0;
+    fixedFilter = 'all';
+    doubleTapScale = 2.2;
+    maxPhotoScale = 10.0;
+    autoDetail = true;
+    preloadNeighbors = true;
+    fastRaw = true;
+    rawLoadMode = RawLoadMode.manual;
+    cameraGalleryZoomTier = exportedGalleryZoomTier = defaultGalleryZoomTier;
+    galleryFilter = defaultGalleryFilter;
+    confirmDelete = defaultConfirmDelete;
+  }, layout: true);
+
+  void resetTransfers() => updatePreferences(() {
+    autoKeepAlive = defaultAutoKeepAlive;
+    heartbeatSeconds = defaultHeartbeatSeconds;
+    autoReconnectEnabled = defaultAutoReconnectEnabled;
+    fixedFormat = SyncFormat.jpeg;
+    lastFormat = SyncFormat.jpeg;
+    rememberFormat = true;
+    askFormat = true;
+    skipDownloaded = true;
+    autoRetry = true;
+    maxRetries = 4;
+    notifyDownloads = true;
+    resumeTransfersAfterReconnect = defaultResumeTransfersAfterReconnect;
+    shootAndTransferEnabled = defaultShootAndTransferEnabled;
+    downloadRaw = defaultDownloadRaw;
+    exportFolder = defaultExportFolder;
+    recentExportFolders = List<String>.of(defaultRecentExportFolders);
+  });
   String galleryFilter = defaultGalleryFilter;
   int cameraGalleryZoomTier = defaultGalleryZoomTier;
   int exportedGalleryZoomTier = defaultGalleryZoomTier;
@@ -187,31 +282,52 @@ class AppSettings extends ChangeNotifier {
     return _file = File('${dir.path}/zync_settings.json');
   }
 
-  Future<void> load() async {
+  Future<Map<String, dynamic>?> _readPreferencesFile(File file) async {
+    try {
+      if (!await file.exists()) return null;
+      final raw = jsonDecode(await file.readAsString());
+      return raw is Map ? Map<String, dynamic>.from(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> load({File? source}) async {
     _suppressSave = true;
     try {
-      final file = await _prefFile();
-      if (!await file.exists()) return;
-      final raw = jsonDecode(await file.readAsString());
-      if (raw is! Map) return;
-      final m = Map<String, dynamic>.from(raw);
+      final file = source ?? await _prefFile();
+      if (source != null) _file = source;
+      final m =
+          await _readPreferencesFile(file) ??
+          await _readPreferencesFile(File('${file.path}.bak'));
+      if (m == null) return;
       cameraIp = _readString(m, 'cameraIp', defaultCameraIp);
-      cameraPort = _readInt(m, 'cameraPort', defaultCameraPort);
+      cameraPort = _readInt(m, 'cameraPort', defaultCameraPort).clamp(1, 65535);
       staLanHost = _readString(m, 'staLanHost', defaultStaLanHost);
-      staLanPort = _readInt(m, 'staLanPort', defaultStaLanPort);
+      staLanPort = _readInt(m, 'staLanPort', defaultStaLanPort).clamp(1, 65535);
       final rawSubMode = _readString(m, 'staSubMode', defaultStaSubMode);
       staSubMode = rawSubMode == 'hotspot' ? 'hotspot' : 'router';
       staRouterHost = _readString(m, 'staRouterHost', staLanHost);
       staHotspotHost = _readString(m, 'staHotspotHost', '');
-      lastLinkMethod =
-          _readString(m, 'lastLinkMethod', defaultLastLinkMethod);
+      lastLinkMethod = _readString(m, 'lastLinkMethod', defaultLastLinkMethod);
       autoBindNetwork = _readBool(m, 'autoBindNetwork', defaultAutoBindNetwork);
       autoKeepAlive = _readBool(m, 'autoKeepAlive', defaultAutoKeepAlive);
+      heartbeatSeconds = _normalizeChoice(
+        _readInt(m, 'heartbeatSeconds', defaultHeartbeatSeconds),
+        heartbeatSecondsOptions,
+        defaultHeartbeatSeconds,
+      );
       downloadRaw = _readBool(m, 'downloadRaw', defaultDownloadRaw);
       shootAndTransferEnabled = _readBool(
-          m, 'shootAndTransferEnabled', defaultShootAndTransferEnabled);
+        m,
+        'shootAndTransferEnabled',
+        defaultShootAndTransferEnabled,
+      );
       autoReconnectEnabled = _readBool(
-          m, 'autoReconnectEnabled', defaultAutoReconnectEnabled);
+        m,
+        'autoReconnectEnabled',
+        defaultAutoReconnectEnabled,
+      );
       final folder = m['exportFolder'];
       if (folder is String && folder.trim().isNotEmpty) {
         exportFolder = normalizeExportFolder(folder);
@@ -226,100 +342,169 @@ class AppSettings extends ChangeNotifier {
             .toList();
         if (parsed.isNotEmpty) recentExportFolders = parsed;
       }
-      resumeTransfersAfterReconnect = _readBool(m,
-          'resumeTransfersAfterReconnect', defaultResumeTransfersAfterReconnect);
-      powerProtectionEnabled =
-          _readBool(m, 'powerProtectionEnabled', defaultPowerProtectionEnabled);
+      resumeTransfersAfterReconnect = _readBool(
+        m,
+        'resumeTransfersAfterReconnect',
+        defaultResumeTransfersAfterReconnect,
+      );
+      powerProtectionEnabled = _readBool(
+        m,
+        'powerProtectionEnabled',
+        defaultPowerProtectionEnabled,
+      );
       powerThreshold = _normalizeThreshold(
-          _readInt(m, 'powerThreshold', defaultPowerThreshold));
+        _readInt(m, 'powerThreshold', defaultPowerThreshold),
+      );
       themeMode = parseThemeMode(m['themeMode']);
       language = AppLanguage.parse(m['language']);
-      onboardingCompleted =
-          _readBool(m, 'onboardingCompleted', defaultOnboardingCompleted);
-      aiGuidePromptVersion =
-          _readString(m, 'aiGuidePromptVersion', defaultAiGuidePromptVersion);
+      onboardingCompleted = _readBool(
+        m,
+        'onboardingCompleted',
+        defaultOnboardingCompleted,
+      );
+      aiGuidePromptVersion = _readString(
+        m,
+        'aiGuidePromptVersion',
+        defaultAiGuidePromptVersion,
+      );
       confirmDelete = _readBool(m, 'confirmDelete', defaultConfirmDelete);
       exportQuality = _normalizeExportQuality(
-          _readInt(m, 'exportQuality', defaultExportQuality));
+        _readInt(m, 'exportQuality', defaultExportQuality),
+      );
       ptpClientGuid = _readString(m, 'ptpClientGuid', '');
-      liveViewFpsCap = _normalizeChoice(_readInt(m, 'liveViewFpsCap',
-          defaultLiveViewFpsCap), liveViewFpsOptions, defaultLiveViewFpsCap);
-      liveViewAutoStart =
-          _readBool(m, 'liveViewAutoStart', defaultLiveViewAutoStart);
+      liveViewFpsCap = _normalizeChoice(
+        _readInt(m, 'liveViewFpsCap', defaultLiveViewFpsCap),
+        liveViewFpsOptions,
+        defaultLiveViewFpsCap,
+      );
+      liveViewAutoStart = _readBool(
+        m,
+        'liveViewAutoStart',
+        defaultLiveViewAutoStart,
+      );
       liveViewShowFps = _readBool(m, 'liveViewShowFps', defaultLiveViewShowFps);
-      liveViewKeepScreenOn =
-          _readBool(m, 'liveViewKeepScreenOn', defaultLiveViewKeepScreenOn);
-      liveViewGridMode = _readInt(m, 'liveViewGridMode', defaultLiveViewGridMode)
-          .clamp(0, 2);
-      liveViewGuideLines =
-          _readBool(m, 'liveViewGuideLines', defaultLiveViewGuideLines);
-      liveViewFocusPeaking =
-          _readBool(m, 'liveViewFocusPeaking', defaultLiveViewFocusPeaking);
+      liveViewKeepScreenOn = _readBool(
+        m,
+        'liveViewKeepScreenOn',
+        defaultLiveViewKeepScreenOn,
+      );
+      liveViewGridMode = _readInt(
+        m,
+        'liveViewGridMode',
+        defaultLiveViewGridMode,
+      ).clamp(0, 2);
+      liveViewGuideLines = _readBool(
+        m,
+        'liveViewGuideLines',
+        defaultLiveViewGuideLines,
+      );
+      liveViewFocusPeaking = _readBool(
+        m,
+        'liveViewFocusPeaking',
+        defaultLiveViewFocusPeaking,
+      );
       liveViewPeakingColor = _normalizeColor(
-          _readInt(m, 'liveViewPeakingColor', defaultLiveViewPeakingColor));
+        _readInt(m, 'liveViewPeakingColor', defaultLiveViewPeakingColor),
+      );
       liveViewPeakingThreshold = _normalizeChoice(
-          _readInt(m, 'liveViewPeakingThreshold',
-              defaultLiveViewPeakingThreshold),
-          liveViewPeakingThresholdOptions,
-          defaultLiveViewPeakingThreshold);
+        _readInt(
+          m,
+          'liveViewPeakingThreshold',
+          defaultLiveViewPeakingThreshold,
+        ),
+        liveViewPeakingThresholdOptions,
+        defaultLiveViewPeakingThreshold,
+      );
       liveViewZebra = _readBool(m, 'liveViewZebra', defaultLiveViewZebra);
-      liveViewZebraThreshold = _readInt(m, 'liveViewZebraThreshold',
-              defaultLiveViewZebraThreshold)
-          .clamp(200, 250);
-      liveViewHistogram =
-          _readBool(m, 'liveViewHistogram', defaultLiveViewHistogram);
+      liveViewZebraThreshold = _readInt(
+        m,
+        'liveViewZebraThreshold',
+        defaultLiveViewZebraThreshold,
+      ).clamp(200, 250);
+      liveViewHistogram = _readBool(
+        m,
+        'liveViewHistogram',
+        defaultLiveViewHistogram,
+      );
       liveViewAfDrive = _readBool(m, 'liveViewAfDrive', defaultLiveViewAfDrive);
-      liveViewMfStep =
-          _readInt(m, 'liveViewMfStep', defaultLiveViewMfStep).clamp(1, 32767);
+      liveViewMfStep = _readInt(
+        m,
+        'liveViewMfStep',
+        defaultLiveViewMfStep,
+      ).clamp(1, 32767);
       intervalDefaultSeconds = _readInt(
-              m, 'intervalDefaultSeconds', defaultIntervalSeconds)
-          .clamp(2, 86400);
+        m,
+        'intervalDefaultSeconds',
+        defaultIntervalSeconds,
+      ).clamp(2, 86400);
       intervalDefaultCount = _readInt(
-              m, 'intervalDefaultCount', defaultIntervalCount)
-          .clamp(1, 9999);
+        m,
+        'intervalDefaultCount',
+        defaultIntervalCount,
+      ).clamp(1, 9999);
       watermarkCardColorValue = _readNullableInt(m, 'watermarkCardColorValue');
       watermarkTextColorValue = _readNullableInt(m, 'watermarkTextColorValue');
-      watermarkAccentColorValue = _normalizeColor(_readInt(
-          m, 'watermarkAccentColorValue', defaultWatermarkAccentColorValue));
+      watermarkAccentColorValue = _normalizeColor(
+        _readInt(
+          m,
+          'watermarkAccentColorValue',
+          defaultWatermarkAccentColorValue,
+        ),
+      );
       watermarkTitleTextScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkTitleTextScale', defaultWatermarkScale),
-          0.7,
-          1.5);
+        _readDouble(m, 'watermarkTitleTextScale', defaultWatermarkScale),
+        0.7,
+        1.5,
+      );
       watermarkMetaTextScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkMetaTextScale', defaultWatermarkScale),
-          0.7,
-          1.5);
+        _readDouble(m, 'watermarkMetaTextScale', defaultWatermarkScale),
+        0.7,
+        1.5,
+      );
       watermarkCustomTextScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkCustomTextScale', defaultWatermarkScale),
-          0.7,
-          1.5);
+        _readDouble(m, 'watermarkCustomTextScale', defaultWatermarkScale),
+        0.7,
+        1.5,
+      );
       watermarkLetterSpacingScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkLetterSpacingScale', defaultWatermarkScale),
-          0.5,
-          1.5);
+        _readDouble(m, 'watermarkLetterSpacingScale', defaultWatermarkScale),
+        0.5,
+        1.5,
+      );
       watermarkLineSpacingScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkLineSpacingScale', defaultWatermarkScale),
-          0.8,
-          1.4);
+        _readDouble(m, 'watermarkLineSpacingScale', defaultWatermarkScale),
+        0.8,
+        1.4,
+      );
       watermarkFontWeightIndex = _normalizeWatermarkIndex(
-          _readInt(m, 'watermarkFontWeightIndex', 0), 5);
+        _readInt(m, 'watermarkFontWeightIndex', 0),
+        5,
+      );
       watermarkBorderThicknessScale = _normalizeWatermarkRange(
-          _readDouble(
-              m, 'watermarkBorderThicknessScale', defaultWatermarkScale),
-          0.5,
-          2.0);
+        _readDouble(m, 'watermarkBorderThicknessScale', defaultWatermarkScale),
+        0.5,
+        2.0,
+      );
       watermarkSpacingScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkSpacingScale', defaultWatermarkScale),
-          0.8,
-          1.4);
+        _readDouble(m, 'watermarkSpacingScale', defaultWatermarkScale),
+        0.8,
+        1.4,
+      );
       watermarkCornerRadiusFactor = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkCornerRadiusFactor', defaultWatermarkScale),
-          0.0,
-          2.0);
+        _readDouble(m, 'watermarkCornerRadiusFactor', defaultWatermarkScale),
+        0.0,
+        2.0,
+      );
       watermarkOpacity = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkOpacity', defaultWatermarkScale), 0.5, 1.0);
-      watermarkFontChoice =
-          _readString(m, 'watermarkFontChoice', defaultWatermarkFontChoice);
+        _readDouble(m, 'watermarkOpacity', defaultWatermarkScale),
+        0.5,
+        1.0,
+      );
+      watermarkFontChoice = _readString(
+        m,
+        'watermarkFontChoice',
+        defaultWatermarkFontChoice,
+      );
       watermarkShowModel = _readBool(m, 'watermarkShowModel', true);
       watermarkShowLens = _readBool(m, 'watermarkShowLens', true);
       watermarkShowExposure = _readBool(m, 'watermarkShowExposure', true);
@@ -330,27 +515,93 @@ class AppSettings extends ChangeNotifier {
       watermarkCustomLine1 = _readString(m, 'watermarkCustomLine1', '');
       watermarkCustomLine2 = _readString(m, 'watermarkCustomLine2', '');
       watermarkLogoScale = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkLogoScale', defaultWatermarkLogoScale),
-          0.05,
-          0.40);
+        _readDouble(m, 'watermarkLogoScale', defaultWatermarkLogoScale),
+        0.05,
+        0.40,
+      );
       watermarkLogoOpacity = _normalizeWatermarkRange(
-          _readDouble(m, 'watermarkLogoOpacity', defaultWatermarkLogoOpacity),
-          0.1,
-          1.0);
-      watermarkLogoCorner =
-          _readString(m, 'watermarkLogoCorner', defaultWatermarkLogoCorner);
-      watermarkTextAlign =
-          _readString(m, 'watermarkTextAlign', defaultWatermarkTextAlign);
-      tabletWatermarkViewPaged =
-          _readBool(m, 'tabletWatermarkViewPaged', false);
-      tabletFilterViewPaged =
-          _readBool(m, 'tabletFilterViewPaged', false);
-      galleryFilter =
-          _normalizeGalleryFilter(_readString(m, 'galleryFilter', defaultGalleryFilter));
-      cameraGalleryZoomTier =
-          _readInt(m, 'cameraGalleryZoomTier', defaultGalleryZoomTier).clamp(0, 3);
-      exportedGalleryZoomTier =
-          _readInt(m, 'exportedGalleryZoomTier', defaultGalleryZoomTier).clamp(0, 3);
+        _readDouble(m, 'watermarkLogoOpacity', defaultWatermarkLogoOpacity),
+        0.1,
+        1.0,
+      );
+      watermarkLogoCorner = _readString(
+        m,
+        'watermarkLogoCorner',
+        defaultWatermarkLogoCorner,
+      );
+      watermarkTextAlign = _readString(
+        m,
+        'watermarkTextAlign',
+        defaultWatermarkTextAlign,
+      );
+      tabletWatermarkViewPaged = _readBool(
+        m,
+        'tabletWatermarkViewPaged',
+        false,
+      );
+      tabletFilterViewPaged = _readBool(m, 'tabletFilterViewPaged', false);
+      galleryFilter = _normalizeGalleryFilter(
+        _readString(m, 'galleryFilter', defaultGalleryFilter),
+      );
+      cameraGalleryZoomTier = _readInt(
+        m,
+        'cameraGalleryZoomTier',
+        defaultGalleryZoomTier,
+      ).clamp(0, 3);
+      exportedGalleryZoomTier = _readInt(
+        m,
+        'exportedGalleryZoomTier',
+        defaultGalleryZoomTier,
+      ).clamp(0, 3);
+      rememberLayout = _readBool(m, 'rememberLayout', true);
+      rememberFilter = _readBool(m, 'rememberFilter', true);
+      fixedCameraTier = _readInt(
+        m,
+        'fixedCameraTier',
+        cameraGalleryZoomTier,
+      ).clamp(0, 3);
+      fixedLocalTier = _readInt(
+        m,
+        'fixedLocalTier',
+        exportedGalleryZoomTier,
+      ).clamp(0, 3);
+      fixedFilter = _normalizeGalleryFilter(
+        _readString(m, 'fixedFilter', galleryFilter),
+      );
+      doubleTapScale = _choice(m['doubleTapScale'], const [
+        0.0,
+        2.0,
+        2.2,
+        3.0,
+        4.0,
+      ], 2.2);
+      maxPhotoScale = _choice(m['maxPhotoScale'], const [
+        5.0,
+        8.0,
+        10.0,
+        15.0,
+      ], 10.0);
+      autoDetail = _readBool(m, 'autoDetail', true);
+      preloadNeighbors = _readBool(m, 'preloadNeighbors', true);
+      fastRaw = _readBool(m, 'fastRaw', true);
+      rawLoadMode = RawLoadMode.values.firstWhere(
+        (e) => e.name == m['rawLoadMode'],
+        orElse: () => RawLoadMode.manual,
+      );
+      fixedFormat = SyncFormat.values.firstWhere(
+        (e) => e.name == m['fixedFormat'],
+        orElse: () => SyncFormat.jpeg,
+      );
+      lastFormat = SyncFormat.values.firstWhere(
+        (e) => e.name == m['lastFormat'],
+        orElse: () => SyncFormat.jpeg,
+      );
+      rememberFormat = _readBool(m, 'rememberFormat', true);
+      askFormat = _readBool(m, 'askFormat', true);
+      skipDownloaded = _readBool(m, 'skipDownloaded', true);
+      autoRetry = _readBool(m, 'autoRetry', true);
+      maxRetries = _readInt(m, 'maxRetries', 4).clamp(1, 6);
+      notifyDownloads = _readBool(m, 'notifyDownloads', true);
     } catch (_) {
       // 配置文件损坏：保持默认值
     } finally {
@@ -358,84 +609,125 @@ class AppSettings extends ChangeNotifier {
     }
   }
 
-  Future<void> save() async {
+  Future<void> _writes = Future.value();
+  Future<void> save() => _writes = _writes.then((_) => _writePreferences());
+
+  Future<void> _writePreferences() async {
     try {
       final file = await _prefFile();
-      await file.writeAsString(jsonEncode({
-        'cameraIp': cameraIp,
-        'cameraPort': cameraPort,
-        'staLanHost': staLanHost,
-        'staLanPort': staLanPort,
-        'staSubMode': staSubMode,
-        'staRouterHost': staRouterHost,
-        'staHotspotHost': staHotspotHost,
-        'lastLinkMethod': lastLinkMethod,
-        'autoBindNetwork': autoBindNetwork,
-        'autoKeepAlive': autoKeepAlive,
-        'downloadRaw': downloadRaw,
-        'shootAndTransferEnabled': shootAndTransferEnabled,
-        'autoReconnectEnabled': autoReconnectEnabled,
-        'exportFolder': exportFolder,
-        'recentExportFolders': recentExportFolders,
-        'resumeTransfersAfterReconnect': resumeTransfersAfterReconnect,
-        'powerProtectionEnabled': powerProtectionEnabled,
-        'powerThreshold': powerThreshold,
-        'themeMode': themeMode.name,
-        'language': language.name,
-        'onboardingCompleted': onboardingCompleted,
-        'aiGuidePromptVersion': aiGuidePromptVersion,
-        'confirmDelete': confirmDelete,
-        'exportQuality': exportQuality,
-        'ptpClientGuid': ptpClientGuid,
-        'watermarkCardColorValue': watermarkCardColorValue,
-        'watermarkTextColorValue': watermarkTextColorValue,
-        'watermarkAccentColorValue': watermarkAccentColorValue,
-        'watermarkTitleTextScale': watermarkTitleTextScale,
-        'watermarkMetaTextScale': watermarkMetaTextScale,
-        'watermarkCustomTextScale': watermarkCustomTextScale,
-        'watermarkLetterSpacingScale': watermarkLetterSpacingScale,
-        'watermarkLineSpacingScale': watermarkLineSpacingScale,
-        'watermarkFontWeightIndex': watermarkFontWeightIndex,
-        'watermarkBorderThicknessScale': watermarkBorderThicknessScale,
-        'watermarkSpacingScale': watermarkSpacingScale,
-        'watermarkCornerRadiusFactor': watermarkCornerRadiusFactor,
-        'watermarkOpacity': watermarkOpacity,
-        'watermarkFontChoice': watermarkFontChoice,
-        'watermarkShowModel': watermarkShowModel,
-        'watermarkShowLens': watermarkShowLens,
-        'watermarkShowExposure': watermarkShowExposure,
-        'watermarkShowDate': watermarkShowDate,
-        'watermarkShowDetails': watermarkShowDetails,
-        'watermarkShowBrandLogo': watermarkShowBrandLogo,
-        'watermarkShowGps': watermarkShowGps,
-        'watermarkCustomLine1': watermarkCustomLine1,
-        'watermarkCustomLine2': watermarkCustomLine2,
-        'watermarkLogoScale': watermarkLogoScale,
-        'watermarkLogoOpacity': watermarkLogoOpacity,
-        'watermarkLogoCorner': watermarkLogoCorner,
-        'watermarkTextAlign': watermarkTextAlign,
-        'tabletWatermarkViewPaged': tabletWatermarkViewPaged,
-        'tabletFilterViewPaged': tabletFilterViewPaged,
-        'galleryFilter': galleryFilter,
-        'cameraGalleryZoomTier': cameraGalleryZoomTier,
-        'exportedGalleryZoomTier': exportedGalleryZoomTier,
-        'liveViewFpsCap': liveViewFpsCap,
-        'liveViewAutoStart': liveViewAutoStart,
-        'liveViewShowFps': liveViewShowFps,
-        'liveViewKeepScreenOn': liveViewKeepScreenOn,
-        'liveViewGridMode': liveViewGridMode,
-        'liveViewGuideLines': liveViewGuideLines,
-        'liveViewFocusPeaking': liveViewFocusPeaking,
-        'liveViewPeakingColor': liveViewPeakingColor,
-        'liveViewPeakingThreshold': liveViewPeakingThreshold,
-        'liveViewZebra': liveViewZebra,
-        'liveViewZebraThreshold': liveViewZebraThreshold,
-        'liveViewHistogram': liveViewHistogram,
-        'liveViewAfDrive': liveViewAfDrive,
-        'liveViewMfStep': liveViewMfStep,
-        'intervalDefaultSeconds': intervalDefaultSeconds,
-        'intervalDefaultCount': intervalDefaultCount,
-      }));
+      final temp = File('${file.path}.tmp');
+      final backup = File('${file.path}.bak');
+      await temp.writeAsString(
+        jsonEncode({
+          'cameraIp': cameraIp,
+          'cameraPort': cameraPort,
+          'staLanHost': staLanHost,
+          'staLanPort': staLanPort,
+          'staSubMode': staSubMode,
+          'staRouterHost': staRouterHost,
+          'staHotspotHost': staHotspotHost,
+          'lastLinkMethod': lastLinkMethod,
+          'autoBindNetwork': autoBindNetwork,
+          'autoKeepAlive': autoKeepAlive,
+          'heartbeatSeconds': heartbeatSeconds,
+          'downloadRaw': downloadRaw,
+          'shootAndTransferEnabled': shootAndTransferEnabled,
+          'autoReconnectEnabled': autoReconnectEnabled,
+          'exportFolder': exportFolder,
+          'recentExportFolders': recentExportFolders,
+          'resumeTransfersAfterReconnect': resumeTransfersAfterReconnect,
+          'powerProtectionEnabled': powerProtectionEnabled,
+          'powerThreshold': powerThreshold,
+          'themeMode': themeMode.name,
+          'language': language.name,
+          'onboardingCompleted': onboardingCompleted,
+          'aiGuidePromptVersion': aiGuidePromptVersion,
+          'confirmDelete': confirmDelete,
+          'exportQuality': exportQuality,
+          'ptpClientGuid': ptpClientGuid,
+          'watermarkCardColorValue': watermarkCardColorValue,
+          'watermarkTextColorValue': watermarkTextColorValue,
+          'watermarkAccentColorValue': watermarkAccentColorValue,
+          'watermarkTitleTextScale': watermarkTitleTextScale,
+          'watermarkMetaTextScale': watermarkMetaTextScale,
+          'watermarkCustomTextScale': watermarkCustomTextScale,
+          'watermarkLetterSpacingScale': watermarkLetterSpacingScale,
+          'watermarkLineSpacingScale': watermarkLineSpacingScale,
+          'watermarkFontWeightIndex': watermarkFontWeightIndex,
+          'watermarkBorderThicknessScale': watermarkBorderThicknessScale,
+          'watermarkSpacingScale': watermarkSpacingScale,
+          'watermarkCornerRadiusFactor': watermarkCornerRadiusFactor,
+          'watermarkOpacity': watermarkOpacity,
+          'watermarkFontChoice': watermarkFontChoice,
+          'watermarkShowModel': watermarkShowModel,
+          'watermarkShowLens': watermarkShowLens,
+          'watermarkShowExposure': watermarkShowExposure,
+          'watermarkShowDate': watermarkShowDate,
+          'watermarkShowDetails': watermarkShowDetails,
+          'watermarkShowBrandLogo': watermarkShowBrandLogo,
+          'watermarkShowGps': watermarkShowGps,
+          'watermarkCustomLine1': watermarkCustomLine1,
+          'watermarkCustomLine2': watermarkCustomLine2,
+          'watermarkLogoScale': watermarkLogoScale,
+          'watermarkLogoOpacity': watermarkLogoOpacity,
+          'watermarkLogoCorner': watermarkLogoCorner,
+          'watermarkTextAlign': watermarkTextAlign,
+          'tabletWatermarkViewPaged': tabletWatermarkViewPaged,
+          'tabletFilterViewPaged': tabletFilterViewPaged,
+          'rememberLayout': rememberLayout,
+          'rememberFilter': rememberFilter,
+          'fixedCameraTier': fixedCameraTier,
+          'fixedLocalTier': fixedLocalTier,
+          'fixedFilter': fixedFilter,
+          'doubleTapScale': doubleTapScale,
+          'maxPhotoScale': maxPhotoScale,
+          'autoDetail': autoDetail,
+          'preloadNeighbors': preloadNeighbors,
+          'fastRaw': fastRaw,
+          'rawLoadMode': rawLoadMode.name,
+          'fixedFormat': fixedFormat.name,
+          'lastFormat': lastFormat.name,
+          'rememberFormat': rememberFormat,
+          'askFormat': askFormat,
+          'skipDownloaded': skipDownloaded,
+          'autoRetry': autoRetry,
+          'maxRetries': maxRetries,
+          'notifyDownloads': notifyDownloads,
+          'galleryFilter': galleryFilter,
+          'cameraGalleryZoomTier': cameraGalleryZoomTier,
+          'exportedGalleryZoomTier': exportedGalleryZoomTier,
+          'liveViewFpsCap': liveViewFpsCap,
+          'liveViewAutoStart': liveViewAutoStart,
+          'liveViewShowFps': liveViewShowFps,
+          'liveViewKeepScreenOn': liveViewKeepScreenOn,
+          'liveViewGridMode': liveViewGridMode,
+          'liveViewGuideLines': liveViewGuideLines,
+          'liveViewFocusPeaking': liveViewFocusPeaking,
+          'liveViewPeakingColor': liveViewPeakingColor,
+          'liveViewPeakingThreshold': liveViewPeakingThreshold,
+          'liveViewZebra': liveViewZebra,
+          'liveViewZebraThreshold': liveViewZebraThreshold,
+          'liveViewHistogram': liveViewHistogram,
+          'liveViewAfDrive': liveViewAfDrive,
+          'liveViewMfStep': liveViewMfStep,
+          'intervalDefaultSeconds': intervalDefaultSeconds,
+          'intervalDefaultCount': intervalDefaultCount,
+        }),
+        flush: true,
+      );
+      final hadPrevious = await file.exists();
+      if (hadPrevious) {
+        if (await backup.exists()) await backup.delete();
+        await file.rename(backup.path);
+      }
+      try {
+        await temp.rename(file.path);
+      } catch (_) {
+        if (hadPrevious && !await file.exists() && await backup.exists()) {
+          await backup.rename(file.path);
+        }
+        rethrow;
+      }
     } catch (_) {
       // 落盘失败不中断用户操作
     }
@@ -447,10 +739,10 @@ class AppSettings extends ChangeNotifier {
   }
 
   ThemeMode get materialThemeMode => switch (themeMode) {
-        AppThemeMode.system => ThemeMode.system,
-        AppThemeMode.light => ThemeMode.light,
-        AppThemeMode.dark => ThemeMode.dark,
-      };
+    AppThemeMode.system => ThemeMode.system,
+    AppThemeMode.light => ThemeMode.light,
+    AppThemeMode.dark => ThemeMode.dark,
+  };
 
   void setCameraIp(String value) {
     final v = value.trim();
@@ -531,6 +823,18 @@ class AppSettings extends ChangeNotifier {
   void setAutoKeepAlive(bool value) {
     if (value == autoKeepAlive) return;
     autoKeepAlive = value;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void setHeartbeatSeconds(int value) {
+    final normalized = _normalizeChoice(
+      value,
+      heartbeatSecondsOptions,
+      defaultHeartbeatSeconds,
+    );
+    if (normalized == heartbeatSeconds) return;
+    heartbeatSeconds = normalized;
     notifyListeners();
     _scheduleSave();
   }
@@ -664,43 +968,72 @@ class AppSettings extends ChangeNotifier {
     }
     if (!identical(titleTextScale, watermarkUnset)) {
       watermarkTitleTextScale = _normalizeWatermarkRange(
-          (titleTextScale as num).toDouble(), 0.7, 1.5);
+        (titleTextScale as num).toDouble(),
+        0.7,
+        1.5,
+      );
     }
     if (!identical(metaTextScale, watermarkUnset)) {
-      watermarkMetaTextScale =
-          _normalizeWatermarkRange((metaTextScale as num).toDouble(), 0.7, 1.5);
+      watermarkMetaTextScale = _normalizeWatermarkRange(
+        (metaTextScale as num).toDouble(),
+        0.7,
+        1.5,
+      );
     }
     if (!identical(customTextScale, watermarkUnset)) {
       watermarkCustomTextScale = _normalizeWatermarkRange(
-          (customTextScale as num).toDouble(), 0.7, 1.5);
+        (customTextScale as num).toDouble(),
+        0.7,
+        1.5,
+      );
     }
     if (!identical(letterSpacingScale, watermarkUnset)) {
       watermarkLetterSpacingScale = _normalizeWatermarkRange(
-          (letterSpacingScale as num).toDouble(), 0.5, 1.5);
+        (letterSpacingScale as num).toDouble(),
+        0.5,
+        1.5,
+      );
     }
     if (!identical(lineSpacingScale, watermarkUnset)) {
       watermarkLineSpacingScale = _normalizeWatermarkRange(
-          (lineSpacingScale as num).toDouble(), 0.8, 1.4);
+        (lineSpacingScale as num).toDouble(),
+        0.8,
+        1.4,
+      );
     }
     if (!identical(fontWeightIndex, watermarkUnset)) {
-      watermarkFontWeightIndex =
-          _normalizeWatermarkIndex(fontWeightIndex as int, 5);
+      watermarkFontWeightIndex = _normalizeWatermarkIndex(
+        fontWeightIndex as int,
+        5,
+      );
     }
     if (!identical(borderThicknessScale, watermarkUnset)) {
       watermarkBorderThicknessScale = _normalizeWatermarkRange(
-          (borderThicknessScale as num).toDouble(), 0.5, 2.0);
+        (borderThicknessScale as num).toDouble(),
+        0.5,
+        2.0,
+      );
     }
     if (!identical(spacingScale, watermarkUnset)) {
-      watermarkSpacingScale =
-          _normalizeWatermarkRange((spacingScale as num).toDouble(), 0.8, 1.4);
+      watermarkSpacingScale = _normalizeWatermarkRange(
+        (spacingScale as num).toDouble(),
+        0.8,
+        1.4,
+      );
     }
     if (!identical(cornerRadiusFactor, watermarkUnset)) {
       watermarkCornerRadiusFactor = _normalizeWatermarkRange(
-          (cornerRadiusFactor as num).toDouble(), 0.0, 2.0);
+        (cornerRadiusFactor as num).toDouble(),
+        0.0,
+        2.0,
+      );
     }
     if (!identical(opacity, watermarkUnset)) {
-      watermarkOpacity =
-          _normalizeWatermarkRange((opacity as num).toDouble(), 0.5, 1.0);
+      watermarkOpacity = _normalizeWatermarkRange(
+        (opacity as num).toDouble(),
+        0.5,
+        1.0,
+      );
     }
     if (!identical(fontChoice, watermarkUnset)) {
       watermarkFontChoice = fontChoice as String;
@@ -733,12 +1066,18 @@ class AppSettings extends ChangeNotifier {
       watermarkCustomLine2 = customLine2 as String;
     }
     if (!identical(logoScale, watermarkUnset)) {
-      watermarkLogoScale =
-          _normalizeWatermarkRange((logoScale as num).toDouble(), 0.05, 0.40);
+      watermarkLogoScale = _normalizeWatermarkRange(
+        (logoScale as num).toDouble(),
+        0.05,
+        0.40,
+      );
     }
     if (!identical(logoOpacity, watermarkUnset)) {
-      watermarkLogoOpacity =
-          _normalizeWatermarkRange((logoOpacity as num).toDouble(), 0.1, 1.0);
+      watermarkLogoOpacity = _normalizeWatermarkRange(
+        (logoOpacity as num).toDouble(),
+        0.1,
+        1.0,
+      );
     }
     if (!identical(logoCorner, watermarkUnset)) {
       watermarkLogoCorner = logoCorner as String;
@@ -844,7 +1183,16 @@ class AppSettings extends ChangeNotifier {
 
   static String _normalizeGalleryFilter(String value) {
     final v = value.trim();
-    if (v.isEmpty || v == 'unviewed') return defaultGalleryFilter;
+    if (!const {
+      'all',
+      'synced',
+      'unsynced',
+      'jpg',
+      'raw',
+      'jpgRaw',
+      'mp4',
+    }.contains(v))
+      return defaultGalleryFilter;
     return v;
   }
 
@@ -896,8 +1244,11 @@ class AppSettings extends ChangeNotifier {
     var changed = false;
 
     if (fpsCap != liveViewUnset) {
-      final v = _normalizeChoice(fpsCap as int, liveViewFpsOptions,
-          defaultLiveViewFpsCap);
+      final v = _normalizeChoice(
+        fpsCap as int,
+        liveViewFpsOptions,
+        defaultLiveViewFpsCap,
+      );
       if (v != liveViewFpsCap) {
         liveViewFpsCap = v;
         changed = true;
@@ -926,8 +1277,7 @@ class AppSettings extends ChangeNotifier {
         changed = true;
       }
     }
-    if (focusPeaking != liveViewUnset &&
-        focusPeaking != liveViewFocusPeaking) {
+    if (focusPeaking != liveViewUnset && focusPeaking != liveViewFocusPeaking) {
       liveViewFocusPeaking = focusPeaking as bool;
       changed = true;
     }
@@ -939,8 +1289,11 @@ class AppSettings extends ChangeNotifier {
       }
     }
     if (peakingThreshold != liveViewUnset) {
-      final v = _normalizeChoice(peakingThreshold as int,
-          liveViewPeakingThresholdOptions, defaultLiveViewPeakingThreshold);
+      final v = _normalizeChoice(
+        peakingThreshold as int,
+        liveViewPeakingThresholdOptions,
+        defaultLiveViewPeakingThreshold,
+      );
       if (v != liveViewPeakingThreshold) {
         liveViewPeakingThreshold = v;
         changed = true;
@@ -1002,6 +1355,27 @@ class AppSettings extends ChangeNotifier {
 
   @visibleForTesting
   void resetForTest() {
+    galleryRevision = 0;
+    rememberLayout = true;
+    rememberFilter = true;
+    fixedCameraTier = 0;
+    fixedLocalTier = 0;
+    fixedFilter = 'all';
+    doubleTapScale = 2.2;
+    maxPhotoScale = 10.0;
+    autoDetail = true;
+    preloadNeighbors = true;
+    fastRaw = true;
+    rawLoadMode = RawLoadMode.manual;
+    fixedFormat = SyncFormat.jpeg;
+    lastFormat = SyncFormat.jpeg;
+    rememberFormat = true;
+    askFormat = true;
+    skipDownloaded = true;
+    autoRetry = true;
+    maxRetries = 4;
+    notifyDownloads = true;
+
     cameraIp = defaultCameraIp;
     cameraPort = defaultCameraPort;
     staLanHost = defaultStaLanHost;
@@ -1012,6 +1386,7 @@ class AppSettings extends ChangeNotifier {
     lastLinkMethod = defaultLastLinkMethod;
     autoBindNetwork = defaultAutoBindNetwork;
     autoKeepAlive = defaultAutoKeepAlive;
+    heartbeatSeconds = defaultHeartbeatSeconds;
     downloadRaw = defaultDownloadRaw;
     shootAndTransferEnabled = defaultShootAndTransferEnabled;
     autoReconnectEnabled = defaultAutoReconnectEnabled;
@@ -1078,11 +1453,8 @@ class AppSettings extends ChangeNotifier {
   }
 
   @visibleForTesting
-  static AppThemeMode parseThemeMode(Object? value) =>
-      AppThemeMode.values.firstWhere(
-        (mode) => mode.name == value,
-        orElse: () => defaultThemeMode,
-      );
+  static AppThemeMode parseThemeMode(Object? value) => AppThemeMode.values
+      .firstWhere((mode) => mode.name == value, orElse: () => defaultThemeMode);
 
   static int _normalizeThreshold(int v) =>
       powerThresholdOptions.contains(v) ? v : defaultPowerThreshold;
@@ -1091,24 +1463,38 @@ class AppSettings extends ChangeNotifier {
       exportQualityOptions.contains(v) ? v : defaultExportQuality;
 
   static String _readString(
-      Map<String, dynamic> m, String key, String fallback) {
+    Map<String, dynamic> m,
+    String key,
+    String fallback,
+  ) {
     final v = m[key];
     if (v is String && v.trim().isNotEmpty) return v.trim();
     return fallback;
   }
 
-  static int _readInt(Map<String, dynamic> m, String key, int fallback) =>
-      (m[key] as num?)?.toInt() ?? fallback;
+  static int _readInt(Map<String, dynamic> m, String key, int fallback) {
+    final value = m[key];
+    return value is num ? value.toInt() : fallback;
+  }
 
-  static int? _readNullableInt(Map<String, dynamic> m, String key) =>
-      (m[key] as num?)?.toInt();
+  static int? _readNullableInt(Map<String, dynamic> m, String key) {
+    final value = m[key];
+    return value is num ? value.toInt() : null;
+  }
 
   static double _readDouble(
-          Map<String, dynamic> m, String key, double fallback) =>
-      (m[key] as num?)?.toDouble() ?? fallback;
+    Map<String, dynamic> m,
+    String key,
+    double fallback,
+  ) {
+    final value = m[key];
+    return value is num ? value.toDouble() : fallback;
+  }
 
-  static bool _readBool(Map<String, dynamic> m, String key, bool fallback) =>
-      m[key] as bool? ?? fallback;
+  static bool _readBool(Map<String, dynamic> m, String key, bool fallback) {
+    final value = m[key];
+    return value is bool ? value : fallback;
+  }
 
   static int _normalizeColor(int value) => value & 0xFFFFFFFF;
 

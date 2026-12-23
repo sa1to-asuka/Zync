@@ -26,7 +26,8 @@ Future<List<CameraFileItem>> _readCameraListCache(int? storageId) async {
     final List<dynamic> arr = jsonDecode(await f.readAsString());
     return arr
         .map(
-            (e) => CameraFileItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          (e) => CameraFileItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   } catch (_) {
     return [];
@@ -35,7 +36,9 @@ Future<List<CameraFileItem>> _readCameraListCache(int? storageId) async {
 
 /// 持久化文件列表
 Future<void> _writeCameraListCache(
-    int? storageId, List<CameraFileItem> items) async {
+  int? storageId,
+  List<CameraFileItem> items,
+) async {
   try {
     final f = await _cameraListCacheFile(storageId);
     await f.writeAsString(
@@ -105,26 +108,75 @@ Future<File> _thumbCacheFile(
   return v3File;
 }
 
-final _cameraOriginalLoads = Expando<Map<String, Future<Uint8List>>>();
-
 Future<Uint8List> _readCameraOriginal(
   CameraDriver driver,
   CameraFileItem item, {
   void Function(int, int)? onProgress,
-}) {
-  final requests = _cameraOriginalLoads[driver] ??= {};
-  final key = cameraCacheKey(item.storageId, item.handle);
-  return requests.putIfAbsent(key, () async {
-    try {
-      return await driver.downloadFullObject(
+  bool Function()? isActive,
+  CameraReadPriority priority = CameraReadPriority.foreground,
+}) async {
+  final reads = CameraReads.of(driver);
+  final builder = BytesBuilder(copy: false);
+  final sourceKey =
+      '${item.storageId}:${item.captureDate}:${item.fileName}:${item.size}';
+  const chunkSize = 512 * 1024;
+
+  bool active() => driver.isConnected && (isActive?.call() ?? true);
+
+  Future<Uint8List> downloadFull() async {
+    final bytes = await reads.run(
+      'original-full:$sourceKey',
+      () => driver.downloadFullObject(
         item.handle,
         item.size,
-        onProgress: onProgress,
-      );
-    } finally {
-      requests.remove(key);
+        onProgress: (done, total) {
+          if (active()) onProgress?.call(done, total);
+        },
+      ),
+      priority: priority,
+      isActive: active,
+    );
+    if (bytes.length != item.size) {
+      throw StateError('incomplete original');
     }
-  });
+    return bytes;
+  }
+
+  while (builder.length < item.size) {
+    if (!active()) throw const CameraReadCancelled();
+    final offset = builder.length;
+    final length = math.min(chunkSize, item.size - offset);
+    Uint8List chunk;
+    try {
+      chunk = await reads.run(
+        'original:$sourceKey:$offset:$length',
+        () => driver.downloadPartialObject(item.handle, offset, length),
+        priority: priority,
+        isActive: active,
+      );
+    } on PtpException catch (error) {
+      final fallback =
+          offset == 0 &&
+          (error.responseCode == PtpOpCodes.responseAccessDenied ||
+              error.responseCode == PtpOpCodes.responseOperationNotSupported ||
+              error.responseCode == PtpOpCodes.responseParameterNotSupported);
+      if (!fallback) rethrow;
+      return downloadFull();
+    }
+    if (chunk.isEmpty && offset == 0) {
+      return downloadFull();
+    }
+    if (chunk.isEmpty || chunk.length > length) {
+      throw StateError('invalid original range response');
+    }
+    builder.add(chunk);
+    onProgress?.call(builder.length, item.size);
+  }
+  final bytes = builder.takeBytes();
+  if (bytes.length != item.size || !active()) {
+    throw StateError('incomplete original');
+  }
+  return bytes;
 }
 
 Future<Uint8List?> _readLocalOriginal(CameraFileItem item) async {
@@ -152,9 +204,12 @@ Future<Uint8List?> _readLocalOriginal(CameraFileItem item) async {
 Future<Uint8List?> fetchFullPhotoBytesSilent(
   CameraDriver driver,
   LruImageCache fullCache,
-  CameraFileItem item,
-) async {
+  CameraFileItem item, {
+  bool Function()? isActive,
+  bool background = false,
+}) async {
   final key = cameraCacheKey(item.storageId, item.handle);
+  bool active() => driver.isConnected && (isActive?.call() ?? true);
 
   // 1. 本地原图优先（优先于旧内存缓存，保证编辑覆盖后读取最新文件）
   try {
@@ -171,21 +226,41 @@ Future<Uint8List?> fetchFullPhotoBytesSilent(
     return cached;
   }
 
-  if (!driver.isConnected || item.size <= 0) return null;
+  if (!active() || item.size <= 0) return null;
 
   try {
-    // 3. 若为纯 RAW (NEF/NRW)，先完整下载再用 RawPreviewExtractor 提取内嵌全尺寸预览 JPEG
+    // 3. RAW 只读取 TIFF 目录和内嵌 JPEG 所在的区间，不传输 RAW 图像平面。
     if (item.isRaw) {
-      if (item.size > 0) {
-        final rawBytes = await _readCameraOriginal(driver, item);
-        final preview = await RawPreviewExtractor.extractEmbeddedJpeg(rawBytes);
-        if (preview != null && preview.isNotEmpty) {
+      if (AppSettings.instance.fastRaw) {
+        final reads = CameraReads.of(driver);
+        final preview = await RawRangePreview(
+          item.size,
+          (offset, length) => reads.run(
+            'raw:${item.storageId}:${item.captureDate}:${item.fileName}:'
+            '$offset:$length',
+            () => driver.downloadPartialObject(item.handle, offset, length),
+            priority: background
+                ? CameraReadPriority.background
+                : CameraReadPriority.foreground,
+            isActive: active,
+          ),
+          active,
+        ).extract();
+        if (preview != null && preview.isNotEmpty && active()) {
           fullCache[key] = preview;
           return preview;
         }
       }
-      final thumbBytes = await driver.getThumbnail(item.handle);
-      if (thumbBytes.isNotEmpty) {
+      final thumbBytes = await CameraReads.of(driver).run(
+        'thumbnail:${item.storageId}:${item.captureDate}:'
+        '${item.fileName}:${item.size}',
+        () => driver.getThumbnail(item.handle),
+        priority: background
+            ? CameraReadPriority.background
+            : CameraReadPriority.foreground,
+        isActive: active,
+      );
+      if (thumbBytes.isNotEmpty && active()) {
         fullCache[key] = thumbBytes;
         return thumbBytes;
       }
@@ -193,8 +268,15 @@ Future<Uint8List?> fetchFullPhotoBytesSilent(
     }
 
     // 4. 标准 JPEG：从相机流式下载完整原图（并发请求去重）
-    final bytes = await _readCameraOriginal(driver, item);
-    if (bytes.isNotEmpty) {
+    final bytes = await _readCameraOriginal(
+      driver,
+      item,
+      isActive: active,
+      priority: background
+          ? CameraReadPriority.background
+          : CameraReadPriority.foreground,
+    );
+    if (bytes.isNotEmpty && active()) {
       fullCache[key] = bytes;
       return bytes;
     }
@@ -345,6 +427,7 @@ Future<Uint8List?> fetchFullPhotoBytesWithDialog(
     final downloaded = await _readCameraOriginal(
       driver,
       item,
+      isActive: () => !isCanceled,
       onProgress: (cur, total) {
         if (!isCanceled && total > 0) {
           progressNotifier.value = (cur / total).clamp(0.0, 1.0);
@@ -355,7 +438,12 @@ Future<Uint8List?> fetchFullPhotoBytesWithDialog(
     if (!rawOriginal && item.isRaw) {
       bytes = await RawPreviewExtractor.extractEmbeddedJpeg(downloaded);
       if (bytes == null || bytes.isEmpty) {
-        final thumb = await driver.getThumbnail(item.handle);
+        final thumb = await CameraReads.of(driver).run(
+          'thumbnail:${item.storageId}:${item.captureDate}:'
+          '${item.fileName}:${item.size}',
+          () => driver.getThumbnail(item.handle),
+          isActive: () => !isCanceled,
+        );
         if (thumb.isNotEmpty) bytes = thumb;
       }
     }

@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
+
 import 'ptp_host_scan.dart';
 
 /// 蓝牙设备元数据模型
@@ -84,7 +87,9 @@ class DiscoveredPtpCamera {
   String get displayName {
     final m = model.trim();
     final n = name.trim();
-    if (m.isNotEmpty && n.isNotEmpty && !n.toLowerCase().contains(m.toLowerCase())) {
+    if (m.isNotEmpty &&
+        n.isNotEmpty &&
+        !n.toLowerCase().contains(m.toLowerCase())) {
       return '$m ($n)';
     }
     if (m.isNotEmpty) return m;
@@ -160,8 +165,7 @@ class LanScanResult {
       wifiSsid: map['wifiSsid'] as String? ?? '',
       wifiGateway: map['wifiGateway'] as String? ?? '',
       hasHotspotInterface: map['hasHotspotInterface'] as bool? ?? false,
-      respondingPeerCount:
-          (map['respondingPeerCount'] as num?)?.toInt() ?? 0,
+      respondingPeerCount: (map['respondingPeerCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -169,8 +173,23 @@ class LanScanResult {
 /// Zync 原生相机与系统能力桥接
 /// 包含：Wi-Fi 进程强绑定、网关嗅探、系统设置跳转、蓝牙 BLE 扫描与快门遥控
 class CameraNativeBridge {
-  static const MethodChannel _channel =
-      MethodChannel('com.zync.app/native_camera');
+  static const MethodChannel _channel = MethodChannel(
+    'com.zync.app/native_camera',
+  );
+  static const EventChannel _navigationEvents = EventChannel(
+    'com.zync.app/navigation_events',
+  );
+
+  /// Navigation requests emitted when the app is already running.
+  ///
+  /// A notification tap can arrive after `resumed` has already been delivered
+  /// to Flutter, so lifecycle polling alone is not sufficient. The native side
+  /// keeps requests until this stream is listening and then delivers each one
+  /// exactly once.
+  static Stream<String> get launchActions => _navigationEvents
+      .receiveBroadcastStream()
+      .where((event) => event is String)
+      .cast<String>();
 
   // ========================================================
   // Wi-Fi 进程绑定与网络探测
@@ -186,11 +205,13 @@ class CameraNativeBridge {
     String? mode,
   }) async {
     try {
-      final res =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('bindCameraWifi', {
-        if (targetHost != null) 'targetHost': targetHost,
-        if (mode != null) 'mode': mode,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'bindCameraWifi',
+        {
+          if (targetHost != null) 'targetHost': targetHost,
+          if (mode != null) 'mode': mode,
+        },
+      );
       if (res != null) {
         return WifiNetworkInfo.fromMap(res);
       }
@@ -207,8 +228,9 @@ class CameraNativeBridge {
   /// 获取当前 Wi-Fi 信息 (SSID, Gateway IP, 本机 IP)
   static Future<WifiNetworkInfo> getWifiInfo() async {
     try {
-      final res =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getWifiInfo');
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getWifiInfo',
+      );
       if (res != null) {
         return WifiNetworkInfo.fromMap(res);
       }
@@ -261,8 +283,7 @@ class CameraNativeBridge {
       );
       if (list != null) {
         return list
-            .map((e) =>
-                DiscoveredPtpCamera.fromMap(e as Map<dynamic, dynamic>))
+            .map((e) => DiscoveredPtpCamera.fromMap(e as Map<dynamic, dynamic>))
             .where((c) => c.host.isNotEmpty)
             .toList();
       }
@@ -364,8 +385,9 @@ class CameraNativeBridge {
   /// 获取已扫描到的 BLE 设备列表
   static Future<List<BleDeviceInfo>> getScannedBleDevices() async {
     try {
-      final list =
-          await _channel.invokeMethod<List<dynamic>>('getScannedBleDevices');
+      final list = await _channel.invokeMethod<List<dynamic>>(
+        'getScannedBleDevices',
+      );
       if (list != null) {
         return list
             .map((item) => BleDeviceInfo.fromMap(item as Map<dynamic, dynamic>))
@@ -378,10 +400,10 @@ class CameraNativeBridge {
   /// 连接指定的 BLE 蓝牙设备
   static Future<Map<String, dynamic>> connectBleDevice(String address) async {
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('connectBleDevice', {
-        'address': address,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'connectBleDevice',
+        {'address': address},
+      );
       if (res != null) {
         return Map<String, dynamic>.from(res);
       }
@@ -401,10 +423,10 @@ class CameraNativeBridge {
   /// 发送快门控制指令 ('half_press', 'shutter', 'record_video', 'release')
   static Future<bool> sendBleShutterCommand(String command) async {
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('sendBleShutterCommand', {
-        'command': command,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'sendBleShutterCommand',
+        {'command': command},
+      );
       return res?['success'] as bool? ?? false;
     } catch (_) {
       return false;
@@ -414,8 +436,9 @@ class CameraNativeBridge {
   /// 查询当前蓝牙连接状态
   static Future<Map<String, dynamic>> getBleStatus() async {
     try {
-      final res =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getBleStatus');
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getBleStatus',
+      );
       if (res != null) {
         return Map<String, dynamic>.from(res);
       }
@@ -429,11 +452,13 @@ class CameraNativeBridge {
     Uint8List? timePayload,
   }) async {
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('sendBleLocationPayload', {
-        'payload': payload,
-        if (timePayload != null) 'timePayload': timePayload,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'sendBleLocationPayload',
+        {
+          'payload': payload,
+          if (timePayload != null) 'timePayload': timePayload,
+        },
+      );
       return res?['success'] as bool? ?? false;
     } catch (_) {
       return false;
@@ -443,8 +468,9 @@ class CameraNativeBridge {
   /// 获取手机当前 GPS / 网络定位坐标 (latitude, longitude, altitude)
   static Future<Map<String, dynamic>?> getCurrentLocation() async {
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getCurrentLocation');
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getCurrentLocation',
+      );
       if (res != null && res['success'] == true) {
         return Map<String, dynamic>.from(res);
       }
@@ -459,17 +485,14 @@ class CameraNativeBridge {
   /// 获取手机电池电量与省电模式
   static Future<Map<String, dynamic>> getDevicePowerInfo() async {
     try {
-      final res = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getDevicePowerInfo');
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getDevicePowerInfo',
+      );
       if (res != null) {
         return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
-    return {
-      'level': 100,
-      'isCharging': false,
-      'isPowerSaveMode': false,
-    };
+    return {'level': 100, 'isCharging': false, 'isPowerSaveMode': false};
   }
 
   /// 通知系统媒体库扫描新下载的照片/视频，使其立即出现在系统相册中
@@ -480,8 +503,10 @@ class CameraNativeBridge {
   }
 
   /// 写文本到应用外部导出目录（调色预设导出等），返回文件绝对路径。
-  static Future<String?> writeTextFile(String text,
-      {String fileName = ""}) async {
+  static Future<String?> writeTextFile(
+    String text, {
+    String fileName = "",
+  }) async {
     try {
       return await _channel.invokeMethod<String>(
         'writeTextFile',
@@ -504,8 +529,9 @@ class CameraNativeBridge {
   /// 打开系统文件选择器一次多选多个文件（.NP3 / .NCP / .ZIP 等），返回本地缓存路径列表。
   static Future<List<String>> pickMultipleFiles() async {
     try {
-      final res =
-          await _channel.invokeMethod<List<dynamic>>('pickMultipleFiles');
+      final res = await _channel.invokeMethod<List<dynamic>>(
+        'pickMultipleFiles',
+      );
       if (res == null) return const [];
       return res.whereType<String>().where((p) => p.isNotEmpty).toList();
     } catch (_) {
@@ -517,10 +543,9 @@ class CameraNativeBridge {
   /// 取景期间保持屏幕常亮。失败静默——这只是体验优化，不该影响取景。
   static Future<void> setKeepScreenOn(bool enabled) async {
     try {
-      await _channel.invokeMethod<bool>(
-        'setKeepScreenOn',
-        <String, dynamic>{'enabled': enabled},
-      );
+      await _channel.invokeMethod<bool>('setKeepScreenOn', <String, dynamic>{
+        'enabled': enabled,
+      });
     } catch (_) {}
   }
 
@@ -539,8 +564,9 @@ class CameraNativeBridge {
   /// 提取从外部应用（「用其他应用打开」或「分享到 Zync」）传入的待导入文件缓存路径列表。
   static Future<List<String>> consumeIncomingFiles() async {
     try {
-      final res =
-          await _channel.invokeMethod<List<dynamic>>('consumeIncomingFiles');
+      final res = await _channel.invokeMethod<List<dynamic>>(
+        'consumeIncomingFiles',
+      );
       if (res == null) return const [];
       return res.whereType<String>().where((p) => p.isNotEmpty).toList();
     } catch (_) {
@@ -561,8 +587,9 @@ class CameraNativeBridge {
   /// 将离线渲染或导出的照片保存至系统公共相册 (Pictures/Zync)，并触发媒体扫描
   static Future<String?> saveImageToGallery(String srcPath) async {
     try {
-      final res = await _channel
-          .invokeMethod<String>('saveImageToGallery', {'srcPath': srcPath});
+      final res = await _channel.invokeMethod<String>('saveImageToGallery', {
+        'srcPath': srcPath,
+      });
       return res;
     } catch (_) {
       return null;
@@ -576,8 +603,10 @@ class CameraNativeBridge {
   /// [subDir] 是相对 `DCIM/` 的子目录（例如 `Zync/星空`）；为空时用默认目录。
   /// Android 10+ 走 MediaStore 的 RELATIVE_PATH，不需要存储权限。
   static Future<String?> saveMediaToGallery(
-      String srcPath, String fileName,
-      {String? subDir}) async {
+    String srcPath,
+    String fileName, {
+    String? subDir,
+  }) async {
     try {
       final res = await _channel.invokeMethod<String>('saveMediaToGallery', {
         'srcPath': srcPath,
@@ -585,6 +614,60 @@ class CameraNativeBridge {
         if (subDir != null && subDir.isNotEmpty) 'subDir': subDir,
       });
       return res;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<int>?> photoDimensions(String path) async {
+    try {
+      final result = await _channel.invokeListMethod<num>(
+        'photoSize',
+        <String, Object>{'path': path},
+      );
+      if (result == null || result.length != 2) return null;
+      return <int>[result[0].round(), result[1].round()];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<int> photoMemoryMegabytes() async {
+    try {
+      return await _channel.invokeMethod<int>('photoMemory') ?? 128;
+    } catch (_) {
+      return 128;
+    }
+  }
+
+  static Future<Uint8List?> decodePhotoRegion(
+    String path,
+    List<int> orientedRect, {
+    required int sample,
+  }) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>(
+        'photoRegion',
+        <String, Object>{'path': path, 'rect': orientedRect, 'sample': sample},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<int> availableStorageBytes() async {
+    try {
+      return await _channel.invokeMethod<int>('availableSpace') ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<int?> savedMediaLength(String target) async {
+    try {
+      return await _channel.invokeMethod<int>('savedLength', <String, Object>{
+        'target': target,
+      });
     } catch (_) {
       return null;
     }
@@ -621,13 +704,14 @@ class CameraNativeBridge {
   /// 批量按文件名在公共媒体库中查找 URI（用于旧导出历史删除）。
   /// 返回 fileName -> URI 映射；查不到的文件不在映射中，调用方回退到文件路径。
   static Future<Map<String, String>> findMediaUris(
-      List<String> fileNames) async {
+    List<String> fileNames,
+  ) async {
     if (fileNames.isEmpty) return const {};
     try {
-      final res =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('findMediaUris', {
-        'fileNames': fileNames,
-      });
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'findMediaUris',
+        {'fileNames': fileNames},
+      );
       if (res == null) return const {};
       return {
         for (final e in res.entries) e.key.toString(): e.value.toString(),
@@ -642,8 +726,9 @@ class CameraNativeBridge {
   static Future<bool> deleteMedia(String target) async {
     try {
       if (target.isEmpty) return false;
-      final res =
-          await _channel.invokeMethod<bool>('deleteMedia', {'target': target});
+      final res = await _channel.invokeMethod<bool>('deleteMedia', {
+        'target': target,
+      });
       return res ?? false;
     } catch (_) {
       return false;
@@ -669,8 +754,9 @@ class CameraNativeBridge {
   /// 调起 Android 原生包安装器安装指定的本地 APK 文件
   static Future<bool> installApk(String filePath) async {
     try {
-      final res = await _channel
-          .invokeMethod<bool>('installApk', {'filePath': filePath});
+      final res = await _channel.invokeMethod<bool>('installApk', {
+        'filePath': filePath,
+      });
       return res ?? false;
     } catch (_) {
       return false;
@@ -680,8 +766,9 @@ class CameraNativeBridge {
   /// 唤起系统默认外部浏览器打开指定 URL
   static Future<bool> openUrlInBrowser(String url) async {
     try {
-      final res =
-          await _channel.invokeMethod<bool>('openUrlInBrowser', {'url': url});
+      final res = await _channel.invokeMethod<bool>('openUrlInBrowser', {
+        'url': url,
+      });
       return res ?? false;
     } catch (_) {
       return false;
@@ -728,6 +815,30 @@ class CameraNativeBridge {
     } catch (_) {}
   }
 
+  /// Shows a tappable completion notification. The native activity handles
+  /// both cold and warm launches and exposes the requested destination through
+  /// [consumeLaunchAction].
+  static Future<void> notifyTransferComplete({
+    required String title,
+    required String message,
+  }) async {
+    try {
+      await _channel.invokeMethod('notifyTransferComplete', {
+        'title': title,
+        'message': message,
+      });
+    } catch (_) {}
+  }
+
+  /// Returns and clears a pending navigation request from a notification.
+  static Future<String?> consumeLaunchAction() async {
+    try {
+      return await _channel.invokeMethod<String>('consumeLaunchAction');
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ========================================================
   // USB PTP over OTG
   // ========================================================
@@ -751,8 +862,9 @@ class CameraNativeBridge {
   /// 还是枚举到了但能力判定没通过。
   static Future<List<Map<String, dynamic>>> listUsbDiagnostics() async {
     try {
-      final list =
-          await _channel.invokeMethod<List<dynamic>>('listUsbDiagnostics');
+      final list = await _channel.invokeMethod<List<dynamic>>(
+        'listUsbDiagnostics',
+      );
       if (list == null) return const [];
       return list
           .whereType<Map<dynamic, dynamic>>()
@@ -766,8 +878,9 @@ class CameraNativeBridge {
   /// 请求指定 USB 设备的访问权限，返回是否授权成功。
   static Future<bool> requestUsbPermission(String deviceName) async {
     try {
-      final res = await _channel.invokeMethod<bool>(
-          'requestUsbPermission', {'deviceName': deviceName});
+      final res = await _channel.invokeMethod<bool>('requestUsbPermission', {
+        'deviceName': deviceName,
+      });
       return res ?? false;
     } catch (_) {
       return false;
@@ -780,8 +893,9 @@ class CameraNativeBridge {
   /// 这样连接页日志能直接显示 USB 究竟卡在哪一步，而不是一句笼统的失败提示。
   static Future<String?> usbOpenSession(String deviceName) async {
     try {
-      return await _channel
-          .invokeMethod<String>('usbOpenSession', {'deviceName': deviceName});
+      return await _channel.invokeMethod<String>('usbOpenSession', {
+        'deviceName': deviceName,
+      });
     } on PlatformException catch (e) {
       throw StateError('USB PTP 会话建立失败: ${e.message ?? e.code}');
     }
@@ -796,8 +910,9 @@ class CameraNativeBridge {
   /// 读取相机 DeviceInfo 原始负载（与 Wi-Fi 通道 0x1001 返回一致）。
   static Future<Uint8List?> usbQueryDeviceInfo(String deviceId) async {
     try {
-      return await _channel.invokeMethod<Uint8List>(
-          'usbQueryDeviceInfo', {'deviceId': deviceId});
+      return await _channel.invokeMethod<Uint8List>('usbQueryDeviceInfo', {
+        'deviceId': deviceId,
+      });
     } catch (_) {
       return null;
     }
@@ -863,8 +978,9 @@ class CameraNativeBridge {
 
   static Future<String?> secureReadSecret(String key) async {
     try {
-      return await _channel
-          .invokeMethod<String>('secureReadSecret', {'key': key});
+      return await _channel.invokeMethod<String>('secureReadSecret', {
+        'key': key,
+      });
     } catch (_) {
       return null;
     }
@@ -930,17 +1046,17 @@ class UsbDeviceInfo {
   });
 
   factory UsbDeviceInfo.fromMap(Map<dynamic, dynamic> map) => UsbDeviceInfo(
-        deviceName: (map['deviceName'] as String?) ?? '',
-        vendorId: (map['vendorId'] as num?)?.toInt() ?? 0,
-        productId: (map['productId'] as num?)?.toInt() ?? 0,
-        name: (map['name'] as String?) ?? 'USB Camera',
-        hasPermission: map['hasPermission'] as bool? ?? false,
-        isNikon: map['isNikon'] as bool? ?? false,
-        isCamera: map['isCamera'] as bool? ?? true,
-        vendorName: (map['vendorName'] as String?) ?? 'PTP Camera',
-        ptpReady: map['ptpReady'] as bool? ?? true,
-        storageOnly: map['storageOnly'] as bool? ?? false,
-      );
+    deviceName: (map['deviceName'] as String?) ?? '',
+    vendorId: (map['vendorId'] as num?)?.toInt() ?? 0,
+    productId: (map['productId'] as num?)?.toInt() ?? 0,
+    name: (map['name'] as String?) ?? 'USB Camera',
+    hasPermission: map['hasPermission'] as bool? ?? false,
+    isNikon: map['isNikon'] as bool? ?? false,
+    isCamera: map['isCamera'] as bool? ?? true,
+    vendorName: (map['vendorName'] as String?) ?? 'PTP Camera',
+    ptpReady: map['ptpReady'] as bool? ?? true,
+    storageOnly: map['storageOnly'] as bool? ?? false,
+  );
 
   String get vendorProductHex =>
       '0x${vendorId.toRadixString(16).padLeft(4, '0').toUpperCase()}:'

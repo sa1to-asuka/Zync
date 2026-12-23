@@ -4,4 +4,7 @@
     <string name="transfer_channel_name">転送の進捗</string>
     <string name="transfer_channel_desc">カメラの写真ダウンロードと撮影時自動転送のバックグラウンド進捗</string>
     <string name="transfer_default_title">Zync 転送中</string>
+    <string name="transfer_finished">転送完了。書き出し済みを表示</string>
+    <string name="transfer_complete_channel_name">転送完了</string>
+    <string name="transfer_complete_channel_desc">カメラからの写真転送完了通知</string>
 </resources>

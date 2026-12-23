@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import '../core/constants/ptp_opcodes.dart';
 import '../core/settings/app_settings.dart';
 import '../core/utils/byte_buffer_ext.dart';
@@ -54,20 +55,19 @@ class PtpInitFailException extends PtpException {
     required int failCode,
     required this.channel,
     String? message,
-  })  : reason = PtpInitFailReason.fromCode(failCode),
-        super(
-          0,
-          failCode,
-          message ??
-              switch (PtpInitFailReason.fromCode(failCode)) {
-                PtpInitFailReason.rejectedInitiator =>
-                  '相机拒绝此配对身份 (Init_Fail 0x1)：当前 GUID 与相机配置文件不匹配',
-                PtpInitFailReason.busy =>
-                  '相机正忙或已被另一台设备连接占用 (Init_Fail 0x2)',
-                _ =>
-                  '相机拒绝 PTP/IP $channel握手 (Init_Fail 0x${failCode.toRadixString(16)})',
-              },
-        );
+  }) : reason = PtpInitFailReason.fromCode(failCode),
+       super(
+         0,
+         failCode,
+         message ??
+             switch (PtpInitFailReason.fromCode(failCode)) {
+               PtpInitFailReason.rejectedInitiator =>
+                 '相机拒绝此配对身份 (Init_Fail 0x1)：当前 GUID 与相机配置文件不匹配',
+               PtpInitFailReason.busy => '相机正忙或已被另一台设备连接占用 (Init_Fail 0x2)',
+               _ =>
+                 '相机拒绝 PTP/IP $channel握手 (Init_Fail 0x${failCode.toRadixString(16)})',
+             },
+       );
 }
 
 /// 纯 Dart PTP/IP 双通道 Socket 客户端。
@@ -110,6 +110,11 @@ class PtpIpClient implements PtpTransport {
   bool _eventsAvailable = false;
   bool _disconnecting = false;
   Timer? _heartbeatTimer;
+  DateTime? _heartbeatLastAt;
+  DateTime? _heartbeatNextAt;
+  Duration? _heartbeatInterval;
+  bool _heartbeatInFlight = false;
+  bool _heartbeatListening = false;
 
   final StreamController<PtpPacket> _eventController =
       StreamController<PtpPacket>.broadcast();
@@ -229,7 +234,8 @@ class PtpIpClient implements PtpTransport {
       _cameraGuid = initAck.cameraGuid;
       _cameraName = initAck.cameraName;
       _log(
-          '【握手3/7】会话编号 0x${_connectionNumber.toRadixString(16)}，相机=${_cameraName.isEmpty ? '未命名' : _cameraName}');
+        '【握手3/7】会话编号 0x${_connectionNumber.toRadixString(16)}，相机=${_cameraName.isEmpty ? '未命名' : _cameraName}',
+      );
 
       try {
         _log('【握手4/7】连接事件通道 TCP $host:$port ...');
@@ -256,8 +262,9 @@ class PtpIpClient implements PtpTransport {
         _log('【握手5/7】发送 InitEventRequest ...');
         final eventCompleter = Completer<PtpPacket>();
         _pendingEventAckCompleter = eventCompleter;
-        _eventSocket!
-            .add(PtpPacket.buildInitEventRequest(_connectionNumber).toBytes());
+        _eventSocket!.add(
+          PtpPacket.buildInitEventRequest(_connectionNumber).toBytes(),
+        );
 
         _log('【握手6/7】等待 InitEventAck ...');
         final eventAck = await eventCompleter.future.timeout(
@@ -266,8 +273,7 @@ class PtpIpClient implements PtpTransport {
         );
         _pendingEventAckCompleter = null;
         if (eventAck.type == PtpOpCodes.ptpIpInitFail) {
-          final code =
-              eventAck.payload.length >= 4 ? eventAck.getUint32(0) : 0;
+          final code = eventAck.payload.length >= 4 ? eventAck.getUint32(0) : 0;
           throw PtpInitFailException(failCode: code, channel: '事件通道');
         }
         if (eventAck.type != PtpOpCodes.ptpIpInitEventAck) {
@@ -296,8 +302,7 @@ class PtpIpClient implements PtpTransport {
     } catch (_) {
       _isConnected = false;
       _eventsAvailable = false;
-      _heartbeatTimer?.cancel();
-      _heartbeatTimer = null;
+      _stopHeartbeat();
       await _closeSockets();
       rethrow;
     }
@@ -369,6 +374,9 @@ class PtpIpClient implements PtpTransport {
       return await action();
     } finally {
       completer.complete();
+      if (identical(_currentOpFuture, completer.future)) {
+        _currentOpFuture = null;
+      }
     }
   }
 
@@ -393,7 +401,8 @@ class PtpIpClient implements PtpTransport {
         final resp = await completer.future.timeout(
           const Duration(seconds: 6),
           onTimeout: () => throw TimeoutException(
-              '操作 0x${opCode.toRadixString(16)} 响应超时 (6秒未返回)'),
+            '操作 0x${opCode.toRadixString(16)} 响应超时 (6秒未返回)',
+          ),
         );
         final respCode = resp.getUint16(0);
         // 0x2001 (OK) 或 0x201E (SessionAlreadyOpen) 均视为正常。
@@ -403,7 +412,10 @@ class PtpIpClient implements PtpTransport {
             _log('相机主会话已处于开启状态 (0x201E)，直接复用。');
           } else {
             throw PtpException(
-                opCode, respCode, '相机返回失败代码 0x${respCode.toRadixString(16)}');
+              opCode,
+              respCode,
+              '相机返回失败代码 0x${respCode.toRadixString(16)}',
+            );
           }
         }
       } finally {
@@ -442,8 +454,11 @@ class PtpIpClient implements PtpTransport {
         final respCode = resp.getUint16(0);
         if (respCode != PtpOpCodes.responseOk) {
           _incomingDataBuffer = null;
-          throw PtpException(opCode, respCode,
-              '数据读取指令 0x${opCode.toRadixString(16)} 失败 (代码 0x${respCode.toRadixString(16)})');
+          throw PtpException(
+            opCode,
+            respCode,
+            '数据读取指令 0x${opCode.toRadixString(16)} 失败 (代码 0x${respCode.toRadixString(16)})',
+          );
         }
 
         var data = _incomingDataBuffer?.toBytes() ?? Uint8List(0);
@@ -473,8 +488,11 @@ class PtpIpClient implements PtpTransport {
 
   /// 发送指令与待写入的数据负载 (Data-Out Phase, 用于 SetDevicePropValue 等属性设置)
   @override
-  Future<void> executeDataOut(int opCode, Uint8List data,
-      [List<int> params = const []]) {
+  Future<void> executeDataOut(
+    int opCode,
+    Uint8List data, [
+    List<int> params = const [],
+  ]) {
     return _synchronized(() async {
       _transactionId++;
       _activeTransactionId = _transactionId;
@@ -517,8 +535,11 @@ class PtpIpClient implements PtpTransport {
         );
         final respCode = resp.getUint16(0);
         if (respCode != PtpOpCodes.responseOk) {
-          throw PtpException(opCode, respCode,
-              '数据下发指令 0x${opCode.toRadixString(16)} 失败 (代码 0x${respCode.toRadixString(16)})');
+          throw PtpException(
+            opCode,
+            respCode,
+            '数据下发指令 0x${opCode.toRadixString(16)} 失败 (代码 0x${respCode.toRadixString(16)})',
+          );
         }
       } finally {
         if (_pendingResponseCompleter == completer) {
@@ -605,23 +626,99 @@ class PtpIpClient implements PtpTransport {
     }
   }
 
-  /// 心跳定时保活（可由设置页关闭，默认 15 秒）
+  /// 心跳定时保活（开关和周期都由设置页控制）
   void _startHeartbeat() {
-    _heartbeatTimer?.cancel();
+    _stopHeartbeat();
+    _heartbeatLastAt = DateTime.now();
+    _heartbeatNextAt = null;
+    _heartbeatInterval = null;
+    _heartbeatInFlight = false;
+    AppSettings.instance.addListener(_scheduleHeartbeat);
+    _heartbeatListening = true;
     if (!AppSettings.instance.autoKeepAlive) {
       _log('心跳保活已按设置关闭');
+    }
+    _scheduleHeartbeat();
+  }
+
+  void _scheduleHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    if (!_isConnected || _disconnecting) return;
+
+    final settings = AppSettings.instance;
+    if (!settings.autoKeepAlive) {
+      _heartbeatNextAt = null;
+      _heartbeatInterval = null;
       return;
     }
-    _heartbeatTimer =
-        Timer.periodic(const Duration(seconds: 15), (timer) async {
-      if (!_isConnected) {
-        timer.cancel();
-        return;
+
+    final now = DateTime.now();
+    final interval = Duration(seconds: settings.heartbeatSeconds);
+    if (_heartbeatInterval != interval) {
+      _heartbeatInterval = interval;
+      _heartbeatNextAt = (_heartbeatLastAt ?? now).add(interval);
+    } else {
+      _heartbeatNextAt ??= (_heartbeatLastAt ?? now).add(interval);
+    }
+    if (_heartbeatInFlight) return;
+
+    final delay = _heartbeatNextAt!.isAfter(now)
+        ? _heartbeatNextAt!.difference(now)
+        : Duration.zero;
+    _heartbeatTimer = Timer(delay, _sendHeartbeatIfIdle);
+  }
+
+  void _sendHeartbeatIfIdle() {
+    _heartbeatTimer = null;
+    if (!_isConnected || _disconnecting) return;
+    if (!AppSettings.instance.autoKeepAlive) {
+      _scheduleHeartbeat();
+      return;
+    }
+    if (_heartbeatInFlight || _currentOpFuture != null) {
+      // A foreground PTP operation always wins. Check again shortly instead
+      // of queueing keep-alive traffic behind user-driven requests.
+      _heartbeatTimer = Timer(
+        const Duration(milliseconds: 500),
+        _sendHeartbeatIfIdle,
+      );
+      return;
+    }
+    _heartbeatInFlight = true;
+    unawaited(_sendHeartbeat());
+  }
+
+  Future<void> _sendHeartbeat() async {
+    try {
+      await executeOperation(PtpOpCodes.getStorageIDs);
+    } catch (_) {
+      // A missed keep-alive must not break the current PTP transaction.
+    } finally {
+      final now = DateTime.now();
+      _heartbeatLastAt = now;
+      _heartbeatInFlight = false;
+      if (_isConnected && AppSettings.instance.autoKeepAlive) {
+        _heartbeatNextAt = null;
+        _scheduleHeartbeat();
+      } else {
+        _heartbeatNextAt = null;
+        _heartbeatInterval = null;
       }
-      try {
-        await executeOperation(PtpOpCodes.getStorageIDs);
-      } catch (_) {}
-    });
+    }
+  }
+
+  void _stopHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    if (_heartbeatListening) {
+      AppSettings.instance.removeListener(_scheduleHeartbeat);
+      _heartbeatListening = false;
+    }
+    _heartbeatLastAt = null;
+    _heartbeatNextAt = null;
+    _heartbeatInterval = null;
+    _heartbeatInFlight = false;
   }
 
   /// 断开连接并释放资源。
@@ -631,8 +728,7 @@ class PtpIpClient implements PtpTransport {
     _disconnecting = true;
     final wasConnected = _isConnected;
     _isConnected = false;
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
+    _stopHeartbeat();
 
     try {
       if (wasConnected && _cmdSocket != null) {

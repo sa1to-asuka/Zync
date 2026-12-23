@@ -2345,7 +2345,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsHeartbeatTitle => 'PTP/IP Heartbeat Interval';
 
   @override
-  String get settingsHeartbeatValue => '15s (Prevents camera sleep)';
+  String settingsHeartbeatValue(int seconds) {
+    return '${seconds}s (Prevents camera sleep)';
+  }
 
   @override
   String get settingsShootTransferSection => 'Shoot & Transfer';
@@ -4563,4 +4565,195 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get galleryStorageCardLabel => 'Card Storage';
+
+  @override
+  String get galleryPrefs => 'Gallery & viewing';
+
+  @override
+  String get galleryPrefsSub => 'Layout, zoom and RAW previews';
+
+  @override
+  String get layoutPrefs => 'Gallery layout';
+
+  @override
+  String get cameraLayout => 'Camera card layout';
+
+  @override
+  String get localLayout => 'Exported layout';
+
+  @override
+  String get dayLarge => 'Day · Large';
+
+  @override
+  String get dayCompact => 'Day · Compact';
+
+  @override
+  String get monthGrid => 'Month';
+
+  @override
+  String get yearGrid => 'Year';
+
+  @override
+  String get rememberLayout => 'Remember last layout';
+
+  @override
+  String get defaultFilter => 'Default filter';
+
+  @override
+  String get rememberFilter => 'Remember last filter';
+
+  @override
+  String get viewerPrefs => 'Photo viewer';
+
+  @override
+  String get doubleZoom => 'Double-tap zoom';
+
+  @override
+  String get maxZoom => 'Maximum zoom';
+
+  @override
+  String get autoDetail => 'Load high-resolution detail';
+
+  @override
+  String get preloadNeighbors => 'Preload adjacent previews';
+
+  @override
+  String get rawPreviewPrefs => 'RAW previews';
+
+  @override
+  String get fastRaw => 'Fast RAW previews';
+
+  @override
+  String get rawMode => 'Load full RAW';
+
+  @override
+  String get rawManual => 'On request';
+
+  @override
+  String get rawZoom => 'On zoom';
+
+  @override
+  String get rawDwell => 'After 1 second';
+
+  @override
+  String get rawCost =>
+      'Loading full RAW files uses more data and may take longer.';
+
+  @override
+  String get resetGallery => 'Reset gallery preferences';
+
+  @override
+  String get resetTransfers => 'Reset transfer preferences';
+
+  @override
+  String get manualSync => 'Manual sync';
+
+  @override
+  String get syncFormat => 'JPEG + RAW download';
+
+  @override
+  String get askFormat => 'Ask before downloading';
+
+  @override
+  String get rememberFormat => 'Remember last format';
+
+  @override
+  String get skipDownloaded => 'Skip downloaded files';
+
+  @override
+  String get syncJpeg => 'JPEG only';
+
+  @override
+  String get syncRaw => 'RAW only';
+
+  @override
+  String get syncBoth => 'JPEG + RAW by pair';
+
+  @override
+  String get syncFirst => 'All JPEGs first';
+
+  @override
+  String get syncMissing => 'Missing formats only';
+
+  @override
+  String get syncVideos => 'Include videos';
+
+  @override
+  String get skippedFiles => 'Skipped';
+
+  @override
+  String get queuePrefs => 'Transfer queue';
+
+  @override
+  String get autoRetry => 'Retry transient failures';
+
+  @override
+  String get maxRetries => 'Retry limit';
+
+  @override
+  String get notifyDownloads => 'Completion notifications';
+
+  @override
+  String get originalPixels => 'Original 100%';
+
+  @override
+  String get previewOnly => 'Preview';
+
+  @override
+  String get originalRaw => 'Full RAW';
+
+  @override
+  String get queueNext => 'Download next';
+
+  @override
+  String get queueWaiting => 'Waiting';
+
+  @override
+  String get queueActive => 'Transferring';
+
+  @override
+  String get queueDone => 'Completed';
+
+  @override
+  String get queueFailed => 'Failed';
+
+  @override
+  String get queueRemaining => 'Time left';
+
+  @override
+  String get queueSpeed => 'Speed';
+
+  @override
+  String get queueTransferred => 'Transferred';
+
+  @override
+  String downloadPlanStats(int count, String size, int skipped) {
+    return '$count files · $size · $skipped skipped';
+  }
+
+  @override
+  String get downloadPlanEmpty => 'No files match this download mode.';
+
+  @override
+  String get queuePause => 'Pause';
+
+  @override
+  String get queueResume => 'Resume';
+
+  @override
+  String get lowSpace => 'Free up storage and retry';
+
+  @override
+  String get saveIssue =>
+      'Could not verify the saved file. Check permissions and storage.';
+
+  @override
+  String get sourceIssue =>
+      'Check the original on the camera and refresh the gallery.';
+
+  @override
+  String get transferFinished => 'Download complete. Open exported photos';
+
+  @override
+  String get transferCompleteTitle => 'Zync transfer complete';
 }

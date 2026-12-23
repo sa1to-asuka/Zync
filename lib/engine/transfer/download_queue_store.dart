@@ -11,6 +11,7 @@ import '../../protocol/camera_driver.dart';
 enum DownloadQueueStatus {
   queued,
   downloading,
+  paused,
   pausedWaitingReconnect,
   failed,
   completed,
@@ -64,8 +65,8 @@ class DownloadQueueEntry {
     int? handle,
     int? bytesTransferred,
     DownloadQueueStatus? status,
-    String? lastError,
     String? tempPartPath,
+    Object? lastError = _notProvided,
   }) {
     return DownloadQueueEntry(
       id: id,
@@ -81,7 +82,9 @@ class DownloadQueueEntry {
       bytesTransferred: bytesTransferred ?? this.bytesTransferred,
       status: status ?? this.status,
       batchGroupId: batchGroupId,
-      lastError: lastError,
+      lastError: identical(lastError, _notProvided)
+          ? this.lastError
+          : lastError as String?,
     );
   }
 
@@ -89,37 +92,39 @@ class DownloadQueueEntry {
     required int storageId,
     required String fileName,
     required String captureDate,
-  }) =>
-      '$storageId|$fileName|$captureDate';
+    int sizeBytes = 0,
+  }) => '$storageId|$fileName|$captureDate|$sizeBytes';
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'id': id,
-        'storageId': storageId,
-        'handle': handle,
-        'fileName': fileName,
-        'captureDate': captureDate,
-        'sizeBytes': sizeBytes,
-        'isRaw': isRaw,
-        'isVideo': isVideo,
-        'tempPartPath': tempPartPath,
-        'targetPath': targetPath,
-        'bytesTransferred': bytesTransferred,
-        'status': status.name,
-        if (batchGroupId != null) 'batchGroupId': batchGroupId,
-        if (lastError != null) 'lastError': lastError,
-      };
+    'id': id,
+    'storageId': storageId,
+    'handle': handle,
+    'fileName': fileName,
+    'captureDate': captureDate,
+    'sizeBytes': sizeBytes,
+    'isRaw': isRaw,
+    'isVideo': isVideo,
+    'tempPartPath': tempPartPath,
+    'targetPath': targetPath,
+    'bytesTransferred': bytesTransferred,
+    'status': status.name,
+    if (batchGroupId != null) 'batchGroupId': batchGroupId,
+    if (lastError != null) 'lastError': lastError,
+  };
 
   static DownloadQueueEntry? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final fileName = raw['fileName']?.toString() ?? '';
     if (fileName.isEmpty) return null;
     return DownloadQueueEntry(
-      id: raw['id']?.toString() ??
-          buildId(
-            storageId: _asInt(raw['storageId']),
-            fileName: fileName,
-            captureDate: raw['captureDate']?.toString() ?? '',
-          ),
+      // Recompute v1 ids so entries created by 3.4.1 gain the file-size
+      // discriminator without losing their resumable `.part` path.
+      id: buildId(
+        storageId: _asInt(raw['storageId']),
+        fileName: fileName,
+        captureDate: raw['captureDate']?.toString() ?? '',
+        sizeBytes: _asInt(raw['sizeBytes']),
+      ),
       storageId: _asInt(raw['storageId']),
       handle: _asInt(raw['handle']),
       fileName: fileName,
@@ -143,6 +148,15 @@ class DownloadQueueEntry {
   }
 }
 
+class DownloadQueueState {
+  const DownloadQueueState({required this.entries, this.manualPaused = false});
+
+  final List<DownloadQueueEntry> entries;
+  final bool manualPaused;
+}
+
+const Object _notProvided = Object();
+
 /// 冷启动 / 重连后按磁盘上 `.part` 的真实长度校正已传字节数。
 ///
 /// 规则（来自 airnef 的边界策略）：
@@ -158,6 +172,17 @@ DownloadQueueEntry reconcilePartWithDisk(
   if (status == DownloadQueueStatus.completed ||
       status == DownloadQueueStatus.canceled) {
     return entry;
+  }
+  if (status == DownloadQueueStatus.paused) {
+    final length = actualLength == null || actualLength < 0
+        ? 0
+        : (entry.sizeBytes > 0
+              ? actualLength.clamp(0, entry.sizeBytes)
+              : actualLength);
+    return entry.copyWith(
+      bytesTransferred: length,
+      status: DownloadQueueStatus.paused,
+    );
   }
 
   if (actualLength == null || actualLength < 0) {
@@ -246,48 +271,71 @@ class DownloadQueueStore {
 
   File get file => File('${_directory.path}/$fileName');
   File get _tempFile => File('${_directory.path}/$fileName.tmp');
+  File get _backupFile => File('${_directory.path}/$fileName.bak');
 
   Timer? _debounceTimer;
-  List<DownloadQueueEntry>? _pending;
+  _QueueSnapshot? _pending;
   Future<void>? _inFlight;
 
   /// 读取历史队列。文件不存在或内容损坏时返回空列表，不抛异常。
-  Future<List<DownloadQueueEntry>> load() async {
+  Future<List<DownloadQueueEntry>> load() async => (await loadState()).entries;
+
+  Future<DownloadQueueState> loadState() async {
+    final primary = await _loadFile(file);
+    if (primary != null) return primary;
+    final backup = await _loadFile(_backupFile);
+    return backup ?? const DownloadQueueState(entries: <DownloadQueueEntry>[]);
+  }
+
+  Future<DownloadQueueState?> _loadFile(File source) async {
     try {
-      if (!await file.exists()) return const <DownloadQueueEntry>[];
-      final text = await file.readAsString();
-      if (text.trim().isEmpty) return const <DownloadQueueEntry>[];
+      if (!await source.exists()) return null;
+      final text = await source.readAsString();
+      if (text.trim().isEmpty) {
+        return const DownloadQueueState(entries: <DownloadQueueEntry>[]);
+      }
       final decoded = jsonDecode(text);
-      if (decoded is! Map) return const <DownloadQueueEntry>[];
+      if (decoded is! Map) return null;
       final version = DownloadQueueEntry._asInt(decoded['version']);
-      if (version > schemaVersion) return const <DownloadQueueEntry>[];
+      if (version > schemaVersion) return null;
       final items = decoded['items'];
-      if (items is! List) return const <DownloadQueueEntry>[];
-      return items
-          .map(DownloadQueueEntry.fromJson)
-          .whereType<DownloadQueueEntry>()
-          .toList(growable: false);
+      if (items is! List) return null;
+      return DownloadQueueState(
+        entries: items
+            .map(DownloadQueueEntry.fromJson)
+            .whereType<DownloadQueueEntry>()
+            .toList(growable: false),
+        manualPaused: decoded['manualPaused'] == true,
+      );
     } catch (_) {
-      return const <DownloadQueueEntry>[];
+      return null;
     }
   }
 
   /// 立即写入（用于 App 退到后台 / 页面关闭）。
-  Future<void> save(List<DownloadQueueEntry> entries) {
+  Future<void> save(
+    List<DownloadQueueEntry> entries, {
+    bool manualPaused = false,
+  }) {
     _debounceTimer?.cancel();
     _debounceTimer = null;
-    return _write(entries);
+    return _write(entries, manualPaused);
   }
 
   /// 防抖写入：队列状态变化很频繁，250ms 内的多次调用只落一次盘。
-  void scheduleSave(List<DownloadQueueEntry> entries) {
-    _pending = List<DownloadQueueEntry>.of(entries);
+  void scheduleSave(
+    List<DownloadQueueEntry> entries, {
+    bool manualPaused = false,
+  }) {
+    _pending = _QueueSnapshot(entries, manualPaused);
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, () {
       _debounceTimer = null;
       final snapshot = _pending;
       _pending = null;
-      if (snapshot != null) unawaited(_write(snapshot));
+      if (snapshot != null) {
+        unawaited(_write(snapshot.entries, snapshot.manualPaused));
+      }
     });
   }
 
@@ -298,12 +346,14 @@ class DownloadQueueStore {
       _debounceTimer = null;
       final snapshot = _pending;
       _pending = null;
-      if (snapshot != null) await _write(snapshot);
+      if (snapshot != null) {
+        await _write(snapshot.entries, snapshot.manualPaused);
+      }
     }
     await _inFlight;
   }
 
-  Future<void> _write(List<DownloadQueueEntry> entries) {
+  Future<void> _write(List<DownloadQueueEntry> entries, bool manualPaused) {
     final previous = _inFlight ?? Future<void>.value();
     final next = previous.then((_) async {
       try {
@@ -313,11 +363,25 @@ class DownloadQueueStore {
         final payload = jsonEncode(<String, Object?>{
           'version': schemaVersion,
           'savedAt': DateTime.now().toIso8601String(),
+          'manualPaused': manualPaused,
           'items': entries.map((e) => e.toJson()).toList(),
         });
         await _tempFile.writeAsString(payload, flush: true);
-        if (await file.exists()) await file.delete();
-        await _tempFile.rename(file.path);
+        final hadPrevious = await file.exists();
+        if (hadPrevious) {
+          if (await _backupFile.exists()) await _backupFile.delete();
+          await file.rename(_backupFile.path);
+        }
+        try {
+          await _tempFile.rename(file.path);
+        } catch (_) {
+          if (hadPrevious &&
+              !await file.exists() &&
+              await _backupFile.exists()) {
+            await _backupFile.rename(file.path);
+          }
+          rethrow;
+        }
       } catch (_) {
         // 队列落盘失败不应影响正在进行的传输。
       }
@@ -330,4 +394,11 @@ class DownloadQueueStore {
     _debounceTimer?.cancel();
     _debounceTimer = null;
   }
+}
+
+class _QueueSnapshot {
+  const _QueueSnapshot(this.entries, this.manualPaused);
+
+  final List<DownloadQueueEntry> entries;
+  final bool manualPaused;
 }

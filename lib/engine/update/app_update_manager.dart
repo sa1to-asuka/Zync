@@ -89,8 +89,8 @@ class AppReleaseInfo {
 class AppUpdateManager {
   AppUpdateManager._();
 
-  static String currentVersion = '3.4.1';
-  static int currentVersionCode = 29;
+  static String currentVersion = '3.5.0';
+  static int currentVersionCode = 30;
 
   static const String githubApiUrl =
       'https://api.github.com/repos/sa1to-asuka/Zync/releases/latest';
@@ -101,13 +101,19 @@ class AppUpdateManager {
   /// 例如：'1.2.0' > '1.1.0' (true), '1.1.0' > '1.1.0' (false), '1.0.0' > '1.1.0' (false)
   static bool isNewerVersion(String remoteVersion, String currentVersion) {
     final cleanRemote = remoteVersion.trim().replaceFirst(RegExp(r'^[vV]'), '');
-    final cleanCurrent =
-        currentVersion.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    final cleanCurrent = currentVersion.trim().replaceFirst(
+      RegExp(r'^[vV]'),
+      '',
+    );
 
-    final rParts =
-        cleanRemote.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final cParts =
-        cleanCurrent.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final rParts = cleanRemote
+        .split('.')
+        .map((e) => int.tryParse(e) ?? 0)
+        .toList();
+    final cParts = cleanCurrent
+        .split('.')
+        .map((e) => int.tryParse(e) ?? 0)
+        .toList();
 
     while (rParts.length < 3) {
       rParts.add(0);
@@ -165,8 +171,9 @@ class AppUpdateManager {
   // ==================== 远程版本检测 ====================
 
   /// 检查 GitHub 上的最新发布。
-  static Future<AppReleaseInfo?> fetchLatestRelease(
-      {Duration timeout = const Duration(seconds: 7)}) async {
+  static Future<AppReleaseInfo?> fetchLatestRelease({
+    Duration timeout = const Duration(seconds: 7),
+  }) async {
     try {
       return await _fetchFromUrl(
         githubApiUrl,
@@ -205,8 +212,10 @@ class AppUpdateManager {
   }
 
   /// 尽力获取发布资产的 `.sha256` 校验值；获取失败返回 null（不阻断更新，但会提示未校验）。
-  static Future<String?> fetchExpectedSha256(String downloadUrl,
-      {Duration timeout = const Duration(seconds: 5)}) async {
+  static Future<String?> fetchExpectedSha256(
+    String downloadUrl, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
     if (downloadUrl.isEmpty) return null;
     final client = HttpClient()..connectionTimeout = timeout;
     try {
@@ -237,10 +246,10 @@ class AppUpdateManager {
   /// 解析发布资产中的 `.sha256` 文本，支持
   /// "hash"、"hash  filename"、"hash *filename" 三种常见格式。
   static String parseSha256(String content) {
-    final line = content.trim().split(RegExp(r'\r?\n')).firstWhere(
-          (l) => l.trim().isNotEmpty,
-          orElse: () => '',
-        );
+    final line = content
+        .trim()
+        .split(RegExp(r'\r?\n'))
+        .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
     final match = RegExp(r'[A-Fa-f0-9]{64}').firstMatch(line);
     return match?.group(0)?.toLowerCase() ?? '';
   }
@@ -252,8 +261,12 @@ class AppUpdateManager {
     required String downloadUrl,
     required String versionName,
     required void Function(
-            int received, int total, double progress, String speedStr)
-        onProgress,
+      int received,
+      int total,
+      double progress,
+      String speedStr,
+    )
+    onProgress,
     void Function(String error)? onError,
     CancelToken? cancelToken,
     String? expectedSha256,
@@ -303,8 +316,9 @@ class AppUpdateManager {
           lastReportTime = nowMs;
           final elapsedSec =
               DateTime.now().difference(startTime).inMilliseconds / 1000.0;
-          final speedBytesPerSec =
-              elapsedSec > 0.1 ? (receivedBytes / elapsedSec) : 0.0;
+          final speedBytesPerSec = elapsedSec > 0.1
+              ? (receivedBytes / elapsedSec)
+              : 0.0;
           final speedStr = _formatSpeed(speedBytesPerSec);
           final progress = totalBytes > 0
               ? (receivedBytes / totalBytes).clamp(0.0, 1.0)
@@ -360,8 +374,9 @@ class AppUpdateManager {
   /// App 启动静默检测入口：仅在有更新且未跳过该版本时弹窗提示
   static Future<void> checkOnStartup(BuildContext context) async {
     try {
-      final info =
-          await fetchLatestRelease(timeout: const Duration(seconds: 6));
+      final info = await fetchLatestRelease(
+        timeout: const Duration(seconds: 6),
+      );
       if (info == null) return;
 
       // 比对版本
@@ -397,8 +412,9 @@ class AppUpdateManager {
     );
 
     try {
-      final info =
-          await fetchLatestRelease(timeout: const Duration(seconds: 8));
+      final info = await fetchLatestRelease(
+        timeout: const Duration(seconds: 8),
+      );
       if (!context.mounted) return;
       Navigator.of(context, rootNavigator: true).pop(); // 关闭加载框
 
@@ -461,14 +477,18 @@ class AppUpdateManager {
           title: Text(
             title,
             style: TextStyle(
-                color: zc.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.bold),
+              color: zc.textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           content: Text(
             message,
-            style:
-                TextStyle(color: zc.textSecondary, fontSize: 14, height: 1.5),
+            style: TextStyle(
+              color: zc.textSecondary,
+              fontSize: 14,
+              height: 1.5,
+            ),
           ),
           actions: [
             if (showBrowserButton && webUrl != null)
@@ -477,8 +497,10 @@ class AppUpdateManager {
                   Navigator.of(context).pop();
                   CameraNativeBridge.openUrlInBrowser(webUrl);
                 },
-                child: Text(l10n.updateOpenWebsite,
-                    style: TextStyle(color: zc.accent)),
+                child: Text(
+                  l10n.updateOpenWebsite,
+                  style: TextStyle(color: zc.accent),
+                ),
               ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -487,8 +509,10 @@ class AppUpdateManager {
                 shape: const RoundedRectangleBorder(borderRadius: ZRadius.brSm),
               ),
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.commonConfirm,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(
+                l10n.commonConfirm,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -575,7 +599,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
     // 尽力获取发布校验值；拿不到则不阻断下载。
     final expectedSha256 = await AppUpdateManager.fetchExpectedSha256(
-        widget.releaseInfo.downloadUrl);
+      widget.releaseInfo.downloadUrl,
+    );
 
     final path = await AppUpdateManager.downloadApk(
       downloadUrl: widget.releaseInfo.downloadUrl,
@@ -634,7 +659,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           label: l10n.updateBrowserDownload,
           textColor: zc.textPrimary,
           onPressed: () => CameraNativeBridge.openUrlInBrowser(
-              widget.releaseInfo.downloadUrl),
+            widget.releaseInfo.downloadUrl,
+          ),
         ),
       );
     }
@@ -672,9 +698,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             boxShadow: [
               BoxShadow(
                 color: ZSwatch.pureBlack.withAlpha(
-                    Theme.of(context).brightness == Brightness.light
-                        ? 25
-                        : 160),
+                  Theme.of(context).brightness == Brightness.light ? 25 : 160,
+                ),
                 blurRadius: 28,
                 offset: const Offset(0, 10),
               ),
@@ -689,15 +714,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      zc.accent.withAlpha(18),
-                      zc.surfaceMid,
-                    ],
+                    colors: [zc.accent.withAlpha(18), zc.surfaceMid],
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                   ),
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(20)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -745,7 +768,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: zc.surfaceHigh,
                                   borderRadius: BorderRadius.circular(4),
@@ -764,7 +789,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           const SizedBox(height: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: zc.surfaceMid,
                               borderRadius: BorderRadius.circular(6),
@@ -789,8 +816,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
               // 版本更新说明内容区
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -841,7 +870,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       const SizedBox(height: 8),
                       Text(
                         l10n.updatePackageSizeLabel(
-                            AppUpdateManager.formatBytes(info.fileSize!)),
+                          AppUpdateManager.formatBytes(info.fileSize!),
+                        ),
                         style: TextStyle(color: zc.textSecondary, fontSize: 12),
                       ),
                     ],
@@ -852,8 +882,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               // 下载进度或异常展示区
               if (_isDownloading)
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -869,7 +901,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           children: [
                             Text(
                               l10n.updateDownloadingPct(
-                                  (_downloadProgress * 100).toStringAsFixed(1)),
+                                (_downloadProgress * 100).toStringAsFixed(1),
+                              ),
                               style: TextStyle(
                                 color: zc.accent,
                                 fontSize: 13,
@@ -895,8 +928,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                                 : null,
                             minHeight: 6,
                             backgroundColor: zc.outline,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(zc.accent),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              zc.accent,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -907,19 +941,26 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                               _totalBytes > 0
                                   ? '${AppUpdateManager.formatBytes(_receivedBytes)} / ${AppUpdateManager.formatBytes(_totalBytes)}'
                                   : AppUpdateManager.formatBytes(
-                                      _receivedBytes),
+                                      _receivedBytes,
+                                    ),
                               style: TextStyle(
-                                  color: zc.textTertiary, fontSize: 11),
+                                color: zc.textTertiary,
+                                fontSize: 11,
+                              ),
                             ),
                             InkWell(
                               onTap: _cancelDownload,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 4, vertical: 2),
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
                                 child: Text(
                                   l10n.commonCancel,
-                                  style:
-                                      TextStyle(color: zc.danger, fontSize: 12),
+                                  style: TextStyle(
+                                    color: zc.danger,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                             ),
@@ -932,8 +973,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
               if (_errorMessage != null)
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 4,
+                  ),
                   child: Text(
                     _errorMessage!,
                     style: TextStyle(color: zc.danger, fontSize: 12),
@@ -953,8 +996,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           foregroundColor: zc.textTertiary,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
-                        child: Text(l10n.updateSkipThisVersion,
-                            style: const TextStyle(fontSize: 13)),
+                        child: Text(
+                          l10n.updateSkipThisVersion,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ),
 
                     // 稍后提醒 / 取消
@@ -965,8 +1010,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           foregroundColor: zc.textSecondary,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                         ),
-                        child: Text(l10n.updateLater,
-                            style: const TextStyle(fontSize: 13)),
+                        child: Text(
+                          l10n.updateLater,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ),
 
                     const Spacer(),
@@ -976,43 +1023,56 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       if (_downloadedApkPath != null)
                         ElevatedButton.icon(
                           onPressed: _installDownloadedApk,
-                          icon: const Icon(Icons.install_mobile_rounded,
-                              size: 18),
-                          label: Text(l10n.updateInstallNow,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          icon: const Icon(
+                            Icons.install_mobile_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            l10n.updateInstallNow,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: zc.accent,
                             foregroundColor: zc.onAccent,
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 12),
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
                           ),
                         )
                       else
                         ElevatedButton.icon(
                           onPressed: _startDownload,
                           icon: const Icon(Icons.download_rounded, size: 18),
-                          label: Text(l10n.updateDownloadAndInstall,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          label: Text(
+                            l10n.updateDownloadAndInstall,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: zc.accent,
                             foregroundColor: zc.onAccent,
                             elevation: 3,
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 12),
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
                           ),
                         ),
                     ],
 
                     // 备用浏览器下载图标
                     IconButton(
-                      icon: Icon(Icons.open_in_browser,
-                          color: zc.textSecondary, size: 20),
+                      icon: Icon(
+                        Icons.open_in_browser,
+                        color: zc.textSecondary,
+                        size: 20,
+                      ),
                       tooltip: l10n.updateOpenInBrowserTooltip,
                       onPressed: () {
                         CameraNativeBridge.openUrlInBrowser(info.downloadUrl);

@@ -1,14 +1,150 @@
 part of '../gallery_screen.dart';
 
+class _DownloadChoice {
+  const _DownloadChoice(this.format, {required this.includeVideos});
+
+  final SyncFormat format;
+  final bool includeVideos;
+}
+
 extension _GalleryModals on GalleryScreenState {
-  /// 导出格式选择底部模态框
-  Widget _buildExportFormatSheet(BuildContext ctx, int groupCount) {
+  String _downloadItemKey(CameraFileItem item) {
+    return '${item.storageId}|${item.fileName}|${item.captureDate}|${item.size}';
+  }
+
+  Future<Set<String>> _downloadedKeysFor(
+    Iterable<DownloadGroupFormats> groups,
+  ) async {
+    final downloaded = <String>{};
+    final history = ExportHistoryManager();
+    for (final group in groups) {
+      for (final item in <CameraFileItem?>[
+        group.jpeg,
+        group.raw,
+        group.video,
+      ].whereType<CameraFileItem>()) {
+        try {
+          final local = history.findExportedItem(
+            item.fileName,
+            sourceKey: ExportHistoryManager.sourceKey(
+              item.storageId,
+              item.fileName,
+              item.size,
+              item.captureDate,
+            ),
+          );
+          if (local == null) continue;
+          final file = await history.ensureLocalFile(local);
+          if (await file.exists() && await file.length() == item.size) {
+            downloaded.add(_downloadItemKey(item));
+          }
+        } catch (_) {
+          // Missing or unreadable local files remain downloadable.
+        }
+      }
+    }
+    return downloaded;
+  }
+
+  Future<DownloadPlan?> _chooseDownloadPlan(
+    List<CameraMediaGroup> groups,
+  ) async {
+    final formats = groups
+        .map(
+          (group) => DownloadGroupFormats(
+            jpeg: group.jpegItem,
+            raw: group.rawItem,
+            video: group.videoItem,
+          ),
+        )
+        .toList(growable: false);
+    final downloaded = await _downloadedKeysFor(formats);
+    if (!mounted) return null;
+    final prefs = AppSettings.instance;
+    final defaultValue = prefs.syncFormat;
+    final hasVideo = formats.any((item) => item.video != null);
+    var includeVideos = hasVideo;
+    late SyncFormat selectedFormat;
+
+    if (prefs.askFormat) {
+      final choice = await showModalBottomSheet<_DownloadChoice>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: context.zc.surfaceElevated,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) {
+          return StatefulBuilder(
+            builder: (context, setSheetState) {
+              final summaries = summarizeDownloadPlans(
+                formats,
+                includeVideos: includeVideos,
+                skipDownloaded: prefs.skipDownloaded,
+                isDownloaded: (item) =>
+                    downloaded.contains(_downloadItemKey(item)),
+              );
+              return _buildExportFormatSheet(
+                context,
+                summaries: summaries,
+                groupCount: formats.length,
+                defaultValue: defaultValue,
+                includeVideos: includeVideos,
+                hasVideos: hasVideo,
+                onIncludeVideosChanged: (value) {
+                  setSheetState(() => includeVideos = value);
+                },
+              );
+            },
+          );
+        },
+      );
+      if (choice == null) return null;
+      selectedFormat = choice.format;
+      includeVideos = choice.includeVideos;
+    } else {
+      selectedFormat = defaultValue;
+    }
+
+    // Keep the latest confirmed choice even while memory is disabled. The
+    // getter still uses the fixed default until the user enables memory again,
+    // but cancelling the next picker never loses that confirmed preference.
+    prefs.updatePreferences(() => prefs.lastFormat = selectedFormat);
+    final plan = buildDownloadPlan(
+      formats,
+      selectedFormat,
+      includeVideos: includeVideos,
+      skipDownloaded: prefs.skipDownloaded,
+      isDownloaded: (item) => downloaded.contains(_downloadItemKey(item)),
+    );
+    if (mounted && plan.items.isEmpty) {
+      showZToast(
+        context,
+        context.l10n.downloadPlanEmpty,
+        tone: ZStatusTone.warning,
+      );
+      return null;
+    }
+    return plan;
+  }
+
+  /// Download mode panel. Every mode previews real selection count, byte size
+  /// and locally skipped files before the user commits to it.
+  Widget _buildExportFormatSheet(
+    BuildContext ctx, {
+    required List<DownloadPlanSummary> summaries,
+    required int groupCount,
+    required SyncFormat defaultValue,
+    required bool includeVideos,
+    required bool hasVideos,
+    required ValueChanged<bool> onIncludeVideosChanged,
+  }) {
     final zc = ctx.zc;
     final zt = ctx.zt;
     final l10n = ctx.l10n;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -30,102 +166,113 @@ extension _GalleryModals on GalleryScreenState {
               l10n.galleryExportFormatPrompt(groupCount),
               style: zt.bodySmall.copyWith(color: zc.textSecondary),
             ),
-            const SizedBox(height: 18),
-
-            // 选项 1: 导出全部 (RAW + JPEG)
-            InkWell(
-              onTap: () => Navigator.pop(ctx, 'both'),
-              borderRadius: BorderRadius.circular(ZRadius.md),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: BorderRadius.circular(ZRadius.md),
-                  border: Border.all(
-                    color: zc.accent.withAlpha(120),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.collections, color: zc.accent, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.galleryExportBothTitle,
-                            style: zt.titleSmall,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.galleryExportBothSub,
-                            style: zt.bodySmall.copyWith(
-                              color: zc.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 14,
-                      color: zc.textTertiary,
-                    ),
-                  ],
-                ),
+            if (hasVideos) ...<Widget>[
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.syncVideos, style: zt.body),
+                value: includeVideos,
+                onChanged: onIncludeVideosChanged,
               ),
-            ),
+            ],
             const SizedBox(height: 10),
-
-            // 选项 2: 仅需 JPEG
-            InkWell(
-              onTap: () => Navigator.pop(ctx, 'jpeg_only'),
-              borderRadius: BorderRadius.circular(ZRadius.md),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: BorderRadius.circular(ZRadius.md),
-                  border: Border.all(color: zc.outline, width: 0.8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.image, color: zc.success, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.galleryExportJpegOnlyTitle,
-                            style: zt.titleSmall,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.galleryExportJpegOnlySub,
-                            style: zt.bodySmall.copyWith(
-                              color: zc.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 14,
-                      color: zc.textTertiary,
-                    ),
-                  ],
-                ),
+            for (final summary in summaries) ...<Widget>[
+              _buildDownloadModeTile(
+                ctx,
+                summary,
+                selected: summary.format == defaultValue,
+                includeVideos: includeVideos,
+              ),
+              const SizedBox(height: 8),
+            ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.commonCancel),
               ),
             ),
-            const SizedBox(height: 12),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildDownloadModeTile(
+    BuildContext ctx,
+    DownloadPlanSummary summary, {
+    required bool selected,
+    required bool includeVideos,
+  }) {
+    final zc = ctx.zc;
+    final zt = ctx.zt;
+    final l10n = ctx.l10n;
+    final enabled = summary.itemCount > 0;
+    final icon = switch (summary.format) {
+      SyncFormat.jpeg => Icons.image_outlined,
+      SyncFormat.raw => Icons.raw_on_outlined,
+      SyncFormat.both => Icons.collections_outlined,
+      SyncFormat.jpegFirst => Icons.low_priority_rounded,
+      SyncFormat.missing => Icons.playlist_add_check_rounded,
+    };
+    return InkWell(
+      onTap: enabled
+          ? () => Navigator.pop(
+              ctx,
+              _DownloadChoice(summary.format, includeVideos: includeVideos),
+            )
+          : null,
+      borderRadius: BorderRadius.circular(ZRadius.md),
+      child: Opacity(
+        opacity: enabled ? 1 : 0.48,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: zc.surfaceHigh,
+            borderRadius: BorderRadius.circular(ZRadius.md),
+            border: Border.all(
+              color: selected ? zc.accent : zc.outline,
+              width: selected ? 1.3 : 0.8,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, color: selected ? zc.accent : zc.textSecondary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(summary.format.label(l10n), style: zt.titleSmall),
+                    const SizedBox(height: 3),
+                    Text(
+                      l10n.downloadPlanStats(
+                        summary.itemCount,
+                        _formatDownloadBytes(summary.totalBytes),
+                        summary.skippedCount,
+                      ),
+                      style: zt.bodySmall.copyWith(color: zc.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 14, color: zc.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatDownloadBytes(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    }
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '$bytes B';
   }
 
   /// 阻塞式传输进度对话框 (避免用户并发冲突操作)
@@ -180,8 +327,8 @@ extension _GalleryModals on GalleryScreenState {
                           showZToast(
                             this.context,
                             this.context.l10n.galleryExportBatchSuccessToast(
-                                  completedInBatch,
-                                ),
+                              completedInBatch,
+                            ),
                             tone: ZStatusTone.success,
                           );
                         }
@@ -495,10 +642,7 @@ extension _GalleryModals on GalleryScreenState {
                 if (dontAskAgain) AppSettings.instance.setConfirmDelete(false);
                 Navigator.pop(context, true);
               },
-              child: Text(
-                l10n.commonYes,
-                style: TextStyle(color: zc.danger),
-              ),
+              child: Text(l10n.commonYes, style: TextStyle(color: zc.danger)),
             ),
           ],
         );

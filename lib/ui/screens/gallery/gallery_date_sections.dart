@@ -23,58 +23,57 @@ enum GalleryZoomTier {
   }
 
   GalleryGroupingGranularity get granularity => switch (this) {
-        GalleryZoomTier.dayLarge ||
-        GalleryZoomTier.dayCompact =>
-          GalleryGroupingGranularity.day,
-        GalleryZoomTier.month => GalleryGroupingGranularity.month,
-        GalleryZoomTier.year => GalleryGroupingGranularity.year,
-      };
+    GalleryZoomTier.dayLarge ||
+    GalleryZoomTier.dayCompact => GalleryGroupingGranularity.day,
+    GalleryZoomTier.month => GalleryGroupingGranularity.month,
+    GalleryZoomTier.year => GalleryGroupingGranularity.year,
+  };
 
   /// 后两档（按月 / 按年）为密集总览态：隐藏角标、禁用多选，点击照片放大至第二档。
   bool get isDenseOverview =>
       this == GalleryZoomTier.month || this == GalleryZoomTier.year;
 
   double get spacing => switch (this) {
-        GalleryZoomTier.dayLarge => 3.0,
-        GalleryZoomTier.dayCompact => 2.5,
-        GalleryZoomTier.month => 2.0,
-        GalleryZoomTier.year => 1.0,
-      };
+    GalleryZoomTier.dayLarge => 3.0,
+    GalleryZoomTier.dayCompact => 2.5,
+    GalleryZoomTier.month => 2.0,
+    GalleryZoomTier.year => 1.0,
+  };
 
   double get horizontalPadding => switch (this) {
-        GalleryZoomTier.dayLarge => 4.0,
-        GalleryZoomTier.dayCompact => 4.0,
-        GalleryZoomTier.month => 3.0,
-        GalleryZoomTier.year => 2.0,
-      };
+    GalleryZoomTier.dayLarge => 4.0,
+    GalleryZoomTier.dayCompact => 4.0,
+    GalleryZoomTier.month => 3.0,
+    GalleryZoomTier.year => 2.0,
+  };
 
   double get cornerRadius => switch (this) {
-        GalleryZoomTier.dayLarge => 3.0,
-        GalleryZoomTier.dayCompact => 2.5,
-        GalleryZoomTier.month => 1.5,
-        GalleryZoomTier.year => 0.0,
-      };
+    GalleryZoomTier.dayLarge => 3.0,
+    GalleryZoomTier.dayCompact => 2.5,
+    GalleryZoomTier.month => 1.5,
+    GalleryZoomTier.year => 0.0,
+  };
 
   int get thumbCacheWidth => switch (this) {
-        GalleryZoomTier.dayLarge => 360,
-        GalleryZoomTier.dayCompact => 300,
-        GalleryZoomTier.month => 180,
-        GalleryZoomTier.year => 96,
-      };
+    GalleryZoomTier.dayLarge => 360,
+    GalleryZoomTier.dayCompact => 300,
+    GalleryZoomTier.month => 180,
+    GalleryZoomTier.year => 96,
+  };
 
   double get headerHeight => switch (this) {
-        GalleryZoomTier.dayLarge => 42.0,
-        GalleryZoomTier.dayCompact => 40.0,
-        GalleryZoomTier.month => 38.0,
-        GalleryZoomTier.year => 36.0,
-      };
+    GalleryZoomTier.dayLarge => 42.0,
+    GalleryZoomTier.dayCompact => 40.0,
+    GalleryZoomTier.month => 38.0,
+    GalleryZoomTier.year => 36.0,
+  };
 
   double get sectionBottomGap => switch (this) {
-        GalleryZoomTier.dayLarge => 12.0,
-        GalleryZoomTier.dayCompact => 10.0,
-        GalleryZoomTier.month => 10.0,
-        GalleryZoomTier.year => 8.0,
-      };
+    GalleryZoomTier.dayLarge => 12.0,
+    GalleryZoomTier.dayCompact => 10.0,
+    GalleryZoomTier.month => 10.0,
+    GalleryZoomTier.year => 8.0,
+  };
 }
 
 /// 相册按日期/月/年分组后的单个分组。
@@ -125,11 +124,7 @@ List<GalleryDateSection<T>> groupMediaByPeriod<T>(
   for (final day in keys) {
     final items = buckets[day]!;
     sections.add(
-      GalleryDateSection<T>(
-        day: day,
-        items: items,
-        startIndex: offset,
-      ),
+      GalleryDateSection<T>(day: day, items: items, startIndex: offset),
     );
     offset += items.length;
   }
@@ -140,12 +135,12 @@ List<GalleryDateSection<T>> groupMediaByPeriod<T>(
 List<GalleryDateSection<T>> groupMediaByDate<T>(
   List<T> sortedItems,
   CalendarDay? Function(T item) dayOf,
-) =>
-    groupMediaByPeriod(sortedItems, dayOf, GalleryGroupingGranularity.day);
+) => groupMediaByPeriod(sortedItems, dayOf, GalleryGroupingGranularity.day);
 
 /// 按分组顺序展平列表，保证全屏预览、多选索引与屏幕渲染顺序严格一致。
-List<T> flattenSections<T>(List<GalleryDateSection<T>> sections) =>
-    <T>[for (final s in sections) ...s.items];
+List<T> flattenSections<T>(List<GalleryDateSection<T>> sections) => <T>[
+  for (final s in sections) ...s.items,
+];
 
 /// 在带分组标题与间距的多段网格中，将手指相对网格容器的局部坐标换算为全局 flat index。
 ///
@@ -248,7 +243,8 @@ double computeItemTopOffsetInSections({
       return cursorY + headerHeight + row * (itemH + spacing);
     }
     final gridHeight = rows * itemH + (rows - 1) * spacing;
-    cursorY += headerHeight +
+    cursorY +=
+        headerHeight +
         gridHeight +
         (s < sectionCounts.length - 1 ? sectionBottomGap : 0.0);
     globalOffset += count;

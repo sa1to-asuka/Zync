@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/exif_helper.dart';
 import '../../engine/capture/capture_controller.dart';
@@ -45,8 +47,12 @@ class _NavTab {
   /// 是否出现在手机底部胶囊栏。平板 Rail 始终显示全部页签。
   final bool showInBottomBar;
 
-  const _NavTab(this.icon, this.activeIcon, this.label,
-      {this.showInBottomBar = true});
+  const _NavTab(
+    this.icon,
+    this.activeIcon,
+    this.label, {
+    this.showInBottomBar = true,
+  });
 }
 
 /// Zync 主界面自适应导航壳：
@@ -112,6 +118,7 @@ class _RootScaffoldState extends State<RootScaffold>
   final GlobalKey<ConnectScreenState> _connectKey =
       GlobalKey<ConnectScreenState>();
   DateTime? _lastExitHintAt;
+  StreamSubscription<String>? _launchActionSubscription;
 
   @override
   void initState() {
@@ -136,9 +143,7 @@ class _RootScaffoldState extends State<RootScaffold>
       driver: _driver,
       downloadManager: _downloadManager,
     );
-    _liveViewAnalyzer = LiveViewAnalyzer(
-      settings: _analysisSettingsFromApp(),
-    );
+    _liveViewAnalyzer = LiveViewAnalyzer(settings: _analysisSettingsFromApp());
     _liveViewController = LiveViewController(
       driver: _driver,
       analysis: _liveViewAnalyzer,
@@ -181,6 +186,12 @@ class _RootScaffoldState extends State<RootScaffold>
     );
     _cameraFolderController = CameraFolderController(driver: _driver);
     AppSettings.instance.addListener(_syncLiveViewSettings);
+    if (Platform.isAndroid) {
+      _launchActionSubscription = CameraNativeBridge.launchActions.listen(
+        _handleLaunchAction,
+        onError: (Object _, StackTrace __) {},
+      );
+    }
 
     _tabFadeController = AnimationController(
       vsync: this,
@@ -192,10 +203,7 @@ class _RootScaffoldState extends State<RootScaffold>
       curve: ZMotion.emphasized,
     );
     _tabScaleAnimation = Tween<double>(begin: 0.985, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _tabFadeController,
-        curve: ZMotion.emphasized,
-      ),
+      CurvedAnimation(parent: _tabFadeController, curve: ZMotion.emphasized),
     );
 
     // 应用启动静默检测是否有远程新版本与外部文件导入
@@ -203,6 +211,7 @@ class _RootScaffoldState extends State<RootScaffold>
       if (mounted) {
         AppUpdateManager.checkOnStartup(context);
         _checkIncomingExternalFiles();
+        _consumeLaunchAction();
       }
     });
   }
@@ -241,8 +250,10 @@ class _RootScaffoldState extends State<RootScaffold>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {    if (state == AppLifecycleState.resumed) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
       _checkIncomingExternalFiles();
+      _consumeLaunchAction();
       if (_currentIndex == _captureTabIndex) {
         _captureKey.currentState?.onTabVisible();
       }
@@ -261,9 +272,34 @@ class _RootScaffoldState extends State<RootScaffold>
     });
   }
 
+  Future<void> _consumeLaunchAction() async {
+    final action = await CameraNativeBridge.consumeLaunchAction();
+    _handleLaunchAction(action);
+  }
+
+  void _handleLaunchAction(String? action) {
+    if (!mounted || action != 'exported') return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.popUntil((route) => route.isFirst);
+    _onTabSelected(_galleryTabIndex);
+    final gallery = _galleryKey.currentState;
+    if (gallery != null) {
+      gallery.switchToExportedTab();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _galleryKey.currentState?.switchToExportedTab();
+      });
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final launchActionSubscription = _launchActionSubscription;
+    _launchActionSubscription = null;
+    if (launchActionSubscription != null) {
+      unawaited(launchActionSubscription.cancel().catchError((Object _) {}));
+    }
     _tabFadeController.dispose();
     AppSettings.instance.removeListener(_syncLiveViewSettings);
     _intervalController.dispose();
@@ -276,6 +312,7 @@ class _RootScaffoldState extends State<RootScaffold>
     _captureController.dispose();
     _exposureController.dispose();
     _shootAndTransferController.dispose();
+    _downloadManager.dispose();
     _recoveryController.cancel();
     _recoveryController.dispose();
     _driver.onUnexpectedDisconnect = null;
@@ -311,33 +348,43 @@ class _RootScaffoldState extends State<RootScaffold>
   }
 
   String _liveViewSettingsSignature(AppSettings s) => [
-        s.liveViewFpsCap,
-        s.liveViewAutoStart,
-        s.liveViewShowFps,
-        s.liveViewKeepScreenOn,
-        s.liveViewGridMode,
-        s.liveViewGuideLines,
-        s.liveViewFocusPeaking,
-        s.liveViewPeakingColor,
-        s.liveViewPeakingThreshold,
-        s.liveViewZebra,
-        s.liveViewZebraThreshold,
-        s.liveViewHistogram,
-        s.liveViewAfDrive,
-        s.liveViewMfStep,
-      ].join('|');
+    s.liveViewFpsCap,
+    s.liveViewAutoStart,
+    s.liveViewShowFps,
+    s.liveViewKeepScreenOn,
+    s.liveViewGridMode,
+    s.liveViewGuideLines,
+    s.liveViewFocusPeaking,
+    s.liveViewPeakingColor,
+    s.liveViewPeakingThreshold,
+    s.liveViewZebra,
+    s.liveViewZebraThreshold,
+    s.liveViewHistogram,
+    s.liveViewAfDrive,
+    s.liveViewMfStep,
+  ].join('|');
 
   List<_NavTab> _buildNavTabs(BuildContext context) {
     final l10n = context.l10n;
     return [
       _NavTab(Icons.wifi_tethering, Icons.wifi_tethering, l10n.navConnect),
-      _NavTab(Icons.camera_outlined, Icons.camera, l10n.navCapture,
-          showInBottomBar: false),
       _NavTab(
-          Icons.photo_library_outlined, Icons.photo_library, l10n.navGallery),
+        Icons.camera_outlined,
+        Icons.camera,
+        l10n.navCapture,
+        showInBottomBar: false,
+      ),
+      _NavTab(
+        Icons.photo_library_outlined,
+        Icons.photo_library,
+        l10n.navGallery,
+      ),
       _NavTab(Icons.palette_outlined, Icons.palette, l10n.navPictureControl),
-      _NavTab(Icons.branding_watermark_outlined, Icons.branding_watermark,
-          l10n.navWatermark),
+      _NavTab(
+        Icons.branding_watermark_outlined,
+        Icons.branding_watermark,
+        l10n.navWatermark,
+      ),
       _NavTab(Icons.tune_outlined, Icons.tune, l10n.navSettings),
     ];
   }
@@ -353,13 +400,15 @@ class _RootScaffoldState extends State<RootScaffold>
 
     if (index == _galleryTabIndex && _driver.isConnected) {
       if (leaveCaptureFuture != null) {
-        unawaited(leaveCaptureFuture.whenComplete(() {
-          if (mounted &&
-              _currentIndex == _galleryTabIndex &&
-              _driver.isConnected) {
-            _galleryKey.currentState?.reloadFilesIfEmpty();
-          }
-        }));
+        unawaited(
+          leaveCaptureFuture.whenComplete(() {
+            if (mounted &&
+                _currentIndex == _galleryTabIndex &&
+                _driver.isConnected) {
+              _galleryKey.currentState?.reloadFilesIfEmpty();
+            }
+          }),
+        );
       } else {
         _galleryKey.currentState?.reloadFilesIfEmpty();
       }
@@ -395,7 +444,8 @@ class _RootScaffoldState extends State<RootScaffold>
     }
 
     final now = DateTime.now();
-    final confirmed = _lastExitHintAt != null &&
+    final confirmed =
+        _lastExitHintAt != null &&
         now.difference(_lastExitHintAt!) < const Duration(seconds: 2);
     _lastExitHintAt = now;
     if (confirmed) return false;
@@ -442,31 +492,34 @@ class _RootScaffoldState extends State<RootScaffold>
           _pictureControlKey.currentState?.refreshCameraSlots();
           if (mounted) setState(() {});
         },
-        onNavigateToGallery: (
-            {bool exportedTab = false, bool enterCollagePick = false}) {
-          if (exportedTab) {
-            _galleryKey.currentState?.switchToExportedTab();
-          } else if (enterCollagePick) {
-            _galleryKey.currentState?.enterCollageSelectionMode();
-          } else {
-            _galleryKey.currentState?.reloadFilesIfEmpty();
-          }
-          _onTabSelected(2);
-        },
-        onOpenWatermark: ({
-          Uint8List? initialBytes,
-          PhotoMetadata? meta,
-          bool openFilter = false,
-        }) {
-          _onTabSelected(4);
-          if (initialBytes != null && initialBytes.isNotEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _watermarkKey.currentState
-                  ?.loadImageBytes(initialBytes, metadata: meta);
-              if (openFilter) _watermarkKey.currentState?.showFilterTab();
-            });
-          }
-        },
+        onNavigateToGallery:
+            ({bool exportedTab = false, bool enterCollagePick = false}) {
+              if (exportedTab) {
+                _galleryKey.currentState?.switchToExportedTab();
+              } else if (enterCollagePick) {
+                _galleryKey.currentState?.enterCollageSelectionMode();
+              } else {
+                _galleryKey.currentState?.reloadFilesIfEmpty();
+              }
+              _onTabSelected(2);
+            },
+        onOpenWatermark:
+            ({
+              Uint8List? initialBytes,
+              PhotoMetadata? meta,
+              bool openFilter = false,
+            }) {
+              _onTabSelected(4);
+              if (initialBytes != null && initialBytes.isNotEmpty) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _watermarkKey.currentState?.loadImageBytes(
+                    initialBytes,
+                    metadata: meta,
+                  );
+                  if (openFilter) _watermarkKey.currentState?.showFilterTab();
+                });
+              }
+            },
         onOpenTransferCenter: () {
           Navigator.push(
             context,
@@ -503,47 +556,51 @@ class _RootScaffoldState extends State<RootScaffold>
         driver: _driver,
         downloadManager: _downloadManager,
         shootAndTransferController: _shootAndTransferController,
-        onOpenWatermark: (file, cachedBytes,
-            {bool openFilter = false, String? rawPath}) async {
-          if (cachedBytes == null || cachedBytes.isEmpty) return;
-          _onTabSelected(4);
-          if (openFilter) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _watermarkKey.currentState?.showFilterTab();
-            });
-          }
+        onOpenWatermark:
+            (
+              file,
+              cachedBytes, {
+              bool openFilter = false,
+              String? rawPath,
+            }) async {
+              if (cachedBytes == null || cachedBytes.isEmpty) return;
+              _onTabSelected(4);
+              if (openFilter) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _watermarkKey.currentState?.showFilterTab();
+                });
+              }
 
-          void inject(Uint8List b) {
-            final fallbackMeta = PhotoMetadata(
-              cameraModel:
-                  _driver.cameraModel.isNotEmpty ? _driver.cameraModel : 'Z 30',
-              capturedDate:
-                  file.captureDate.isNotEmpty ? file.captureDateDisplay : '',
-            );
-            if (_watermarkKey.currentState != null) {
-              _watermarkKey.currentState!.loadImageBytes(
-                b,
-                metadata: fallbackMeta,
-                rawPath: rawPath,
-              );
-            } else {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                _watermarkKey.currentState?.loadImageBytes(
-                  b,
-                  metadata: fallbackMeta,
-                  rawPath: rawPath,
+              void inject(Uint8List b) {
+                final fallbackMeta = PhotoMetadata(
+                  cameraModel: _driver.cameraModel.isNotEmpty
+                      ? _driver.cameraModel
+                      : 'Z 30',
+                  capturedDate: file.captureDate.isNotEmpty
+                      ? file.captureDateDisplay
+                      : '',
                 );
-              });
-            }
-          }
+                if (_watermarkKey.currentState != null) {
+                  _watermarkKey.currentState!.loadImageBytes(
+                    b,
+                    metadata: fallbackMeta,
+                    rawPath: rawPath,
+                  );
+                } else {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _watermarkKey.currentState?.loadImageBytes(
+                      b,
+                      metadata: fallbackMeta,
+                      rawPath: rawPath,
+                    );
+                  });
+                }
+              }
 
-          inject(cachedBytes);
-        },
+              inject(cachedBytes);
+            },
       ),
-      PictureControlScreen(
-        key: _pictureControlKey,
-        driver: _driver,
-      ),
+      PictureControlScreen(key: _pictureControlKey, driver: _driver),
       WatermarkScreen(key: _watermarkKey),
       const SettingsScreen(),
     ];
@@ -556,10 +613,7 @@ class _RootScaffoldState extends State<RootScaffold>
           index: _currentIndex,
           children: [
             for (var i = 0; i < screens.length; i++)
-              TickerMode(
-                enabled: i == _currentIndex,
-                child: screens[i],
-              ),
+              TickerMode(enabled: i == _currentIndex, child: screens[i]),
           ],
         ),
       ),
@@ -568,131 +622,137 @@ class _RootScaffoldState extends State<RootScaffold>
     // 宽屏（>= 600dp）：左侧 NavigationRail（>= 1200dp 默认展开为 248dp 侧边栏）
     if (isAdaptiveWide(context)) {
       final isExpanded = _manualSidebarExpanded ?? zb.hasExpandableSidebar;
-      return _withSystemBackGuard(Scaffold(
-        backgroundColor: zc.bg,
-        body: Row(
-          children: [
-            NavigationRail(
-              key: const ValueKey<String>('zync_nav_rail'),
-              backgroundColor: zc.surface,
-              selectedIndex: _currentIndex,
-              onDestinationSelected: _onTabSelected,
-              extended: isExpanded,
-              minWidth: 84,
-              minExtendedWidth: 248,
-              labelType: isExpanded
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: ZSpace.md,
-                  horizontal: ZSpace.sm,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: zc.surfaceHigh,
-                        borderRadius: ZRadius.brSm,
-                        border: Border.all(color: zc.outline, width: 0.8),
-                      ),
-                      child: Image.asset(
-                        'assets/icons/zync_logo.png',
-                        errorBuilder: (ctx, err, stack) => Icon(
-                          Icons.camera_alt_outlined,
-                          color: zc.accent,
-                          size: 20,
+      return _withSystemBackGuard(
+        Scaffold(
+          backgroundColor: zc.bg,
+          body: Row(
+            children: [
+              NavigationRail(
+                key: const ValueKey<String>('zync_nav_rail'),
+                backgroundColor: zc.surface,
+                selectedIndex: _currentIndex,
+                onDestinationSelected: _onTabSelected,
+                extended: isExpanded,
+                minWidth: 84,
+                minExtendedWidth: 248,
+                labelType: isExpanded
+                    ? NavigationRailLabelType.none
+                    : NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: ZSpace.md,
+                    horizontal: ZSpace.sm,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: zc.surfaceHigh,
+                          borderRadius: ZRadius.brSm,
+                          border: Border.all(color: zc.outline, width: 0.8),
+                        ),
+                        child: Image.asset(
+                          'assets/icons/zync_logo.png',
+                          errorBuilder: (ctx, err, stack) => Icon(
+                            Icons.camera_alt_outlined,
+                            color: zc.accent,
+                            size: 20,
+                          ),
                         ),
                       ),
-                    ),
-                    if (isExpanded) ...[
-                      const SizedBox(width: ZSpace.md),
-                      Text(
-                        'Zync',
-                        style: zt.headline.copyWith(letterSpacing: 0.4),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: ZSpace.lg,
-                      left: ZSpace.sm,
-                      right: ZSpace.sm,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isExpanded) ...[
-                          _SidebarCameraStatusCard(
-                            driver: _driver,
-                            onTap: () => _onTabSelected(0),
-                          ),
-                          const SizedBox(height: ZSpace.md),
-                        ],
-                        ZIconButton(
-                          key: const ValueKey<String>(
-                              'zync_sidebar_toggle_button'),
-                          icon: isExpanded
-                              ? Icons.keyboard_double_arrow_left_rounded
-                              : Icons.keyboard_double_arrow_right_rounded,
-                          tooltip: isExpanded
-                              ? l10n.sidebarCollapse
-                              : l10n.sidebarExpand,
-                          onTap: () {
-                            setState(() {
-                              _manualSidebarExpanded = !isExpanded;
-                            });
-                          },
+                      if (isExpanded) ...[
+                        const SizedBox(width: ZSpace.md),
+                        Text(
+                          'Zync',
+                          style: zt.headline.copyWith(letterSpacing: 0.4),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+                trailing: Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: ZSpace.lg,
+                        left: ZSpace.sm,
+                        right: ZSpace.sm,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isExpanded) ...[
+                            _SidebarCameraStatusCard(
+                              driver: _driver,
+                              onTap: () => _onTabSelected(0),
+                            ),
+                            const SizedBox(height: ZSpace.md),
+                          ],
+                          ZIconButton(
+                            key: const ValueKey<String>(
+                              'zync_sidebar_toggle_button',
+                            ),
+                            icon: isExpanded
+                                ? Icons.keyboard_double_arrow_left_rounded
+                                : Icons.keyboard_double_arrow_right_rounded,
+                            tooltip: isExpanded
+                                ? l10n.sidebarCollapse
+                                : l10n.sidebarExpand,
+                            onTap: () {
+                              setState(() {
+                                _manualSidebarExpanded = !isExpanded;
+                              });
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+                destinations: [
+                  for (final tab in tabs)
+                    NavigationRailDestination(
+                      icon: Icon(tab.icon),
+                      selectedIcon: Icon(tab.activeIcon),
+                      label: Text(tab.label),
+                    ),
+                ],
               ),
-              destinations: [
-                for (final tab in tabs)
-                  NavigationRailDestination(
-                    icon: Icon(tab.icon),
-                    selectedIcon: Icon(tab.activeIcon),
-                    label: Text(tab.label),
-                  ),
-              ],
-            ),
-            VerticalDivider(width: 1, thickness: 0.8, color: zc.outline),
-            Expanded(child: body),
-          ],
+              VerticalDivider(width: 1, thickness: 0.8, color: zc.outline),
+              Expanded(child: body),
+            ],
+          ),
         ),
-      ));
+      );
     }
 
     // 窄屏（< 600dp）：底部悬浮胶囊导航栏 + 滑动高光指示器
     // 拍摄页在手机上占满全屏：底栏整条隐藏，退出后再出现。
     final hideBottomBar = _currentIndex == _captureTabIndex;
-    final bottomTabs =
-        tabs.where((tab) => tab.showInBottomBar).toList(growable: false);
+    final bottomTabs = tabs
+        .where((tab) => tab.showInBottomBar)
+        .toList(growable: false);
     final bottomIndex = _bottomToScreen.indexOf(_currentIndex);
 
-    return _withSystemBackGuard(Scaffold(
-      backgroundColor: zc.bg,
-      body: body,
-      bottomNavigationBar: hideBottomBar
-          ? null
-          : _FloatingPillBottomBar(
-              currentIndex: bottomIndex < 0 ? 0 : bottomIndex,
-              tabs: bottomTabs,
-              onTap: (localIndex) =>
-                  _onTabSelected(_bottomToScreen[localIndex]),
-            ),
-    ));
+    return _withSystemBackGuard(
+      Scaffold(
+        backgroundColor: zc.bg,
+        body: body,
+        bottomNavigationBar: hideBottomBar
+            ? null
+            : _FloatingPillBottomBar(
+                currentIndex: bottomIndex < 0 ? 0 : bottomIndex,
+                tabs: bottomTabs,
+                onTap: (localIndex) =>
+                    _onTabSelected(_bottomToScreen[localIndex]),
+              ),
+      ),
+    );
   }
 }
 
@@ -777,8 +837,11 @@ class _FloatingPillBottomBar extends StatelessWidget {
                     for (final tab in tabs)
                       BottomNavigationBarItem(
                         icon: Icon(tab.icon, size: 20),
-                        activeIcon:
-                            Icon(tab.activeIcon, size: 20, color: zc.accent),
+                        activeIcon: Icon(
+                          tab.activeIcon,
+                          size: 20,
+                          color: zc.accent,
+                        ),
                         label: tab.label,
                       ),
                   ],
@@ -796,10 +859,7 @@ class _SidebarCameraStatusCard extends StatelessWidget {
   final NikonDriver driver;
   final VoidCallback onTap;
 
-  const _SidebarCameraStatusCard({
-    required this.driver,
-    required this.onTap,
-  });
+  const _SidebarCameraStatusCard({required this.driver, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -846,10 +906,7 @@ class _SidebarCameraStatusCard extends StatelessWidget {
                   ),
                 ),
                 if (connected)
-                  Text(
-                    '${driver.batteryLevel}%',
-                    style: zt.numericSmall,
-                  ),
+                  Text('${driver.batteryLevel}%', style: zt.numericSmall),
               ],
             ),
             const SizedBox(height: ZSpace.xs),

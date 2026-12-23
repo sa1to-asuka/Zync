@@ -2267,7 +2267,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsHeartbeatTitle => 'PTP/IP ハートビート間隔';
 
   @override
-  String get settingsHeartbeatValue => '15秒 (カメラのスリープ防止)';
+  String settingsHeartbeatValue(int seconds) {
+    return '$seconds秒 (カメラのスリープ防止)';
+  }
 
   @override
   String get settingsShootTransferSection => '撮影時自動転送';
@@ -4424,4 +4426,192 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get galleryStorageCardLabel => 'カード容量';
+
+  @override
+  String get galleryPrefs => 'ギャラリーと表示';
+
+  @override
+  String get galleryPrefsSub => 'レイアウト、ズーム、RAW プレビュー';
+
+  @override
+  String get layoutPrefs => '表示設定';
+
+  @override
+  String get cameraLayout => 'カメラのレイアウト';
+
+  @override
+  String get localLayout => '書き出し済みのレイアウト';
+
+  @override
+  String get dayLarge => '日別・大';
+
+  @override
+  String get dayCompact => '日別・小';
+
+  @override
+  String get monthGrid => '月別';
+
+  @override
+  String get yearGrid => '年別';
+
+  @override
+  String get rememberLayout => '前回のレイアウトを記憶';
+
+  @override
+  String get defaultFilter => '既定のフィルター';
+
+  @override
+  String get rememberFilter => '前回の条件を記憶';
+
+  @override
+  String get viewerPrefs => '写真の表示';
+
+  @override
+  String get doubleZoom => 'ダブルタップ倍率';
+
+  @override
+  String get maxZoom => '最大倍率';
+
+  @override
+  String get autoDetail => '高精細画像を自動読込';
+
+  @override
+  String get preloadNeighbors => '前後の画像を先読み';
+
+  @override
+  String get rawPreviewPrefs => 'RAW プレビュー';
+
+  @override
+  String get fastRaw => 'RAW 高速プレビュー';
+
+  @override
+  String get rawMode => 'RAW 原本の読込';
+
+  @override
+  String get rawManual => '手動';
+
+  @override
+  String get rawZoom => '拡大時';
+
+  @override
+  String get rawDwell => '1 秒後';
+
+  @override
+  String get rawCost => '自動読込では通信量と待ち時間が増えます。';
+
+  @override
+  String get resetGallery => 'ギャラリー設定をリセット';
+
+  @override
+  String get resetTransfers => '転送設定をリセット';
+
+  @override
+  String get manualSync => '手動転送';
+
+  @override
+  String get syncFormat => 'JPEG + RAW の転送方法';
+
+  @override
+  String get askFormat => '転送前に毎回確認';
+
+  @override
+  String get rememberFormat => '前回の転送方法を記憶';
+
+  @override
+  String get skipDownloaded => '転送済みをスキップ';
+
+  @override
+  String get syncJpeg => 'JPEG のみ';
+
+  @override
+  String get syncRaw => 'RAW のみ';
+
+  @override
+  String get syncBoth => 'JPEG + RAW（ペア順）';
+
+  @override
+  String get syncFirst => 'JPEG を優先';
+
+  @override
+  String get syncMissing => '不足分のみ';
+
+  @override
+  String get syncVideos => '動画を含める';
+
+  @override
+  String get skippedFiles => 'スキップ済み';
+
+  @override
+  String get queuePrefs => '転送キュー';
+
+  @override
+  String get autoRetry => '失敗時に再試行';
+
+  @override
+  String get maxRetries => '最大再試行回数';
+
+  @override
+  String get notifyDownloads => '完了通知';
+
+  @override
+  String get originalPixels => '原寸 100%';
+
+  @override
+  String get previewOnly => 'プレビュー';
+
+  @override
+  String get originalRaw => 'RAW 原本';
+
+  @override
+  String get queueNext => '次に転送';
+
+  @override
+  String get queueWaiting => '待機中';
+
+  @override
+  String get queueActive => '転送中';
+
+  @override
+  String get queueDone => '完了';
+
+  @override
+  String get queueFailed => '失敗';
+
+  @override
+  String get queueRemaining => '残り時間';
+
+  @override
+  String get queueSpeed => '速度';
+
+  @override
+  String get queueTransferred => '転送済み';
+
+  @override
+  String downloadPlanStats(int count, String size, int skipped) {
+    return '$count ファイル · $size · スキップ $skipped';
+  }
+
+  @override
+  String get downloadPlanEmpty => '現在のモードに一致するファイルはありません。';
+
+  @override
+  String get queuePause => '一時停止';
+
+  @override
+  String get queueResume => '再開';
+
+  @override
+  String get lowSpace => '空き容量を増やして再試行してください';
+
+  @override
+  String get saveIssue => '保存したファイルを確認できません。権限と空き容量を確認してください。';
+
+  @override
+  String get sourceIssue => 'カメラの元ファイルを確認し、再読込してください。';
+
+  @override
+  String get transferFinished => '転送完了。書き出し済みを表示';
+
+  @override
+  String get transferCompleteTitle => 'Zync の転送が完了しました';
 }

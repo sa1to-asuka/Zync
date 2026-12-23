@@ -1,6 +1,7 @@
 package com.zync.app
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -70,6 +71,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 
 /** 相机侧残留 PTP 会话关闭后，重新 OpenSession 前的等待时间。 */
@@ -80,6 +82,10 @@ private const val USB_PTP_MAX_OPEN_ATTEMPTS = 3
 
 /** 建立会话因传输错误重试前的基准退避时间，按尝试次数线性递增。 */
 private const val USB_PTP_RETRY_DELAY_MS = 250L
+private const val EXTRA_OPEN_EXPORTED = "com.zync.app.OPEN_EXPORTED"
+private const val NAVIGATION_EVENT_CHANNEL = "com.zync.app/navigation_events"
+private const val TRANSFER_COMPLETE_CHANNEL_ID = "zync_transfer_complete"
+private const val TRANSFER_COMPLETE_NOTIFICATION_ID = 1002
 
 private val USB_CAMERA_VENDOR_NAMES = mapOf(
     0x04B0 to "Nikon",
@@ -109,6 +115,8 @@ class MainActivity: FlutterActivity() {
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var pendingPickMultiFilesResult: MethodChannel.Result? = null
     private val pendingIncomingFilePaths = mutableListOf<String>()
+    private var pendingFlutterLaunchAction: String? = null
+    private var navigationEventSink: EventChannel.EventSink? = null
     private var methodChannel: MethodChannel? = null
     private var retouchBridge: RetouchBridge? = null
     private var denoiseBridge: DenoiseBridge? = null
@@ -137,6 +145,7 @@ class MainActivity: FlutterActivity() {
     private var usbEventSink: EventChannel.EventSink? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        captureFlutterLaunchAction(intent)
 
         val bm = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         bluetoothAdapter = bm?.adapter
@@ -159,6 +168,22 @@ class MainActivity: FlutterActivity() {
 
                 override fun onCancel(arguments: Any?) {
                     usbEventSink = null
+                }
+            }
+        )
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NAVIGATION_EVENT_CHANNEL
+        ).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    navigationEventSink = events
+                    emitPendingLaunchAction()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    navigationEventSink = null
                 }
             }
         )
@@ -304,6 +329,18 @@ class MainActivity: FlutterActivity() {
                 "stopTransferKeepAlive" -> {
                     stopTransferKeepAlive()
                     result.success(true)
+                }
+                "notifyTransferComplete" -> {
+                    showTransferCompleteNotification(
+                        call.argument<String>("title") ?: getString(R.string.transfer_default_title),
+                        call.argument<String>("message") ?: getString(R.string.transfer_finished)
+                    )
+                    result.success(true)
+                }
+                "consumeLaunchAction" -> {
+                    val action = pendingFlutterLaunchAction
+                    pendingFlutterLaunchAction = null
+                    result.success(action)
                 }
                 "requestNotificationPermission" -> {
                     requestNotificationPermission()
@@ -467,6 +504,15 @@ class MainActivity: FlutterActivity() {
                     } else {
                         result.success(deleteMediaTarget(target))
                     }
+                }
+                "photoSize", "photoRegion" -> mediaTask(result) { PhotoRegions.read(call) }
+                "photoMemory" -> result.success((getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass)
+                "availableSpace" -> mediaTask(result) { (getExternalFilesDir(null) ?: filesDir).usableSpace }
+                "savedLength" -> mediaTask(result) {
+                    val target = requireNotNull(call.argument<String>("target"))
+                    if (target.startsWith("content://")) {
+                        contentResolver.openFileDescriptor(Uri.parse(target), "r")?.use { it.statSize }
+                    } else File(target).length()
                 }
                 "saveMediaToGallery" -> {
                     val srcPath = call.argument<String>("srcPath")
@@ -2081,6 +2127,21 @@ class MainActivity: FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureIntentFiles(intent)
+        captureFlutterLaunchAction(intent)
+    }
+
+    private fun captureFlutterLaunchAction(srcIntent: Intent?) {
+        if (srcIntent?.getBooleanExtra(EXTRA_OPEN_EXPORTED, false) != true) return
+        pendingFlutterLaunchAction = "exported"
+        srcIntent.removeExtra(EXTRA_OPEN_EXPORTED)
+        emitPendingLaunchAction()
+    }
+
+    private fun emitPendingLaunchAction() {
+        val action = pendingFlutterLaunchAction ?: return
+        val sink = navigationEventSink ?: return
+        pendingFlutterLaunchAction = null
+        sink.success(action)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -2430,9 +2491,10 @@ class MainActivity: FlutterActivity() {
                         contentResolver.delete(uri, null, null)
                         return null
                     }
+                    check(contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } == srcFile.length())
                     values.clear()
                     values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    contentResolver.update(uri, values, null, null)
+                    check(contentResolver.update(uri, values, null, null) > 0)
                     // 部分 ROM 在 IS_PENDING 翻转时不会解析新文件元数据，
                     // 导致手机相册看不到拍摄参数（焦距/ISO/快门/光圈）；
                     // 这里按真实路径再走一次媒体扫描，与「用读卡器拷进 DCIM」完全同一条链路。
@@ -2445,9 +2507,20 @@ class MainActivity: FlutterActivity() {
             } else {
                 val targetDir = File("/storage/emulated/0/DCIM/" + sanitizeSubDir(subDir))
                 if (!targetDir.exists()) targetDir.mkdirs()
-                val targetFile = File(targetDir, fileName)
-                FileInputStream(srcFile).use { input ->
-                    FileOutputStream(targetFile).use { output -> input.copyTo(output) }
+                val name = File(fileName).name
+                var targetFile = File(targetDir, name)
+                var suffix = 1
+                while (!targetFile.createNewFile()) {
+                    targetFile = File(targetDir, "${File(name).nameWithoutExtension} (${suffix++}).${File(name).extension}")
+                }
+                try {
+                    FileInputStream(srcFile).use { input ->
+                        FileOutputStream(targetFile).use { output -> input.copyTo(output) }
+                    }
+                    check(targetFile.length() == srcFile.length())
+                } catch (e: Exception) {
+                    targetFile.delete()
+                    throw e
                 }
                 MediaScannerConnection.scanFile(applicationContext, arrayOf(targetFile.absolutePath), null, null)
                 return targetFile.absolutePath
@@ -2584,6 +2657,46 @@ class MainActivity: FlutterActivity() {
         } catch (e: Exception) {
             // 服务未在运行或系统限制时忽略即可（通知会随进程结束消失）
             Log.w(TAG, "stopTransferKeepAlive skipped: $e")
+        }
+    }
+
+    private fun showTransferCompleteNotification(title: String, message: String) {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = android.app.NotificationChannel(
+                    TRANSFER_COMPLETE_CHANNEL_ID,
+                    getString(R.string.transfer_complete_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = getString(R.string.transfer_complete_channel_desc)
+                }
+                manager.createNotificationChannel(channel)
+            }
+            val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_OPEN_EXPORTED, true)
+            }
+            val contentIntent = launch?.let {
+                PendingIntent.getActivity(
+                    this,
+                    1002,
+                    it,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val notification = NotificationCompat.Builder(this, TRANSFER_COMPLETE_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .apply { if (contentIntent != null) setContentIntent(contentIntent) }
+                .build()
+            manager.notify(TRANSFER_COMPLETE_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.w(TAG, "showTransferCompleteNotification failed: $e")
         }
     }
 

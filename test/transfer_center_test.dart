@@ -18,13 +18,13 @@ class _OfflineDriver extends FakeDriver {
 }
 
 CameraFileItem _item(int i) => CameraFileItem(
-      handle: 0x1000 + i,
-      storageId: 1,
-      format: 0x3801,
-      size: 1024 * 1024,
-      fileName: 'DSC_000$i.JPG',
-      captureDate: '2026.10.14 10:00',
-    );
+  handle: 0x1000 + i,
+  storageId: 1,
+  format: 0x3801,
+  size: 1024 * 1024,
+  fileName: 'DSC_000$i.JPG',
+  captureDate: '2026.10.14 10:00',
+);
 
 void main() {
   setUp(() => KeepAliveArbiter.instance.resetForTest());
@@ -38,10 +38,12 @@ void main() {
     final dm = DownloadManager(driver: _OfflineDriver());
     addTearDown(dm.dispose);
 
-    await tester.pumpWidget(MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      home: TransferCenterScreen(manager: dm),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ZyncTheme.lightTheme,
+        home: TransferCenterScreen(manager: dm),
+      ),
+    );
 
     // 空态
     expect(find.text('暂无传输任务'), findsOneWidget);
@@ -55,12 +57,12 @@ void main() {
     expect(find.text('排队 2'), findsOneWidget);
 
     // 单条取消
-    await tester.tap(find.text('取消').first);
+    await tester.tap(find.byTooltip('取消').first);
     await tester.pump();
-    expect(find.textContaining('已取消'), findsOneWidget);
+    expect(find.text('已取消'), findsOneWidget);
 
     // 移除终态任务
-    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.tap(find.byTooltip('移除').first);
     await tester.pump();
     expect(find.text('DSC_0001.JPG'), findsNothing);
     expect(find.text('DSC_0002.JPG'), findsOneWidget);

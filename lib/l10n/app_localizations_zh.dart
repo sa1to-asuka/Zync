@@ -2250,7 +2250,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsHeartbeatTitle => 'PTP/IP 心跳间隔';
 
   @override
-  String get settingsHeartbeatValue => '15 秒 (防止相机自动休眠)';
+  String settingsHeartbeatValue(int seconds) {
+    return '$seconds 秒 (防止相机自动休眠)';
+  }
 
   @override
   String get settingsShootTransferSection => '边拍边传';
@@ -4397,4 +4399,192 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get galleryStorageCardLabel => '存储卡空间';
+
+  @override
+  String get galleryPrefs => '相册与浏览';
+
+  @override
+  String get galleryPrefsSub => '布局、缩放与 RAW 预览';
+
+  @override
+  String get layoutPrefs => '相册显示';
+
+  @override
+  String get cameraLayout => '相机相册布局';
+
+  @override
+  String get localLayout => '已导出相册布局';
+
+  @override
+  String get dayLarge => '按日 · 大图';
+
+  @override
+  String get dayCompact => '按日 · 紧凑';
+
+  @override
+  String get monthGrid => '按月';
+
+  @override
+  String get yearGrid => '按年';
+
+  @override
+  String get rememberLayout => '记住上次相册布局';
+
+  @override
+  String get defaultFilter => '默认筛选条件';
+
+  @override
+  String get rememberFilter => '记住上次筛选条件';
+
+  @override
+  String get viewerPrefs => '大图浏览';
+
+  @override
+  String get doubleZoom => '双击放大倍率';
+
+  @override
+  String get maxZoom => '最大缩放倍率';
+
+  @override
+  String get autoDetail => '高清细节自动加载';
+
+  @override
+  String get preloadNeighbors => '相邻照片预加载';
+
+  @override
+  String get rawPreviewPrefs => 'RAW 预览';
+
+  @override
+  String get fastRaw => 'RAW 极速预览';
+
+  @override
+  String get rawMode => 'RAW 原片加载方式';
+
+  @override
+  String get rawManual => '手动加载';
+
+  @override
+  String get rawZoom => '放大时加载';
+
+  @override
+  String get rawDwell => '停留 1 秒后加载';
+
+  @override
+  String get rawCost => '自动加载完整 RAW 会增加无线传输量和等待时间。';
+
+  @override
+  String get resetGallery => '恢复相册与浏览默认设置';
+
+  @override
+  String get resetTransfers => '恢复传输默认设置';
+
+  @override
+  String get manualSync => '手动同步';
+
+  @override
+  String get syncFormat => '双格式照片下载方式';
+
+  @override
+  String get askFormat => '每次下载前询问';
+
+  @override
+  String get rememberFormat => '记住上次下载方式';
+
+  @override
+  String get skipDownloaded => '自动跳过已下载文件';
+
+  @override
+  String get syncJpeg => '仅 JPEG';
+
+  @override
+  String get syncRaw => '仅 RAW';
+
+  @override
+  String get syncBoth => 'JPEG + RAW（逐组）';
+
+  @override
+  String get syncFirst => 'JPEG 优先';
+
+  @override
+  String get syncMissing => '补齐缺失格式';
+
+  @override
+  String get syncVideos => '包含视频';
+
+  @override
+  String get skippedFiles => '已跳过';
+
+  @override
+  String get queuePrefs => '传输队列';
+
+  @override
+  String get autoRetry => '失败自动重试';
+
+  @override
+  String get maxRetries => '最大重试次数';
+
+  @override
+  String get notifyDownloads => '下载完成通知';
+
+  @override
+  String get originalPixels => '原片 100%';
+
+  @override
+  String get previewOnly => '预览';
+
+  @override
+  String get originalRaw => 'RAW 原片';
+
+  @override
+  String get queueNext => '优先下载';
+
+  @override
+  String get queueWaiting => '等待中';
+
+  @override
+  String get queueActive => '传输中';
+
+  @override
+  String get queueDone => '已完成';
+
+  @override
+  String get queueFailed => '失败';
+
+  @override
+  String get queueRemaining => '剩余时间';
+
+  @override
+  String get queueSpeed => '速度';
+
+  @override
+  String get queueTransferred => '已传输';
+
+  @override
+  String downloadPlanStats(int count, String size, int skipped) {
+    return '$count 个文件 · $size · 跳过 $skipped 个';
+  }
+
+  @override
+  String get downloadPlanEmpty => '没有符合当前方式的可下载文件';
+
+  @override
+  String get queuePause => '暂停';
+
+  @override
+  String get queueResume => '继续';
+
+  @override
+  String get lowSpace => '存储空间不足，请释放空间再重试';
+
+  @override
+  String get saveIssue => '无法验证已保存的文件，请检查存储权限和可用空间';
+
+  @override
+  String get sourceIssue => '请检查相机中的原文件，刷新相册后重试';
+
+  @override
+  String get transferFinished => '下载完成，点击查看已导出相册';
+
+  @override
+  String get transferCompleteTitle => 'Zync 传输完成';
 }

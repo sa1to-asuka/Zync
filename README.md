@@ -16,8 +16,10 @@
 
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
+Zync 3.5.0 adds configurable browsing memory, region-decoded full-detail viewing, true-pixel inspection, segmented NEF/NRW embedded previews, and a byte-accurate resumable transfer queue.
+
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.4.1`
+- Version: `3.5.0`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -29,7 +31,8 @@ Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon
 | Camera connection | Wi-Fi PTP/IP (AP + STA modes), USB OTG PTP, and BLE GPS `0x2007` coordinate sync |
 | AI Live-View Coach 2.0 | BYOK vision/reasoning models highlight the best cropped composition (`portrait`/`landscape`) inside cluttered scenes, offer actionable lighting/timing tips, one-tap AF on subject, and exposure/`.NP3` sync |
 | Capture | Live view, remote shutter, exposure sliders, tap-to-focus, manual focus, interval shooting, focus bracketing, exposure bracketing, HDR, recording control, peaking, zebra & histogram |
-| Gallery & Transfer | Date-grouped chronological timeline for both Camera Card & Exported views (cross-year date headers), clean 1:1 square photo wall without filename/size clutter, PTP `0x1005` card storage usage & progress bar, cross-date drag & per-day multi-select, 512 KB resumable downloads, `0x9431` 4 GiB+ video support, Shoot & Transfer, foreground service, quick **Process** entry, and mixed JPG/PNG/NEF collage studio |
+| Gallery & Transfer | Date-grouped timeline and clean 1:1 photo wall, configurable album layout/filter memory, EXIF-aware region-decoded HD viewing with true-pixel 100% inspection, segmented NEF/NRW embedded previews, 512 KB resumable downloads with `0x9431` 4 GiB+ video support, byte-accurate transfer queue 2.0, full download-format selection, Shoot & Transfer, foreground service, and mixed JPG/PNG/NEF collage studio |
+| Settings center | Dedicated Album & Browsing and Wireless & Transfer panels, fixed defaults separated from last-use memory, per-group reset, immediate application, and safe 3.4.1 migration |
 | On-Device AI Retouch | 14 portrait controls (ML Kit 468-point face mesh + C++17 3-band wavelet skin smoothing + 5 presets), Magic Erase (multi-scale PatchMatch texture synthesis + LaMa 512 AI inpainting, brush/lasso, `1.0×–5.0×` pinch-zoom, 2.5× magnifier loupe), interactive Liquify, and MODNet/BiRefNet FP16 matting with ModelScope-first 6-thread parallel downloads |
 | AI Smart Color Grading 2.0 | Sends a fast downscaled preview and Zync's built-in filter, SpektraFilm & preset catalog to AI for top 3 curated recipes with per-photo fine-tuning, hold-to-compare, and natural-language refinement |
 | Watermark studio | 6-tab studio (`Frames / Presets / Film / Retouch / Denoise / Geometry`), 16 templates, EXIF editing pill, free-drag artistic text & SVG logo layers, cloud Chinese artistic fonts, compact preset strip, and 20 SpektraFilm optical film profiles |
@@ -87,18 +90,19 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 - **Clean 1:1 square photo wall**: Removes repetitive filenames (`DSC_0253.JPG`), file sizes (`6.4 MB`), and redundant **Exported** / **Unsynced** badges from grid cards, keeping only subtle overlays for `RAW`/`JPG+RAW`/`MP4`, synced checkmarks, and edit badges (Overwrite / Save As).
 - **Card storage progress bar**: Reads camera storage capacity via standard PTP `GetStorageInfo (0x1005)` and displays used/total usage (e.g. `5.4GB/256GB`) with a rounded progress bar in the header (aggregates dual slots, refreshes after deletes, and auto-hides when unsupported).
 - **Faster multi-select & refresh**: Supports long-press drag selection across date sections, per-day select-all toggles inside date headers, and pull-to-refresh on the Exported tab.
-- Browse JPG, NEF, and NRW files on camera storage and extract embedded JPEG previews from RAW files without full decode.
-- Download single files or batch-export selections, with EXIF orientation, pinch zoom, double-tap zoom, and pull-to-close gestures.
+- Browse JPG, NEF, and NRW files with segmented RAW previews: local preview cache first, then camera thumbnails or large previews, then PTP range reads of the TIFF/IFD/SubIFD JPEG embedded in NEF/NRW. Full RAW loading follows the configured Manual, On Zoom, or After 1 Second mode.
+- Inspect photos with visible-region `BitmapRegionDecoder` tiles above the old 2048 px limit, all eight EXIF orientations, configurable double-tap and maximum zoom, true 100% pixel inspection, and smooth preview-to-detail replacement that keeps the viewed position.
+- Use coordinated single-finger, pinch, double-tap, horizontal page swipe, and pull-to-close gestures. Download individual files or selections after choosing JPEG only, RAW only, JPEG + RAW, JPEG first, or missing formats; the picker previews file counts, bytes, and skipped items.
 - Delete local or camera-side items when supported, jump straight to editing via **Process**, and create pan/zoom collages from mixed JPG / PNG / NEF (RAW) selections (videos are automatically skipped).
 
 ### Transfer engine
 
 - Use `GetPartialObject` for streaming downloads in 512 KB chunks.
-- The queue is persisted to disk and resumes from the exact byte after an app kill or a reconnect; camera-side object handles are re-resolved by file name, size and capture time, and anything that can no longer be matched is reported instead of guessed.
+- Transfer queue 2.0 persists task order, byte offsets, pause state, and retry state, then resumes from the exact byte after an app kill or reconnect. Camera handles are re-resolved by storage, name, capture time, and size, and ambiguous matches are reported instead of guessed.
+- Show byte-accurate overall and per-file progress, live speed, ETA, transferred bytes, and separate current/waiting/failed/completed sections. Reorder waiting tasks, prioritize one photo, and pause, resume, cancel, or retry individual items.
 - Files larger than 4 GiB switch to `0x9431 GetPartialObject64`, so long videos are not truncated at the 32-bit offset boundary.
-- A Wi-Fi drop or USB unplug pauses the queue instead of failing it, and reconnection wakes it back up automatically.
-- Continue large photo and RAW downloads without blocking the rest of the interface.
-- Manage every task in the Transfer Center with progress, failure details, pause, resume, cancel, retry, and completed-task cleanup.
+- A Wi-Fi drop or USB unplug pauses the queue without discarding user-paused tasks; reconnect automatically refreshes handles and resumes eligible transfers. Temporary errors use bounded retries with backoff, while storage and permission failures show actionable guidance.
+- Check free space before download, validate temporary and final byte lengths, identify duplicates by card/name/time/size/source instead of name alone, and allow a missing or damaged local copy to be downloaded again.
 - Keep transfers alive in the background with a foreground service and progress notification.
 - Listen for `ObjectAdded` events to implement optional capture-to-phone auto-transfer.
 - Save exported photos under `/DCIM/Zync` and maintain export history.
@@ -153,6 +157,13 @@ Open **Watermark Studio → Denoise** (between Retouch and Geometry), enable den
 - Bottom navigation on narrow phone layouts and a left navigation rail at 600 dp and above.
 - Consistent back behavior: close top-level editors and dialogs first, then leave selection modes, return to the Connect tab, and require a second back action before exiting.
 
+### Settings center
+
+- **Album & Browsing** controls separate camera/local gallery layouts, fixed filters, double-tap zoom, maximum zoom, automatic HD detail, adjacent-photo preload, RAW loading timing, RAW fast preview, and delete confirmation.
+- **Wireless & Transfer** controls connection keep-alive and heartbeat, manual download format and prompts, remembered choices, interrupted-transfer recovery, retries, notifications, Shoot & Transfer, and RAW syncing.
+- Each memory switch separates the fixed default from the latest confirmed choice. Turning memory off uses the fixed default; changing a default in Settings also updates the current remembered value; cancelling the download picker keeps the previous confirmed selection.
+- Reset is scoped to one group. Existing connection, Shoot & Transfer, layout, and filter preferences migrate from 3.4.1, with safe defaults for missing or invalid fields.
+
 ## Workflow
 
 1. Enable Wi-Fi on the Nikon Z camera or connect it by USB OTG.
@@ -193,8 +204,8 @@ flutter run
 Recommended for phones: build split-per-ABI APKs (`arm64-v8a` ~95 MB, `armeabi-v7a` ~80 MB), or a universal APK (~224 MB). Large ONNX retouch models and 11 Picture Control sample images are downloaded on demand rather than bundled into the APK:
 
 ```bash
-flutter build apk --release --split-per-abi
-flutter build apk --release
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+flutter build apk --release --target-platform android-arm,android-arm64
 ```
 
 Outputs are written to:
@@ -210,9 +221,9 @@ build/app/outputs/flutter-apk/app-release.apk
 Flutter release AOT builds fail when the project path contains non-ASCII characters. Map an ASCII drive letter with `subst` before building:
 
 ```powershell
-subst S: "D:\your-non-ascii-path"
-cd S:\Zync
-flutter build apk --release --split-per-abi
+subst S: "D:\path\to\Zync"
+Set-Location S:\
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
 
 ### Release signing
@@ -241,16 +252,20 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.4.1.apk
-Zync-release-3.4.1-arm64-v8a.apk
-Zync-release-3.4.1-armeabi-v7a.apk
-Zync-release-3.4.1.apk.sha256
+Zync-release-3.5.0.apk
+Zync-release-3.5.0-arm64-v8a.apk
+Zync-release-3.5.0-armeabi-v7a.apk
+Zync-release-3.5.0.apk.sha256
+Zync-release-3.5.0-arm64-v8a.apk.sha256
+Zync-release-3.5.0-armeabi-v7a.apk.sha256
 ```
 
-The checksum file should contain the hash and filename:
+Each checksum file uses the matching APK filename:
 
 ```text
-<sha256>  Zync-release-3.4.1.apk
+<sha256>  Zync-release-3.5.0.apk
+<sha256>  Zync-release-3.5.0-arm64-v8a.apk
+<sha256>  Zync-release-3.5.0-armeabi-v7a.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.

@@ -16,8 +16,10 @@
 
 Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
+Zync 3.5.0 新增可配置的相册记忆、按可见区域解码的高清浏览、真实 100% 像素验焦、NEF/NRW 内嵌预览分段读取，以及按真实字节统计并可恢复的智能传输队列。
+
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.4.1`
+- 当前版本：`3.5.0`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -29,7 +31,8 @@ Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站
 | 相机连接 | Wi-Fi PTP/IP（AP 直连 + STA 局域网）、USB OTG PTP、BLE 蓝牙 GPS 0x2007 定位注入 |
 | AI 取景指导 2.0 | BYOK 视觉/推理大模型识图分析，框选杂乱画面中最值得拍的局部构图与横竖屏比例，提供光影/机位/抓拍时机建议、一键对焦与曝光/.NP3 同步 |
 | 拍摄台（实时取景） | 实时图传、触控/手动对焦、曝光三要素、包围曝光、焦点堆叠、机内 HDR、间隔拍摄、录像控制、峰值对焦、斑马纹与直方图 |
-| 相机相册 & 传输 | 相机卡与已导出双视图按日期倒序分组（跨年自动标注年份）、极简 1:1 纯图墙（隐藏文件名/大小/冗余角标）、PTP `0x1005` 存储卡已用/总容量进度条、跨日期滑动多选与按日一键勾选、内嵌预览秒开、512 KB 断点续传、`0x9431` 4 GiB+ 视频传输、边拍边传、前景保活及支持 JPG/PNG/NEF 混选的自由缩放拖拽拼图 |
+| 相机相册 & 传输 | 日期分组与极简 1:1 图墙、可配置的布局/筛选记忆、正确处理 EXIF 的可见区域高清解码与真实 100% 像素验焦、NEF/NRW 内嵌 JPEG 分段预览、512 KB 断点续传与 `0x9431` 4 GiB+ 视频、按字节统计的传输队列 2.0、完整下载格式选择、边拍边传、前景保活及 JPG/PNG/NEF 混合拼图 |
+| 设置中心 | 独立「相册与浏览」「无线与传输」分组，固定默认值与最近操作值分离，支持分组恢复、立即应用及 3.4.1 安全迁移 |
 | 端侧精修消除 | 人像 14 项精雕（ML Kit 468 点人脸网格 + C++17 三频段小波磨皮 + 5 套预设）、魔法消除（多尺度 PatchMatch 纹理合成 + LaMa 512 AI 去路人、画笔/套索、1.0×–5.0× 双指缩放与 2.5× 实时放大镜）、手推液化、MODNet/BiRefNet FP16 主体抠图虚化，支持国内 ModelScope 优先与 6 线程分块高速按需下载 |
 | AI 智能调色 2.0 | 将压缩画面与 Zync 大师滤镜 / SpektraFilm 物理胶片 / 内置预设目录发送给 AI，精选 Top 3 中文方案及本图微调参数，支持长按对比原图与自然语言微调 |
 | 水印工坊 & 调色 | 横向 6 栏后期工作台（画框版式 / 预设调节 / 胶片模拟 / 精修消除 / 降噪 / 裁切几何）、16 款画廊模板、EXIF 自动解析与详细参数编辑、自由拖拽旋转艺术字/SVG 标识图层、云端免费商用中文字体、20 款 SpektraFilm 光学胶片模拟 |
@@ -87,18 +90,19 @@ Zync 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态接口�
 - **极简 1:1 照片墙**：彻底移除卡片上的文件名（如 `DSC_0253.JPG`）、文件大小（如 `6.4 MB`）及重复的「已导出」/「未同步」角标，仅在必要时克制提示 `RAW`/`JPG+RAW`/`MP4`、已同步微标或编辑态（覆盖/另存）。
 - **存储卡空间进度条**：通过标准 PTP `GetStorageInfo (0x1005)` 读取存储卡容量与剩余空间，在相机卡顶部显示如 `5.4GB/256GB` 与圆角进度条（支持双卡槽汇总与删图后自动刷新，不支持时自动隐藏）。
 - **高效多选与预览**：支持跨日期分组长按滑动多选、多选态下日期标题右侧一键全选/取消当日，以及已导出相册下拉刷新。
-- 浏览相机存储卡中的 JPG、NEF 与 NRW 文件；无需完整解码 RAW 时从 NEF/NRW 中提取内嵌 JPEG 预览。
-- 单张下载或多选批量导出，并根据 EXIF 方向正确显示照片，支持双指缩放、双击缩放与下拉关闭。
+- 浏览 JPG、NEF 与 NRW 时优先使用本地预览缓存，其次获取相机缩略图或大图预览，最后通过 PTP 分段读取解析 NEF/NRW 的 TIFF、IFD、SubIFD 内嵌 JPEG。完整 RAW 加载由「手动加载 / 放大时加载 / 停留 1 秒后加载」设置控制。
+- 使用 `BitmapRegionDecoder` 只解码可见区域，解除旧的 2048 像素清晰度限制；完整处理 8 种 EXIF 方向，双击倍率、最大倍率和相邻照片预加载均可配置，支持真实 100% 像素验焦，并在高清画面替换时保持当前观察位置。
+- 协调单击、双指缩放、双击、横向翻页与全图下拉关闭手势。支持仅 JPEG、仅 RAW、JPEG+RAW、JPEG 优先与补齐缺失格式下载，选择面板会预览文件数、预计字节数与跳过数量。
 - 在相机能力支持时删除本地或相机侧文件；大图查看器右上角提供「处理」快捷入口，一键直达后期工作台，支持 JPG / PNG / NEF（RAW）混选创建自由拖拽缩放拼图（自动跳过视频）。
 
 ### 传输引擎
 
 - 通过 `GetPartialObject` 按 512 KB 分块流式下载。
-- 下载队列写入磁盘，App 被杀或重连后从断点字节继续；相机端 ObjectHandle 按文件名、大小与拍摄时间重新匹配，匹配不到时明确提示而不是猜一个。
+- 传输队列 2.0 持久化任务顺序、断点字节、暂停与重试状态，App 被杀或重连后从准确断点继续；相机 ObjectHandle 综合存储卡、文件名、拍摄时间与大小重新匹配，无法唯一匹配时明确提示。
+- 按真实字节显示整体与当前文件进度、实时速度、剩余时间及已传输容量，并分为传输中、等待中、失败和已完成。支持拖动排序、指定照片优先、单项暂停/继续/取消/重试。
 - 超过 4 GiB 的文件自动改用 `0x9431 GetPartialObject64`，长视频不会在 32 位偏移边界被截断。
-- Wi-Fi 掉线或 USB 拔出时队列进入「等待重连」而不是判失败，重连成功后自动续传。
-- 大图和 RAW 下载不会阻塞界面其他操作。
-- 传输中心显示每条任务的进度与失败原因，支持暂停、继续、单条取消、失败重试和清理已完成任务。
+- Wi-Fi 掉线或 USB 拔出时保留队列及用户单项暂停状态，重连后刷新 Handle 并恢复可继续任务。临时错误采用有限次数退避重试，存储不足、权限异常或原文件丢失会显示对应处理提示。
+- 下载前检查可用空间，严格校验临时文件与最终文件长度；按存储卡、文件名、拍摄时间、大小和来源联合识别重复文件，本地文件缺失或损坏时允许重新下载。
 - 后台传输使用前台服务与常驻进度通知，锁屏或切换应用后可继续执行。
 - 监听 `ObjectAdded` 事件，可在拍摄后自动回传照片。
 - 导出文件保存到 `/DCIM/Zync`，并记录导出历史。
@@ -154,6 +158,13 @@ Build 27 优化：使用 384 像素分块与 256 像素步长减少重复推理�
 - 手机窄屏使用底部导航；窗口宽度达到 600 dp 后切换为左侧导航栏。
 - 返回操作先关闭编辑器和弹窗，再退出多选等页面内部状态，然后回到「连接」页；首页连续两次返回才会退出应用。
 
+### 设置中心
+
+- **相册与浏览**：分别设置相机与本地相册布局、固定筛选、双击倍率、最大倍率、高清细节自动加载、相邻照片预加载、RAW 加载时机、RAW 极速预览和删除确认。
+- **无线与传输**：设置后台保活与心跳、手动同步格式与询问、记忆开关、中断恢复、失败重试、完成通知、边拍边传与 RAW 同步。
+- 每项记忆开关都把固定默认值与最近确认值分开保存。关闭记忆时使用固定默认值；在设置中修改时会同时更新当前记忆值；取消下载选择弹窗仍保留上一次确认的选择。
+- 恢复默认仅影响当前分组。升级时继承 3.4.1 的连接、边拍边传、布局和筛选偏好，缺失或无效字段使用安全默认值。
+
 ## 使用流程
 
 1. 开启尼康 Z 系列相机的 Wi-Fi，或使用 OTG 数据线连接相机。
@@ -191,14 +202,14 @@ flutter run
 
 ## 构建应用
 
-推荐在 Android 手机端使用分架构包（`arm64-v8a` 约 95 MB，`armeabi-v7a` 约 80 MB）；也可构建全架构通用包（约 224 MB，云端高清样片与端侧 AI 大模型均按需下载、不计入安装包体积）：
+推荐在 Android 手机端使用分架构包（`arm64-v8a` 约 95 MB，`armeabi-v7a` 约 80 MB）；也可构建双架构通用包（`arm64-v8a + armeabi-v7a`，约 224 MB，云端高清样片与端侧 AI 大模型均按需下载、不计入安装包体积）：
 
 ```bash
-# 分架构构建 Release APK（arm64-v8a / armeabi-v7a / x86_64）
-flutter build apk --release --split-per-abi
+# 分架构构建 Release APK（arm64-v8a / armeabi-v7a）
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
-# 构建通用 Release APK（或添加 --target-platform android-arm64,android-arm 剔除 x86_64）
-flutter build apk --release
+# 构建 ARM 双架构通用 Release APK
+flutter build apk --release --target-platform android-arm,android-arm64
 ```
 
 产物位置：
@@ -214,9 +225,9 @@ build/app/outputs/flutter-apk/app-release.apk
 Flutter Release AOT 构建无法处理包含非 ASCII 字符的项目路径（如中文目录名）。如果出现路径异常，可用 `subst` 挂载纯 ASCII 盘符后构建：
 
 ```powershell
-subst S: "D:\程序"
-cd S:\Zync
-flutter build apk --release --split-per-abi
+subst S: "D:\path\to\Zync"
+Set-Location S:\
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
 
 ### Release 签名
@@ -245,16 +256,20 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-3.4.1.apk
-Zync-release-3.4.1-arm64-v8a.apk
-Zync-release-3.4.1-armeabi-v7a.apk
-Zync-release-3.4.1.apk.sha256
+Zync-release-3.5.0.apk
+Zync-release-3.5.0-arm64-v8a.apk
+Zync-release-3.5.0-armeabi-v7a.apk
+Zync-release-3.5.0.apk.sha256
+Zync-release-3.5.0-arm64-v8a.apk.sha256
+Zync-release-3.5.0-armeabi-v7a.apk.sha256
 ```
 
-校验文件内容格式：
+每个校验文件使用对应 APK 文件名：
 
 ```text
-<sha256>  Zync-release-3.4.1.apk
+<sha256>  Zync-release-3.5.0.apk
+<sha256>  Zync-release-3.5.0-arm64-v8a.apk
+<sha256>  Zync-release-3.5.0-armeabi-v7a.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。

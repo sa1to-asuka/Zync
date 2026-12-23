@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:zync/core/settings/app_settings.dart';
 import 'package:zync/ui/design/theme.dart';
 import 'package:zync/core/utils/lru_image_cache.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
@@ -66,7 +68,8 @@ Future<void> _settle(WidgetTester tester, [int rounds = 40]) async {
   for (var i = 0; i < rounds; i++) {
     await tester.pump(const Duration(milliseconds: 30));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 15)));
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
     await tester.pump();
   }
 }
@@ -93,8 +96,9 @@ class _Host extends StatelessWidget {
     return Scaffold(
       body: Center(
         child: ElevatedButton(
-          onPressed: () => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => viewer)),
+          onPressed: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => viewer)),
           child: const Text('打开大图'),
         ),
       ),
@@ -122,6 +126,7 @@ void main() {
   late List<ExportedMediaItem> items;
 
   setUp(() {
+    AppSettings.instance.resetForTest();
     dir = Directory.systemTemp.createTempSync('zync_gesture_');
     items = [
       for (var i = 1; i <= 2; i++)
@@ -140,13 +145,16 @@ void main() {
   });
 
   tearDown(() {
+    AppSettings.instance.resetForTest();
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
   Widget localViewer() => MaterialApp(
-        theme: ZyncTheme.lightTheme,
-        home: _Host(viewer: FullScreenLocalImageViewer(items: items, initialIndex: 0)),
-      );
+    theme: ZyncTheme.lightTheme,
+    home: _Host(
+      viewer: FullScreenLocalImageViewer(items: items, initialIndex: 0),
+    ),
+  );
 
   testWidgets('双击放大到 2.2×，再次双击回到 1×', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -179,11 +187,13 @@ void main() {
     expect(find.text('1 / 2'), findsOneWidget);
 
     await tester.fling(
-        find.byType(InteractiveViewer).first, const Offset(-320, 0), 1200);
+      find.byType(InteractiveViewer).first,
+      const Offset(-320, 0),
+      1200,
+    );
     await _settle(tester, 20);
 
-    expect(find.text('2 / 2'), findsOneWidget,
-        reason: '未放大时水平滑动必须仍然翻页');
+    expect(find.text('2 / 2'), findsOneWidget, reason: '未放大时水平滑动必须仍然翻页');
     expect(tester.takeException(), isNull);
   });
 
@@ -197,12 +207,18 @@ void main() {
     await _settle(tester, 20);
     expect(find.byType(FullScreenLocalImageViewer), findsOneWidget);
 
-    await tester.timedDrag(find.byType(InteractiveViewer).first,
-        const Offset(0, 200), const Duration(milliseconds: 300));
+    await tester.timedDrag(
+      find.byType(InteractiveViewer).first,
+      const Offset(0, 200),
+      const Duration(milliseconds: 300),
+    );
     await _settle(tester, 20);
 
-    expect(find.byType(FullScreenLocalImageViewer), findsNothing,
-        reason: '下拉 200dp 应关闭大图');
+    expect(
+      find.byType(FullScreenLocalImageViewer),
+      findsNothing,
+      reason: '下拉 200dp 应关闭大图',
+    );
     expect(find.text('打开大图'), findsOneWidget, reason: '应回到宿主页');
     expect(tester.takeException(), isNull);
   });
@@ -216,12 +232,18 @@ void main() {
     await tester.tap(find.text('打开大图'));
     await _settle(tester, 20);
 
-    await tester.timedDrag(find.byType(InteractiveViewer).first,
-        const Offset(0, 60), const Duration(milliseconds: 300));
+    await tester.timedDrag(
+      find.byType(InteractiveViewer).first,
+      const Offset(0, 60),
+      const Duration(milliseconds: 300),
+    );
     await _settle(tester, 20);
 
-    expect(find.byType(FullScreenLocalImageViewer), findsOneWidget,
-        reason: '轻拖应回弹而不是关闭');
+    expect(
+      find.byType(FullScreenLocalImageViewer),
+      findsOneWidget,
+      reason: '轻拖应回弹而不是关闭',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -235,15 +257,23 @@ void main() {
     await _settle(tester, 20);
 
     await _doubleTapAt(
-        tester, tester.getCenter(find.byType(InteractiveViewer).first));
+      tester,
+      tester.getCenter(find.byType(InteractiveViewer).first),
+    );
     expect(_scale(tester), greaterThan(2.0));
 
-    await tester.timedDrag(find.byType(InteractiveViewer).first,
-        const Offset(0, 200), const Duration(milliseconds: 300));
+    await tester.timedDrag(
+      find.byType(InteractiveViewer).first,
+      const Offset(0, 200),
+      const Duration(milliseconds: 300),
+    );
     await _settle(tester, 20);
 
-    expect(find.byType(FullScreenLocalImageViewer), findsOneWidget,
-        reason: '放大状态下下拉应平移图片而不是关闭');
+    expect(
+      find.byType(FullScreenLocalImageViewer),
+      findsOneWidget,
+      reason: '放大状态下下拉应平移图片而不是关闭',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -253,19 +283,28 @@ void main() {
     addTearDown(tester.view.reset);
 
     final observer = _PopObserver();
-    await tester.pumpWidget(MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      navigatorObservers: [observer],
-      home: _Host(
-          viewer: FullScreenLocalImageViewer(items: items, initialIndex: 0)),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ZyncTheme.lightTheme,
+        navigatorObservers: [observer],
+        home: _Host(
+          viewer: FullScreenLocalImageViewer(items: items, initialIndex: 0),
+        ),
+      ),
+    );
     await tester.tap(find.text('打开大图'));
     await _settle(tester, 20);
     expect(find.byType(FullScreenLocalImageViewer), findsOneWidget);
 
     final center = tester.getCenter(find.byType(InteractiveViewer).first);
-    final g1 = await tester.startGesture(center - const Offset(60, 0), pointer: 1);
-    final g2 = await tester.startGesture(center + const Offset(60, 0), pointer: 2);
+    final g1 = await tester.startGesture(
+      center - const Offset(60, 0),
+      pointer: 1,
+    );
+    final g2 = await tester.startGesture(
+      center + const Offset(60, 0),
+      pointer: 2,
+    );
     await tester.pump();
 
     // 双指张开：真实捏合放大
@@ -284,8 +323,7 @@ void main() {
     await tester.pump();
     await _settle(tester, 20);
 
-    expect(observer.pops, 0,
-        reason: '双指缩放 / 双指平移绝不能触发返回上一级');
+    expect(observer.pops, 0, reason: '双指缩放 / 双指平移绝不能触发返回上一级');
     expect(find.byType(FullScreenLocalImageViewer), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -374,6 +412,124 @@ void main() {
     expect(find.text('1 / 2'), findsOneWidget);
   });
 
+  testWidgets('照片超过最大倍率后仅短暂弹性放大，松手回到上限', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    AppSettings.instance.maxPhotoScale = 5;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+
+    final left = await tester.startGesture(const Offset(190, 400));
+    final right = await tester.startGesture(const Offset(210, 400));
+    await left.moveTo(const Offset(-40, 400));
+    await right.moveTo(const Offset(440, 400));
+    await tester.pump();
+
+    expect(_scale(tester), greaterThan(5.0));
+    expect(_scale(tester), lessThan(5.4));
+
+    await left.up();
+    await right.up();
+    await _settle(tester, 12);
+    expect(_scale(tester), closeTo(5.0, 0.01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('高清分块实时跟随手势，横滑回弹后重新显示', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const nativeChannel = MethodChannel('com.zync.app/native_camera');
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, (_) async => dir.path);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+          return switch (call.method) {
+            'photoSize' => <int>[40, 60],
+            'photoMemory' => 128,
+            'photoRegion' => _pngBytes(),
+            _ => null,
+          };
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(nativeChannel, null);
+    });
+
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    const center = Offset(200, 400);
+    await _doubleTapAt(tester, center);
+    await _settle(tester, 30);
+
+    const layerKey = ValueKey<String>('photo-detail-tile-layer');
+    expect(find.byKey(layerKey), findsOneWidget);
+    final controller = _transformController(tester);
+
+    final pan = await tester.startGesture(center);
+    await pan.moveBy(const Offset(-35, 20));
+    await tester.pump();
+    final moved = tester.widget<Transform>(find.byKey(layerKey));
+    expect(
+      moved.transform.storage,
+      orderedEquals(controller.value.storage),
+      reason: '分块图层应在拖动当帧与 InteractiveViewer 使用同一个矩阵',
+    );
+    await pan.up();
+    await _settle(tester, 12);
+
+    await _doubleTapAt(tester, center);
+    expect(_scale(tester), closeTo(1, 0.01));
+
+    final pageDrag = await tester.startGesture(center);
+    await pageDrag.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    expect(
+      find.byKey(layerKey),
+      findsNothing,
+      reason: '页面开始横向移动后，固定坐标的分块图层必须暂时隐藏',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await pageDrag.up();
+    await _settle(tester, 25);
+
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(
+      find.byKey(layerKey),
+      findsOneWidget,
+      reason: '页面弹回原图后必须恢复分块图层，不能永久停留在隐藏状态',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('图片尚未解码完成时双击也会在尺寸就绪后正确放大', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ZyncTheme.lightTheme,
+        home: FullScreenLocalImageViewer(items: items, initialIndex: 0),
+      ),
+    );
+    await tester.pump();
+    final center = tester.getCenter(find.byType(InteractiveViewer).first);
+    await _doubleTapAt(tester, center);
+    await _settle(tester, 20);
+
+    expect(_scale(tester), closeTo(2.2, 0.02));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('单击显隐工具栏，撤回下拉及系统取消均留在原图', (tester) async {
     await tester.pumpWidget(localViewer());
     await tester.tap(find.text('打开大图'));
@@ -404,7 +560,9 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    items.first.file.writeAsBytesSync(img.encodePng(img.Image(width: 120, height: 60)));
+    items.first.file.writeAsBytesSync(
+      img.encodePng(img.Image(width: 120, height: 60)),
+    );
     await tester.pumpWidget(localViewer());
     await tester.tap(find.text('打开大图'));
     await _settle(tester, 18);
@@ -437,21 +595,23 @@ void main() {
     final driver = _TwoItemDriver();
     final exported = <CameraMediaGroup>[];
 
-    await tester.pumpWidget(MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      home: FullScreenPhotoViewer(
-        groups: [
-          CameraMediaGroup(baseName: 'DSC_0001', jpegItem: driver.items[0]),
-          CameraMediaGroup(baseName: 'DSC_0002', jpegItem: driver.items[1]),
-        ],
-        initialIndex: 0,
-        thumbCache: LruImageCache(),
-        fullCache: LruImageCache(),
-        driver: driver,
-        resolveThumb: (file) => driver.getThumbnail(file.handle),
-        onExportSingle: exported.add,
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ZyncTheme.lightTheme,
+        home: FullScreenPhotoViewer(
+          groups: [
+            CameraMediaGroup(baseName: 'DSC_0001', jpegItem: driver.items[0]),
+            CameraMediaGroup(baseName: 'DSC_0002', jpegItem: driver.items[1]),
+          ],
+          initialIndex: 0,
+          thumbCache: LruImageCache(),
+          fullCache: LruImageCache(),
+          driver: driver,
+          resolveThumb: (file) => driver.getThumbnail(file.handle),
+          onExportSingle: exported.add,
+        ),
       ),
-    ));
+    );
     await _settle(tester, 20);
 
     final first = await tester.startGesture(const Offset(160, 400));
@@ -479,10 +639,12 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      home: FullScreenLocalImageViewer(items: items, initialIndex: 0),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ZyncTheme.lightTheme,
+        home: FullScreenLocalImageViewer(items: items, initialIndex: 0),
+      ),
+    );
     await _settle(tester, 20);
 
     expect(find.byIcon(Icons.download_outlined), findsNothing);

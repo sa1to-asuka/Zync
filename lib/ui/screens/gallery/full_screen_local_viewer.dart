@@ -8,7 +8,8 @@ class FullScreenLocalImageViewer extends StatefulWidget {
     ExportedMediaItem item,
     Uint8List imageBytes, {
     String? rawPath,
-  })? onOpenWatermark;
+  })?
+  onOpenWatermark;
   final Future<bool> Function(ExportedMediaItem item)? onDelete;
 
   const FullScreenLocalImageViewer({
@@ -87,8 +88,9 @@ class _FullScreenLocalImageViewerState
       if (confirmed != true || !mounted) return;
     }
 
-    final ok = await (widget.onDelete?.call(item) ??
-        ExportHistoryManager().deleteItem(item));
+    final ok =
+        await (widget.onDelete?.call(item) ??
+            ExportHistoryManager().deleteItem(item));
     if (!mounted) return;
     if (!ok) {
       showZToast(
@@ -137,8 +139,8 @@ class _FullScreenLocalImageViewerState
       final label = result.overwriteFallback
           ? l10n.editorOverwriteFallbackToast
           : result.mode == PhotoEditSaveMode.overwrite
-              ? l10n.editorOverwrittenToast
-              : l10n.editorSavedAsNewToast;
+          ? l10n.editorOverwrittenToast
+          : l10n.editorSavedAsNewToast;
       showZToast(context, label, tone: ZStatusTone.success);
     } catch (e) {
       if (mounted) {
@@ -217,6 +219,8 @@ class _FullScreenLocalImageViewerState
               key: ValueKey(_items.length),
               pages: _pageController,
               onTap: () => setState(() => _showControls = !_showControls),
+              controls: _showControls,
+              local: curItem,
               child: PageView.builder(
                 physics: const NeverScrollableScrollPhysics(),
                 controller: _pageController,
@@ -224,7 +228,8 @@ class _FullScreenLocalImageViewerState
                 onPageChanged: (idx) => setState(() => _currentIndex = idx),
                 itemBuilder: (context, index) {
                   final old = _items[index];
-                  final item = ExportHistoryManager().items.where((e) {
+                  final item =
+                      ExportHistoryManager().items.where((e) {
                         return e.mediaUri == old.mediaUri &&
                             e.fileName == old.fileName;
                       }).firstOrNull ??
@@ -233,6 +238,7 @@ class _FullScreenLocalImageViewerState
                     key: ValueKey(item.mediaUri ?? item.file.path),
                     item: item,
                     fit: BoxFit.contain,
+                    cacheWidth: _viewerPreviewCacheWidth(context),
                     errorBuilder: (_, __, ___) => Icon(
                       Icons.broken_image,
                       color: dark.textTertiary,
@@ -245,74 +251,73 @@ class _FullScreenLocalImageViewerState
           ),
 
           // 2. 顶部编号/总编号
-          if (_showControls) Positioned(
-            top: MediaQuery.of(context).padding.top + 12,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: dark.scrim,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: dark.outline, width: 0.8),
-                ),
-                child: Text(
-                  '${_currentIndex + 1} / $totalCount',
-                  style: TextStyle(
-                    color: dark.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
-                    letterSpacing: 1.0,
+          if (_showControls)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 12,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dark.scrim,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: dark.outline, width: 0.8),
+                  ),
+                  child: Text(
+                    '${_currentIndex + 1} / $totalCount',
+                    style: TextStyle(
+                      color: dark.textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace',
+                      letterSpacing: 1.0,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
           // 3. 操作栏：宽屏（平板 / 横屏）竖排在右侧，窄屏保持底部横条
-          if (_showControls) Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
-                final bar = _buildControlBar(curItem, vertical: wide);
-                return wide
-                    ? Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 16),
-                          child: bar,
-                        ),
-                      )
-                    : Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            MediaQuery.of(context).padding.bottom + 12,
+          if (_showControls)
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
+                  final bar = _buildControlBar(curItem, vertical: wide);
+                  return wide
+                      ? Align(
+                          alignment: Alignment.centerRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 16),
+                            child: bar,
                           ),
-                          child: bar,
-                        ),
-                      );
-              },
+                        )
+                      : Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              MediaQuery.of(context).padding.bottom + 12,
+                            ),
+                            child: bar,
+                          ),
+                        );
+                },
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
   /// 查看器操作栏：宽屏竖排在右侧，窄屏保持底部横条。
-  Widget _buildControlBar(
-    ExportedMediaItem curItem, {
-    required bool vertical,
-  }) {
+  Widget _buildControlBar(ExportedMediaItem curItem, {required bool vertical}) {
     final dark = ZyncPalette.dark;
     final l10n = context.l10n;
 
@@ -408,10 +413,7 @@ class _FullScreenLocalImageViewerState
           close,
           const SizedBox(height: 10),
           delete,
-          if (canEdit) ...[
-            const SizedBox(height: 10),
-            edit,
-          ],
+          if (canEdit) ...[const SizedBox(height: 10), edit],
           const SizedBox(height: 10),
           palette,
         ],
@@ -423,10 +425,7 @@ class _FullScreenLocalImageViewerState
         const SizedBox(width: 10),
         delete,
         const Spacer(),
-        if (canEdit) ...[
-          edit,
-          const SizedBox(width: 10),
-        ],
+        if (canEdit) ...[edit, const SizedBox(width: 10)],
         palette,
       ],
     );
@@ -551,15 +550,15 @@ class _FullScreenExportedVideoViewerState
               child: _isLoading
                   ? CircularProgressIndicator(color: dark.accent)
                   : (_controller != null && _controller!.value.isInitialized)
-                      ? AspectRatio(
-                          aspectRatio: _controller!.value.aspectRatio,
-                          child: VideoPlayer(_controller!),
-                        )
-                      : Icon(
-                          Icons.broken_image_outlined,
-                          size: 64,
-                          color: dark.textTertiary,
-                        ),
+                  ? AspectRatio(
+                      aspectRatio: _controller!.value.aspectRatio,
+                      child: VideoPlayer(_controller!),
+                    )
+                  : Icon(
+                      Icons.broken_image_outlined,
+                      size: 64,
+                      color: dark.textTertiary,
+                    ),
             ),
           ),
 
@@ -613,8 +612,8 @@ class _FullScreenExportedVideoViewerState
                 children: [
                   ZIconButton(
                     icon: Icons.arrow_back_rounded,
-                    tooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
                     onTap: () => Navigator.pop(context),
                   ),
                   const SizedBox(width: 8),
@@ -765,15 +764,19 @@ class _FullScreenExportedVideoViewerState
                                 builder: (ctx) => AlertDialog(
                                   backgroundColor: dark.surfaceElevated,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(ZRadius.lg),
+                                    borderRadius: BorderRadius.circular(
+                                      ZRadius.lg,
+                                    ),
                                     side: BorderSide(
-                                        color: dark.outline, width: 0.8),
+                                      color: dark.outline,
+                                      width: 0.8,
+                                    ),
                                   ),
                                   title: Text(l10n.galleryDeleteSingleTitle),
                                   content: Text(
                                     l10n.galleryDeleteSingleBody(
-                                        widget.item.fileName),
+                                      widget.item.fileName,
+                                    ),
                                   ),
                                   actions: [
                                     TextButton(
@@ -782,8 +785,7 @@ class _FullScreenExportedVideoViewerState
                                       child: Text(l10n.commonCancel),
                                     ),
                                     TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, true),
+                                      onPressed: () => Navigator.pop(ctx, true),
                                       child: Text(
                                         l10n.commonDelete,
                                         style: TextStyle(color: dark.danger),

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/constants/open_source_credits.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/app_log_file_store.dart';
@@ -22,6 +23,7 @@ enum _SettingsSectionId {
   aiEngine,
   camera,
   liveView,
+  gallery,
   wireless,
   battery,
   logs,
@@ -42,8 +44,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showIpEditDialog(BuildContext context) {
     final l10n = context.l10n;
     final zt = context.zt;
-    final controller =
-        TextEditingController(text: AppSettings.instance.cameraIp);
+    final controller = TextEditingController(
+      text: AppSettings.instance.cameraIp,
+    );
     showZDialog<void>(
       context: context,
       builder: (ctx) => ZDialog(
@@ -87,8 +90,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showPortEditDialog(BuildContext context) {
     final l10n = context.l10n;
     final zt = context.zt;
-    final controller =
-        TextEditingController(text: AppSettings.instance.cameraPort.toString());
+    final controller = TextEditingController(
+      text: AppSettings.instance.cameraPort.toString(),
+    );
     showZDialog<void>(
       context: context,
       builder: (ctx) => ZDialog(
@@ -103,9 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               controller: controller,
               keyboardType: TextInputType.number,
               style: zt.numeric,
-              decoration: InputDecoration(
-                labelText: l10n.settingsPortField,
-              ),
+              decoration: InputDecoration(labelText: l10n.settingsPortField),
             ),
           ],
         ),
@@ -148,9 +150,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _replayOnboarding(BuildContext context) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (ctx) => OnboardingFlow(
-          onCompleted: () => Navigator.of(ctx).pop(),
-        ),
+        builder: (ctx) =>
+            OnboardingFlow(onCompleted: () => Navigator.of(ctx).pop()),
       ),
     );
   }
@@ -163,6 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsSectionId.aiEngine => l10n.settingsAiEngineTitle,
       _SettingsSectionId.camera => l10n.settingsCameraTitle,
       _SettingsSectionId.liveView => l10n.settingsLiveViewTitle,
+      _SettingsSectionId.gallery => l10n.galleryPrefs,
       _SettingsSectionId.wireless => l10n.settingsWirelessTitle,
       _SettingsSectionId.battery => l10n.settingsBatteryTitle,
       _SettingsSectionId.logs => l10n.settingsLogsTitle,
@@ -179,20 +181,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsSectionId.language => [const _LanguageDetailContent()],
       _SettingsSectionId.aiEngine => [const AiSettingsDetailContent()],
       _SettingsSectionId.camera => [
-          _CameraConnectionDetailContent(
-            onEditIp: () => _showIpEditDialog(context),
-            onEditPort: () => _showPortEditDialog(context),
-          ),
-        ],
+        _CameraConnectionDetailContent(
+          onEditIp: () => _showIpEditDialog(context),
+          onEditPort: () => _showPortEditDialog(context),
+        ),
+      ],
       _SettingsSectionId.liveView => [const _LiveViewDetailContent()],
+      _SettingsSectionId.gallery => [const _GalleryPrefs()],
       _SettingsSectionId.wireless => [const _WirelessDetailContent()],
       _SettingsSectionId.battery => [const _PowerProtectionDetailContent()],
       _SettingsSectionId.logs => [const _DiagnosticsDetailContent()],
       _SettingsSectionId.about => [
-          _AboutDetailContent(
-            onReplayOnboarding: () => _replayOnboarding(context),
-          ),
-        ],
+        _AboutDetailContent(
+          onReplayOnboarding: () => _replayOnboarding(context),
+        ),
+      ],
     };
   }
 
@@ -263,6 +266,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => _openSection(_SettingsSectionId.liveView, isTwoPane),
             ),
             ZTile(
+              key: const ValueKey<String>('settings_tile_gallery'),
+              leadingIcon: Icons.photo_library_outlined,
+              leadingColor: activeIconColor(_SettingsSectionId.gallery),
+              title: l10n.galleryPrefs,
+              subtitle: l10n.galleryPrefsSub,
+              isLink: true,
+              onTap: () => _openSection(_SettingsSectionId.gallery, isTwoPane),
+            ),
+            ZTile(
               key: const ValueKey<String>('settings_tile_wireless'),
               leadingIcon: Icons.sync_alt_rounded,
               leadingColor: activeIconColor(_SettingsSectionId.wireless),
@@ -298,7 +310,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: l10n.settingsLogsTitle,
               subtitle: l10n.settingsLogsSub,
               value: l10n.settingsLogsCountValue(
-                  AppLogManager.instance.logs.length),
+                AppLogManager.instance.logs.length,
+              ),
               isLink: true,
               onTap: () => _openSection(_SettingsSectionId.logs, isTwoPane),
             ),
@@ -367,11 +380,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 )
               : AdaptiveContent(
-                  child: _buildMasterList(
-                    context,
-                    settings,
-                    isTwoPane: false,
-                  ),
+                  child: _buildMasterList(context, settings, isTwoPane: false),
                 ),
         );
       },
@@ -400,10 +409,10 @@ String _themeDescription(BuildContext context, AppThemeMode mode) {
 }
 
 IconData _themeIcon(AppThemeMode mode) => switch (mode) {
-      AppThemeMode.system => Icons.brightness_auto_outlined,
-      AppThemeMode.light => Icons.light_mode_outlined,
-      AppThemeMode.dark => Icons.dark_mode_outlined,
-    };
+  AppThemeMode.system => Icons.brightness_auto_outlined,
+  AppThemeMode.light => Icons.light_mode_outlined,
+  AppThemeMode.dark => Icons.dark_mode_outlined,
+};
 
 String _languageLabel(BuildContext context, AppLanguage lang) {
   final l10n = context.l10n;
@@ -444,10 +453,7 @@ class _SettingsDetailScaffold extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
-  const _SettingsDetailScaffold({
-    required this.title,
-    required this.children,
-  });
+  const _SettingsDetailScaffold({required this.title, required this.children});
 
   @override
   Widget build(BuildContext context) {
@@ -486,32 +492,31 @@ class _AppearanceDetailContent extends StatelessWidget {
               title: l10n.settingsAppearanceModeSection,
               children: [
                 for (var i = 0; i < _themeModes.length; i++)
-                  Builder(builder: (context) {
-                    final mode = _themeModes[i];
-                    final selected = mode == current;
-                    return ZTile(
-                      leadingIcon: _themeIcon(mode),
-                      leadingColor: selected ? zc.accent : zc.textSecondary,
-                      title: _themeLabel(context, mode),
-                      subtitle: _themeDescription(context, mode),
-                      showDivider: i < _themeModes.length - 1,
-                      trailing: Icon(
-                        selected ? Icons.check_circle : Icons.circle_outlined,
-                        color: selected ? zc.accent : zc.textTertiary,
-                        size: 20,
-                      ),
-                      onTap: () => AppSettings.instance.setThemeMode(mode),
-                    );
-                  }),
+                  Builder(
+                    builder: (context) {
+                      final mode = _themeModes[i];
+                      final selected = mode == current;
+                      return ZTile(
+                        leadingIcon: _themeIcon(mode),
+                        leadingColor: selected ? zc.accent : zc.textSecondary,
+                        title: _themeLabel(context, mode),
+                        subtitle: _themeDescription(context, mode),
+                        showDivider: i < _themeModes.length - 1,
+                        trailing: Icon(
+                          selected ? Icons.check_circle : Icons.circle_outlined,
+                          color: selected ? zc.accent : zc.textTertiary,
+                          size: 20,
+                        ),
+                        onTap: () => AppSettings.instance.setThemeMode(mode),
+                      );
+                    },
+                  ),
               ],
             ),
             const SizedBox(height: ZSpace.sm),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-              child: Text(
-                l10n.settingsColorPreviewSection,
-                style: zt.overline,
-              ),
+              child: Text(l10n.settingsColorPreviewSection, style: zt.overline),
             ),
             const SizedBox(height: ZSpace.sm),
             Padding(
@@ -558,24 +563,26 @@ class _LanguageDetailContent extends StatelessWidget {
           title: l10n.settingsLanguageTitle,
           children: [
             for (var i = 0; i < langs.length; i++)
-              Builder(builder: (context) {
-                final lang = langs[i];
-                final selected = lang == current;
-                return ZTile(
-                  key: ValueKey<String>('settings_lang_${lang.name}'),
-                  leadingIcon: Icons.language_rounded,
-                  leadingColor: selected ? zc.accent : zc.textSecondary,
-                  title: _languageLabel(context, lang),
-                  subtitle: _languageSubtitle(context, lang),
-                  showDivider: i < langs.length - 1,
-                  trailing: Icon(
-                    selected ? Icons.check_circle : Icons.circle_outlined,
-                    color: selected ? zc.accent : zc.textTertiary,
-                    size: 20,
-                  ),
-                  onTap: () => AppSettings.instance.setLanguage(lang),
-                );
-              }),
+              Builder(
+                builder: (context) {
+                  final lang = langs[i];
+                  final selected = lang == current;
+                  return ZTile(
+                    key: ValueKey<String>('settings_lang_${lang.name}'),
+                    leadingIcon: Icons.language_rounded,
+                    leadingColor: selected ? zc.accent : zc.textSecondary,
+                    title: _languageLabel(context, lang),
+                    subtitle: _languageSubtitle(context, lang),
+                    showDivider: i < langs.length - 1,
+                    trailing: Icon(
+                      selected ? Icons.check_circle : Icons.circle_outlined,
+                      color: selected ? zc.accent : zc.textTertiary,
+                      size: 20,
+                    ),
+                    onTap: () => AppSettings.instance.setLanguage(lang),
+                  );
+                },
+              ),
           ],
         );
       },
@@ -587,10 +594,7 @@ class _PalettePreview extends StatelessWidget {
   final String title;
   final ZyncPalette palette;
 
-  const _PalettePreview({
-    required this.title,
-    required this.palette,
-  });
+  const _PalettePreview({required this.title, required this.palette});
 
   @override
   Widget build(BuildContext context) {
@@ -606,10 +610,7 @@ class _PalettePreview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: zt.title.copyWith(color: palette.textPrimary),
-          ),
+          Text(title, style: zt.title.copyWith(color: palette.textPrimary)),
           const SizedBox(height: ZSpace.sm),
           Row(
             children: [
@@ -747,7 +748,23 @@ class _WirelessDetailContent extends StatelessWidget {
                 ),
                 ZTile(
                   title: l10n.settingsHeartbeatTitle,
-                  value: l10n.settingsHeartbeatValue,
+                  value: l10n.settingsHeartbeatValue(settings.heartbeatSeconds),
+                  isLink: true,
+                  onTap: settings.autoKeepAlive
+                      ? () {
+                          _choose(
+                            context,
+                            l10n.settingsHeartbeatTitle,
+                            settings.heartbeatSeconds,
+                            {
+                              for (final seconds
+                                  in AppSettings.heartbeatSecondsOptions)
+                                seconds: l10n.settingsHeartbeatValue(seconds),
+                            },
+                            settings.setHeartbeatSeconds,
+                          );
+                        }
+                      : null,
                   showDivider: false,
                 ),
               ],
@@ -763,6 +780,48 @@ class _WirelessDetailContent extends StatelessWidget {
                     onChanged: settings.setAutoReconnectEnabled,
                   ),
                 ),
+              ],
+            ),
+            ZSection(
+              title: l10n.manualSync,
+              children: [
+                _choose(context, l10n.syncFormat, settings.fixedFormat, {
+                  for (final f in SyncFormat.values) f: f.label(l10n),
+                }, (v) => settings.fixedFormat = settings.lastFormat = v),
+                _toggle(
+                  l10n.askFormat,
+                  settings.askFormat,
+                  (v) => settings.askFormat = v,
+                ),
+                _toggle(
+                  l10n.rememberFormat,
+                  settings.rememberFormat,
+                  (v) => settings.rememberFormat = v,
+                ),
+                _toggle(
+                  l10n.skipDownloaded,
+                  settings.skipDownloaded,
+                  (v) => settings.skipDownloaded = v,
+                ),
+              ],
+            ),
+            ZSection(
+              title: l10n.queuePrefs,
+              children: [
+                _toggle(
+                  l10n.notifyDownloads,
+                  settings.notifyDownloads,
+                  (v) => settings.notifyDownloads = v,
+                ),
+                _toggle(
+                  l10n.autoRetry,
+                  settings.autoRetry,
+                  (v) => settings.autoRetry = v,
+                ),
+                if (settings.autoRetry)
+                  _choose(context, l10n.maxRetries, settings.maxRetries, {
+                    for (int i = 1; i <= 6; i++) i: '$i',
+                  }, (v) => settings.maxRetries = v),
                 ZTile(
                   title: l10n.settingsResumeTransferTitle,
                   subtitle: l10n.settingsResumeTransferSub,
@@ -803,20 +862,7 @@ class _WirelessDetailContent extends StatelessWidget {
                 ),
               ],
             ),
-            ZSection(
-              title: l10n.settingsDeleteConfirmSection,
-              children: [
-                ZTile(
-                  title: l10n.settingsConfirmDeleteTitle,
-                  subtitle: l10n.settingsConfirmDeleteSub,
-                  showDivider: false,
-                  trailing: Switch(
-                    value: settings.confirmDelete,
-                    onChanged: settings.setConfirmDelete,
-                  ),
-                ),
-              ],
-            ),
+            _resetTile(context, l10n.resetTransfers, settings.resetTransfers),
           ],
         );
       },
@@ -851,7 +897,9 @@ class _PowerProtectionDetailContent extends StatelessWidget {
               onTap: () {
                 const options = AppSettings.powerThresholdOptions;
                 final index = options.indexOf(settings.powerThreshold);
-                settings.setPowerThreshold(options[(index + 1) % options.length]);
+                settings.setPowerThreshold(
+                  options[(index + 1) % options.length],
+                );
               },
             ),
             ZTile(
@@ -971,8 +1019,8 @@ class _LiveViewDetailContent extends StatelessWidget {
                     final next = current == 340
                         ? 400
                         : current == 400
-                            ? 460
-                            : 340;
+                        ? 460
+                        : 340;
                     settings.updateLiveView(peakingThreshold: next);
                   },
                 ),
@@ -1028,7 +1076,8 @@ class _LiveViewDetailContent extends StatelessWidget {
                         .toDouble(),
                     divisions: 50,
                     valueText: l10n.settingsLiveViewZebraThresholdValue(
-                        settings.liveViewZebraThreshold),
+                      settings.liveViewZebraThreshold,
+                    ),
                     onChanged: (v) =>
                         settings.updateLiveView(zebraThreshold: v.round()),
                   ),
@@ -1065,8 +1114,10 @@ class _LiveViewDetailContent extends StatelessWidget {
                     defaultValue: AppSettings.defaultLiveViewMfStep.toDouble(),
                     divisions: 31,
                     valueText: l10n.settingsLiveViewMfStepValue(
-                        settings.liveViewMfStep),
-                    onChanged: (v) => settings.updateLiveView(mfStep: v.round()),
+                      settings.liveViewMfStep,
+                    ),
+                    onChanged: (v) =>
+                        settings.updateLiveView(mfStep: v.round()),
                   ),
                 ),
               ],
@@ -1084,7 +1135,8 @@ class _LiveViewDetailContent extends StatelessWidget {
                     defaultValue: AppSettings.defaultIntervalSeconds.toDouble(),
                     divisions: 118,
                     valueText: l10n.captureIntervalSeconds(
-                        settings.intervalDefaultSeconds),
+                      settings.intervalDefaultSeconds,
+                    ),
                     onChanged: (v) =>
                         settings.updateLiveView(intervalSeconds: v.round()),
                   ),
@@ -1099,7 +1151,8 @@ class _LiveViewDetailContent extends StatelessWidget {
                     defaultValue: AppSettings.defaultIntervalCount.toDouble(),
                     divisions: 199,
                     valueText: l10n.captureIntervalCount(
-                        settings.intervalDefaultCount),
+                      settings.intervalDefaultCount,
+                    ),
                     onChanged: (v) =>
                         settings.updateLiveView(intervalCount: v.round()),
                   ),
@@ -1150,7 +1203,8 @@ class _DiagnosticsDetailContent extends StatelessWidget {
                 ZTile(
                   title: l10n.settingsViewLogsTile,
                   value: l10n.settingsLogsCountValue(
-                      AppLogManager.instance.logs.length),
+                    AppLogManager.instance.logs.length,
+                  ),
                   isLink: true,
                   onTap: () => _showLogsViewerSheet(context),
                 ),
@@ -1337,48 +1391,39 @@ class _OpenSourceCreditTile extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           border: showDivider
-              ? Border(
-                  bottom: BorderSide(
-                    color: zc.outline,
-                    width: 0.6,
-                  ),
-                )
+              ? Border(bottom: BorderSide(color: zc.outline, width: 0.6))
               : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LayoutBuilder(builder: (context, constraints) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(credit.name, style: zt.title),
-                ),
-                const SizedBox(width: ZSpace.sm),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * .55),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topRight,
-                    child: ZTag(
-                      text: credit.trLicense(context),
-                      color: zc.accent,
-                      compact: true,
+            LayoutBuilder(
+              builder: (context, constraints) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Text(credit.name, style: zt.title)),
+                  const SizedBox(width: ZSpace.sm),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .55,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topRight,
+                      child: ZTag(
+                        text: credit.trLicense(context),
+                        color: zc.accent,
+                        compact: true,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )),
-            const SizedBox(height: ZSpace.xs),
-            Text(
-              credit.trDescription(context),
-              style: zt.bodySmall,
+                ],
+              ),
             ),
             const SizedBox(height: ZSpace.xs),
-            Text(
-              credit.url,
-              style: zt.caption.copyWith(color: zc.accent),
-            ),
+            Text(credit.trDescription(context), style: zt.bodySmall),
+            const SizedBox(height: ZSpace.xs),
+            Text(credit.url, style: zt.caption.copyWith(color: zc.accent)),
           ],
         ),
       ),
@@ -1484,10 +1529,10 @@ void _showLogsViewerSheet(BuildContext context) {
                               final line = logs[i];
                               final color =
                                   line.contains('失败') || line.contains('异常')
-                                      ? zc.danger
-                                      : (line.contains('成功')
-                                          ? zc.success
-                                          : zc.textSecondary);
+                                  ? zc.danger
+                                  : (line.contains('成功')
+                                        ? zc.success
+                                        : zc.textSecondary);
                               return Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 2,
@@ -1511,4 +1556,249 @@ void _showLogsViewerSheet(BuildContext context) {
       );
     },
   );
+}
+
+Widget _toggle(
+  String title,
+  bool value,
+  ValueChanged<bool> set, {
+  bool layout = false,
+  String? subtitle,
+}) => ZTile(
+  title: title,
+  subtitle: subtitle,
+  trailing: Switch(
+    value: value,
+    onChanged: (v) =>
+        AppSettings.instance.updatePreferences(() => set(v), layout: layout),
+  ),
+);
+
+Widget _choose<T>(
+  BuildContext context,
+  String title,
+  T value,
+  Map<T, String> choices,
+  ValueChanged<T> set, {
+  bool layout = false,
+  bool grid = false,
+  String? subtitle,
+}) => ZTile(
+  title: title,
+  value: choices[value],
+  subtitle: subtitle,
+  isLink: true,
+  onTap: () async {
+    final selection = await showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.zc.surfaceElevated,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text(title, style: ctx.zt.titleMedium)),
+            for (final entry in choices.entries)
+              ListTile(
+                leading: grid
+                    ? Icon(
+                        [
+                          Icons.grid_view,
+                          Icons.grid_on,
+                          Icons.apps,
+                          Icons.grain,
+                        ][entry.key as int],
+                      )
+                    : null,
+                title: Text(entry.value),
+                trailing: entry.key == value
+                    ? Icon(Icons.check, color: ctx.zc.accent)
+                    : null,
+                onTap: () => Navigator.pop(ctx, entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selection != null)
+      AppSettings.instance.updatePreferences(
+        () => set(selection),
+        layout: layout,
+      );
+  },
+);
+
+Widget _resetTile(BuildContext context, String title, VoidCallback reset) =>
+    TextButton.icon(
+      icon: const Icon(Icons.restore),
+      label: Text(title),
+      onPressed: () async {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.commonCancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(ctx.l10n.commonReset),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) reset();
+      },
+    );
+
+class _GalleryPrefs extends StatelessWidget {
+  const _GalleryPrefs();
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppSettings.instance;
+    final l10n = context.l10n;
+    final tiers = {
+      0: l10n.dayLarge,
+      1: l10n.dayCompact,
+      2: l10n.monthGrid,
+      3: l10n.yearGrid,
+    };
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (context, _) => Column(
+        children: [
+          ZSection(
+            title: l10n.layoutPrefs,
+            children: [
+              _choose(
+                context,
+                l10n.cameraLayout,
+                settings.fixedCameraTier,
+                tiers,
+                (v) => settings.fixedCameraTier =
+                    settings.cameraGalleryZoomTier = v,
+                layout: true,
+                grid: true,
+              ),
+              _choose(
+                context,
+                l10n.localLayout,
+                settings.fixedLocalTier,
+                tiers,
+                (v) => settings.fixedLocalTier =
+                    settings.exportedGalleryZoomTier = v,
+                layout: true,
+                grid: true,
+              ),
+              _toggle(
+                l10n.rememberLayout,
+                settings.rememberLayout,
+                (v) => settings.rememberLayout = v,
+                layout: true,
+              ),
+              _choose(
+                context,
+                l10n.defaultFilter,
+                settings.fixedFilter,
+                {
+                  'all': l10n.galleryFilterAll,
+                  'unsynced': l10n.galleryFilterUnsynced,
+                  'synced': l10n.galleryFilterSynced,
+                  'jpg': 'JPG',
+                  'raw': 'RAW',
+                  'jpgRaw': 'JPG+RAW',
+                  'mp4': 'MP4',
+                },
+                (v) => settings.galleryFilter = settings.fixedFilter = v,
+                layout: true,
+              ),
+              _toggle(
+                l10n.rememberFilter,
+                settings.rememberFilter,
+                (v) => settings.rememberFilter = v,
+                layout: true,
+              ),
+            ],
+          ),
+          ZSection(
+            title: l10n.viewerPrefs,
+            children: [
+              _choose<double>(
+                context,
+                l10n.doubleZoom,
+                settings.doubleTapScale,
+                {
+                  2: '2×',
+                  2.2: '2.2×',
+                  3: '3×',
+                  4: '4×',
+                  0: l10n.originalPixels,
+                },
+                (v) => settings.doubleTapScale = v,
+              ),
+              _choose<double>(context, l10n.maxZoom, settings.maxPhotoScale, {
+                5: '5×',
+                8: '8×',
+                10: '10×',
+                15: '15×',
+              }, (v) => settings.maxPhotoScale = v),
+              _toggle(
+                l10n.autoDetail,
+                settings.autoDetail,
+                (v) => settings.autoDetail = v,
+              ),
+              _toggle(
+                l10n.preloadNeighbors,
+                settings.preloadNeighbors,
+                (v) => settings.preloadNeighbors = v,
+              ),
+            ],
+          ),
+          ZSection(
+            title: l10n.rawPreviewPrefs,
+            children: [
+              _choose(
+                context,
+                l10n.rawMode,
+                settings.rawLoadMode,
+                {
+                  RawLoadMode.manual: l10n.rawManual,
+                  RawLoadMode.zoom: l10n.rawZoom,
+                  RawLoadMode.dwell: l10n.rawDwell,
+                },
+                (v) => settings.rawLoadMode = v,
+                subtitle: settings.rawLoadMode == RawLoadMode.manual
+                    ? null
+                    : l10n.rawCost,
+              ),
+              _toggle(
+                l10n.fastRaw,
+                settings.fastRaw,
+                (v) => settings.fastRaw = v,
+              ),
+            ],
+          ),
+          ZSection(
+            title: l10n.settingsDeleteConfirmSection,
+            children: [
+              ZTile(
+                title: l10n.settingsConfirmDeleteTitle,
+                subtitle: l10n.settingsConfirmDeleteSub,
+                showDivider: false,
+                trailing: Switch(
+                  value: settings.confirmDelete,
+                  onChanged: settings.setConfirmDelete,
+                ),
+              ),
+            ],
+          ),
+          _resetTile(context, l10n.resetGallery, settings.resetGallery),
+        ],
+      ),
+    );
+  }
 }

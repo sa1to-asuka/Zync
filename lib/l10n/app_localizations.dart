@@ -4263,8 +4263,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsHeartbeatValue.
   ///
   /// In en, this message translates to:
-  /// **'15s (Prevents camera sleep)'**
-  String get settingsHeartbeatValue;
+  /// **'{seconds}s (Prevents camera sleep)'**
+  String settingsHeartbeatValue(int seconds);
 
   /// No description provided for @settingsShootTransferSection.
   ///
@@ -8241,6 +8241,378 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Card Storage'**
   String get galleryStorageCardLabel;
+
+  /// No description provided for @galleryPrefs.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery & viewing'**
+  String get galleryPrefs;
+
+  /// No description provided for @galleryPrefsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout, zoom and RAW previews'**
+  String get galleryPrefsSub;
+
+  /// No description provided for @layoutPrefs.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery layout'**
+  String get layoutPrefs;
+
+  /// No description provided for @cameraLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera card layout'**
+  String get cameraLayout;
+
+  /// No description provided for @localLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported layout'**
+  String get localLayout;
+
+  /// No description provided for @dayLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Day · Large'**
+  String get dayLarge;
+
+  /// No description provided for @dayCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Day · Compact'**
+  String get dayCompact;
+
+  /// No description provided for @monthGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get monthGrid;
+
+  /// No description provided for @yearGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get yearGrid;
+
+  /// No description provided for @rememberLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last layout'**
+  String get rememberLayout;
+
+  /// No description provided for @defaultFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Default filter'**
+  String get defaultFilter;
+
+  /// No description provided for @rememberFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last filter'**
+  String get rememberFilter;
+
+  /// No description provided for @viewerPrefs.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo viewer'**
+  String get viewerPrefs;
+
+  /// No description provided for @doubleZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-tap zoom'**
+  String get doubleZoom;
+
+  /// No description provided for @maxZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum zoom'**
+  String get maxZoom;
+
+  /// No description provided for @autoDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Load high-resolution detail'**
+  String get autoDetail;
+
+  /// No description provided for @preloadNeighbors.
+  ///
+  /// In en, this message translates to:
+  /// **'Preload adjacent previews'**
+  String get preloadNeighbors;
+
+  /// No description provided for @rawPreviewPrefs.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW previews'**
+  String get rawPreviewPrefs;
+
+  /// No description provided for @fastRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast RAW previews'**
+  String get fastRaw;
+
+  /// No description provided for @rawMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Load full RAW'**
+  String get rawMode;
+
+  /// No description provided for @rawManual.
+  ///
+  /// In en, this message translates to:
+  /// **'On request'**
+  String get rawManual;
+
+  /// No description provided for @rawZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'On zoom'**
+  String get rawZoom;
+
+  /// No description provided for @rawDwell.
+  ///
+  /// In en, this message translates to:
+  /// **'After 1 second'**
+  String get rawDwell;
+
+  /// No description provided for @rawCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading full RAW files uses more data and may take longer.'**
+  String get rawCost;
+
+  /// No description provided for @resetGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset gallery preferences'**
+  String get resetGallery;
+
+  /// No description provided for @resetTransfers.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset transfer preferences'**
+  String get resetTransfers;
+
+  /// No description provided for @manualSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual sync'**
+  String get manualSync;
+
+  /// No description provided for @syncFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG + RAW download'**
+  String get syncFormat;
+
+  /// No description provided for @askFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before downloading'**
+  String get askFormat;
+
+  /// No description provided for @rememberFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last format'**
+  String get rememberFormat;
+
+  /// No description provided for @skipDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip downloaded files'**
+  String get skipDownloaded;
+
+  /// No description provided for @syncJpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG only'**
+  String get syncJpeg;
+
+  /// No description provided for @syncRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'RAW only'**
+  String get syncRaw;
+
+  /// No description provided for @syncBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG + RAW by pair'**
+  String get syncBoth;
+
+  /// No description provided for @syncFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'All JPEGs first'**
+  String get syncFirst;
+
+  /// No description provided for @syncMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing formats only'**
+  String get syncMissing;
+
+  /// No description provided for @syncVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Include videos'**
+  String get syncVideos;
+
+  /// No description provided for @skippedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get skippedFiles;
+
+  /// No description provided for @queuePrefs.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer queue'**
+  String get queuePrefs;
+
+  /// No description provided for @autoRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry transient failures'**
+  String get autoRetry;
+
+  /// No description provided for @maxRetries.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry limit'**
+  String get maxRetries;
+
+  /// No description provided for @notifyDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Completion notifications'**
+  String get notifyDownloads;
+
+  /// No description provided for @originalPixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Original 100%'**
+  String get originalPixels;
+
+  /// No description provided for @previewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get previewOnly;
+
+  /// No description provided for @originalRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'Full RAW'**
+  String get originalRaw;
+
+  /// No description provided for @queueNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Download next'**
+  String get queueNext;
+
+  /// No description provided for @queueWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get queueWaiting;
+
+  /// No description provided for @queueActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring'**
+  String get queueActive;
+
+  /// No description provided for @queueDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get queueDone;
+
+  /// No description provided for @queueFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get queueFailed;
+
+  /// No description provided for @queueRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Time left'**
+  String get queueRemaining;
+
+  /// No description provided for @queueSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get queueSpeed;
+
+  /// No description provided for @queueTransferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferred'**
+  String get queueTransferred;
+
+  /// No description provided for @downloadPlanStats.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files · {size} · {skipped} skipped'**
+  String downloadPlanStats(int count, String size, int skipped);
+
+  /// No description provided for @downloadPlanEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No files match this download mode.'**
+  String get downloadPlanEmpty;
+
+  /// No description provided for @queuePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get queuePause;
+
+  /// No description provided for @queueResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get queueResume;
+
+  /// No description provided for @lowSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Free up storage and retry'**
+  String get lowSpace;
+
+  /// No description provided for @saveIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify the saved file. Check permissions and storage.'**
+  String get saveIssue;
+
+  /// No description provided for @sourceIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the original on the camera and refresh the gallery.'**
+  String get sourceIssue;
+
+  /// No description provided for @transferFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Download complete. Open exported photos'**
+  String get transferFinished;
+
+  /// No description provided for @transferCompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zync transfer complete'**
+  String get transferCompleteTitle;
 }
 
 class _AppLocalizationsDelegate

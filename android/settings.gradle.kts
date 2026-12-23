@@ -26,7 +26,3 @@ plugins {
 }
 
 include(":app")
-if (file("S:/Zync").exists()) {
-    rootProject.projectDir = file("S:/Zync/android")
-    project(":app").projectDir = file("S:/Zync/android/app")
-}

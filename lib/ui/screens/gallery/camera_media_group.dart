@@ -18,7 +18,8 @@ class CameraMediaGroup {
   CameraFileItem get primaryItem => (jpegItem ?? rawItem ?? videoItem)!;
 
   bool get isRawAndJpeg => rawItem != null && jpegItem != null;
-  bool get isRawOnly => rawItem != null && jpegItem == null && videoItem == null;
+  bool get isRawOnly =>
+      rawItem != null && jpegItem == null && videoItem == null;
   bool get isJpegOnly =>
       jpegItem != null && rawItem == null && videoItem == null;
   bool get isVideo => videoItem != null;
@@ -72,15 +73,7 @@ Set<int> applyDragRangeToggle(Set<int> snapshot, int start, int current) {
 enum _DeleteScope { localOnly, localAndCamera }
 
 /// 相册筛选枚举（避免将本地化文案作为状态值对比）。
-enum _GalleryFilter {
-  all,
-  unsynced,
-  synced,
-  jpg,
-  raw,
-  jpgRaw,
-  mp4,
-}
+enum _GalleryFilter { all, unsynced, synced, jpg, raw, jpgRaw, mp4 }
 
 /// 当前激活网格的几何描述，供 [_gridIndexAt] 把手指全局坐标换算成格子下标。
 class _GridGeometry {
