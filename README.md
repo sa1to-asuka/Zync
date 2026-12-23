@@ -16,10 +16,10 @@
 
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
-Zync 3.5.0 adds configurable browsing memory, region-decoded full-detail viewing, true-pixel inspection, segmented NEF/NRW embedded previews, and a byte-accurate resumable transfer queue.
+Zync 3.5.1 adds configurable browsing memory, region-decoded full-detail viewing, true-pixel inspection, segmented NEF/NRW embedded previews, and a byte-accurate resumable transfer queue.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.5.0`
+- Version: `3.5.1`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -252,20 +252,20 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.5.0.apk
-Zync-release-3.5.0-arm64-v8a.apk
-Zync-release-3.5.0-armeabi-v7a.apk
-Zync-release-3.5.0.apk.sha256
-Zync-release-3.5.0-arm64-v8a.apk.sha256
-Zync-release-3.5.0-armeabi-v7a.apk.sha256
+Zync-release-3.5.1.apk
+Zync-release-3.5.1-arm64-v8a.apk
+Zync-release-3.5.1-armeabi-v7a.apk
+Zync-release-3.5.1.apk.sha256
+Zync-release-3.5.1-arm64-v8a.apk.sha256
+Zync-release-3.5.1-armeabi-v7a.apk.sha256
 ```
 
 Each checksum file uses the matching APK filename:
 
 ```text
-<sha256>  Zync-release-3.5.0.apk
-<sha256>  Zync-release-3.5.0-arm64-v8a.apk
-<sha256>  Zync-release-3.5.0-armeabi-v7a.apk
+<sha256>  Zync-release-3.5.1.apk
+<sha256>  Zync-release-3.5.1-arm64-v8a.apk
+<sha256>  Zync-release-3.5.1-armeabi-v7a.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.

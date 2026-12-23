@@ -39,7 +39,12 @@ class AppReleaseInfo {
     final tag = (json['tag_name'] as String? ?? '').trim();
     final cleanVer = tag.replaceFirst(RegExp(r'^[vV]'), '');
     final name = (json['name'] as String? ?? 'v$cleanVer').trim();
-    final body = (json['body'] as String? ?? L10n.tr('修复已知问题，优化使用体验。')).trim();
+    final notes = (json['body'] as String? ?? '').trim();
+    // A lossy publishing pipeline can replace entire runs of text with '?'.
+    final damaged = notes.contains('????') || notes.contains('\uFFFD\uFFFD');
+    final body = notes.isEmpty || damaged
+        ? L10n.current.updateDefaultChangelog
+        : notes;
 
     String apkUrl = '';
     int? size;
@@ -89,8 +94,8 @@ class AppReleaseInfo {
 class AppUpdateManager {
   AppUpdateManager._();
 
-  static String currentVersion = '3.5.0';
-  static int currentVersionCode = 30;
+  static String currentVersion = '3.5.1';
+  static int currentVersionCode = 31;
 
   static const String githubApiUrl =
       'https://api.github.com/repos/sa1to-asuka/Zync/releases/latest';

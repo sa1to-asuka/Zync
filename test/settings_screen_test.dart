@@ -85,7 +85,7 @@ void main() {
 
   for (final language in ['zh', 'en', 'ja']) {
     testWidgets(
-      'settings shows 3.5.0 and readable denoise credits ($language)',
+      'settings shows 3.5.1 and readable denoise credits ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(390, 850);
         tester.view.devicePixelRatio = 1;
@@ -102,11 +102,11 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('v3.5.0'), findsOneWidget);
+        expect(find.text('v3.5.1'), findsOneWidget);
         await tester.ensureVisible(about);
         await tester.tap(about);
         await tester.pumpAndSettle();
-        expect(find.text('v3.5.0 (Build 30)'), findsOneWidget);
+        expect(find.text('v3.5.1 (Build 31)'), findsOneWidget);
         final credits = find.text(l10n.settingsOpenSourceCreditsTile);
         await tester.ensureVisible(credits);
         await tester.tap(credits);

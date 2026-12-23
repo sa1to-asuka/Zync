@@ -16,10 +16,10 @@
 
 Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
-Zync 3.5.0 新增可配置的相册记忆、按可见区域解码的高清浏览、真实 100% 像素验焦、NEF/NRW 内嵌预览分段读取，以及按真实字节统计并可恢复的智能传输队列。
+Zync 3.5.1 新增可配置的相册记忆、按可见区域解码的高清浏览、真实 100% 像素验焦、NEF/NRW 内嵌预览分段读取，以及按真实字节统计并可恢复的智能传输队列。
 
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.5.0`
+- 当前版本：`3.5.1`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -256,20 +256,20 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-3.5.0.apk
-Zync-release-3.5.0-arm64-v8a.apk
-Zync-release-3.5.0-armeabi-v7a.apk
-Zync-release-3.5.0.apk.sha256
-Zync-release-3.5.0-arm64-v8a.apk.sha256
-Zync-release-3.5.0-armeabi-v7a.apk.sha256
+Zync-release-3.5.1.apk
+Zync-release-3.5.1-arm64-v8a.apk
+Zync-release-3.5.1-armeabi-v7a.apk
+Zync-release-3.5.1.apk.sha256
+Zync-release-3.5.1-arm64-v8a.apk.sha256
+Zync-release-3.5.1-armeabi-v7a.apk.sha256
 ```
 
 每个校验文件使用对应 APK 文件名：
 
 ```text
-<sha256>  Zync-release-3.5.0.apk
-<sha256>  Zync-release-3.5.0-arm64-v8a.apk
-<sha256>  Zync-release-3.5.0-armeabi-v7a.apk
+<sha256>  Zync-release-3.5.1.apk
+<sha256>  Zync-release-3.5.1-arm64-v8a.apk
+<sha256>  Zync-release-3.5.1-armeabi-v7a.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。
