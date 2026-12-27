@@ -675,17 +675,14 @@ class WatermarkScreenState extends State<WatermarkScreen>
   void _activateFilmStock(String stockId) {
     _filmNoticeShown = false;
     final stock = _spektraStocks.where((item) => item.id == stockId);
-    var paperId = _spektrafilm.paperId;
-    if (paperId != kSpektraDirectScanPaperId &&
-        !_spektraPapers.any((paper) => paper.id == paperId)) {
-      paperId = kSpektraDirectScanPaperId;
-    }
-    if (stock.isNotEmpty && stock.first.targetPrint.isNotEmpty) {
-      final target = stock.first.targetPrint;
-      if (_spektraPapers.any((paper) => paper.id == target)) {
-        paperId = target;
-      }
-    }
+    // Reversal stocks have no target paper. Do not carry a previous
+    // negative's print profile across a stock change.
+    final target = stock.firstOrNull?.targetPrint;
+    final paperId = target != null &&
+            target.isNotEmpty &&
+            _spektraPapers.any((paper) => paper.id == target)
+        ? target
+        : kSpektraDirectScanPaperId;
     _setSpektrafilm(
       _spektrafilm.withStock(stockId, paperId: paperId),
       announce: true,

@@ -133,6 +133,20 @@ class ExifHelper {
   static const MethodChannel _nativeChannel =
       MethodChannel('com.zync.app/native_camera');
 
+  static PhotoMetadata fromCameraTags(Map<int, String> tags, String date) {
+    final iso = tags[0x8827] ?? tags[0x8833];
+    return PhotoMetadata(
+      cameraMake: tags[0x010f] ?? '',
+      cameraModel: tags[0x0110] ?? '',
+      lensModel: tags[0xa434] ?? '',
+      capturedDate: formatCaptureDate(date),
+      shutterSpeed: tags[0x829a] == null ? '' : _formatShutterSpeed(tags[0x829a]!),
+      aperture: tags[0x829d] == null ? '' : _formatAperture(tags[0x829d]!),
+      iso: iso == null ? '' : 'ISO $iso',
+      focalLength: tags[0x920a] == null ? '' : _formatFocalLength(tags[0x920a]!),
+    );
+  }
+
   /// 从图像二进制字节中解析全套 EXIF 标签（含 GPS 经纬度与海拔）
   static Future<PhotoMetadata> parseBytes(Uint8List imageBytes) async {
     try {
@@ -186,6 +200,7 @@ class ExifHelper {
           rawFocal.isNotEmpty ? _formatFocalLength(rawFocal) : '';
 
       final date = tags['EXIF DateTimeOriginal']?.printable ??
+          tags['EXIF DateTimeDigitized']?.printable ??
           tags['Image DateTime']?.printable ??
           '';
       final formattedDate = _formatDateTime(date);

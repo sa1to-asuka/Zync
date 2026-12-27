@@ -21,8 +21,10 @@ extension _WatermarkScreenSpektrafilmPanel on WatermarkScreenState {
                 ZSpace.md,
               ),
               children: [
-                if (!isRaw) _buildRawTip(l),
-                if (_isFilmActive) _buildActiveFilmHeader(l),
+                if (_isFilmActive)
+                  _buildActiveFilmHeader(l)
+                else if (!isRaw)
+                  _buildRawTip(l),
                 _buildFilmSectionTitle(
                   l.spektraStockSection,
                   Icons.local_movies_outlined,
@@ -446,6 +448,20 @@ extension _WatermarkScreenSpektrafilmPanel on WatermarkScreenState {
     final s = _spektrafilm;
     String pct(double v) => '${(v * 100).round()}%';
     String ev(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(1)}EV';
+    const stops = [0.0, 0.125, 0.25, 0.5, 1.0, 2.0];
+    Widget diffusion(String label, double strength, ValueChanged<double> change) {
+      final names = [l.spektraOff, '⅛', '¼', '½', '1', '2'];
+      final nearest = stops.reduce((a, b) =>
+          (a - strength).abs() <= (b - strength).abs() ? a : b);
+      final index = stops.indexOf(nearest);
+      return ZSlider(
+        label: label,
+        value: index.toDouble(),
+        min: 0, max: 5, divisions: 5, defaultValue: 0,
+        valueText: names[index], icon: Icons.blur_on,
+        onChanged: (v) => change(stops[v.round()]),
+      );
+    }
     return [
       ZSlider(
         label: l.spektraIntensity,
@@ -502,6 +518,33 @@ extension _WatermarkScreenSpektrafilmPanel on WatermarkScreenState {
         icon: Icons.blur_on,
         onChanged: (v) => _setSpektrafilm(s.copyWith(grainRoughness: v)),
       ),
+      _buildFilmSectionTitle(l.spektraOptics, Icons.lens_blur),
+      Wrap(spacing: ZSpace.sm, children: [
+        for (final family in FilmDiffusion.values)
+          ChoiceChip(
+            label: Text(family.label),
+            selected: family == s.diffusionFamily,
+            showCheckmark: false,
+            onSelected: (_) => _setSpektrafilm(s.copyWith(diffusionFamily: family)),
+          ),
+      ]),
+      diffusion(l.spektraCameraDiffusion, s.cameraDiffusion,
+          (v) => _setSpektrafilm(s.copyWith(cameraDiffusion: v))),
+      if (!s.directScan) ...[
+        diffusion(l.spektraPrintDiffusion, s.enlargerDiffusion,
+            (v) => _setSpektrafilm(s.copyWith(enlargerDiffusion: v))),
+        ZSlider(
+          label: l.spektraPrintEv, value: s.printExposureEv,
+          min: -2, max: 2, divisions: 40, defaultValue: 0,
+          valueText: ev(s.printExposureEv), icon: Icons.exposure,
+          onChanged: (v) => _setSpektrafilm(s.copyWith(printExposureEv: v)),
+        ),
+        ZSlider(
+          label: l.spektraGlare, value: s.glarePercent,
+          min: 0, max: 1, divisions: 100, defaultValue: 0.03,
+          valueText: '${s.glarePercent.toStringAsFixed(2)}%', icon: Icons.wb_sunny_outlined,
+          onChanged: (v) => _setSpektrafilm(s.copyWith(glarePercent: v)),
+        ),
       ZSlider(
         label: l.spektraEnlargerWarmth,
         value: s.enlargerWarmth,
@@ -525,6 +568,13 @@ extension _WatermarkScreenSpektrafilmPanel on WatermarkScreenState {
         icon: Icons.colorize_outlined,
         trackGradient: ZSwatch.wbTintGradient,
         onChanged: (v) => _setSpektrafilm(s.copyWith(enlargerTint: v)),
+      ),
+      ],
+      ZSlider(
+        label: l.spektraSharpness, value: s.unsharpAmount,
+        min: 0, max: 2, divisions: 40, defaultValue: 0.7,
+        valueText: pct(s.unsharpAmount), icon: Icons.details,
+        onChanged: (v) => _setSpektrafilm(s.copyWith(unsharpAmount: v)),
       ),
       ZSlider(
         label: l.spektraExposure,

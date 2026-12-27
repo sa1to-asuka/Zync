@@ -67,6 +67,7 @@ class SpektrafilmPreviewController extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   bool _processing = false;
+  bool _running = false;
   ui.Image? _image;
   ui.Image? _retired;
   Timer? _retireTimer;
@@ -90,6 +91,7 @@ class SpektrafilmPreviewController extends ChangeNotifier {
       _generation++;
       _lastKey = null;
       _pending = null;
+      _lastError = null;
       if (_processing) {
         _processing = false;
         notifyListeners();
@@ -105,6 +107,9 @@ class SpektrafilmPreviewController extends ChangeNotifier {
 
     final key = '${identityHashCode(source)}|${settings.requestKey}';
     if (key == _lastKey) return;
+    // Invalidate immediately, including the debounce interval.
+    _generation++;
+    _lastError = null;
     _lastKey = key;
     _pending = (source, settings);
     _timer?.cancel();
@@ -113,10 +118,12 @@ class SpektrafilmPreviewController extends ChangeNotifier {
 
   Future<void> _run() async {
     final request = _pending;
-    if (request == null || _disposed) return;
+    if (request == null || _disposed || _running) return;
+    _running = true;
+    _pending = null;
     final source = request.$1;
     final settings = request.$2;
-    final generation = ++_generation;
+    final generation = _generation;
     _processing = true;
     notifyListeners();
 
@@ -166,11 +173,16 @@ class SpektrafilmPreviewController extends ChangeNotifier {
       if (old != null) _retire(old);
       notifyListeners();
     } catch (_) {
-      if (_disposed) return;
+      if (_disposed || generation != _generation) return;
       _processing = false;
       _lastError = 'render-failed';
       _lastKey = null; // allow a later update to retry
       notifyListeners();
+    } finally {
+      _running = false;
+      if (!_disposed && _pending != null && _timer?.isActive != true) {
+        unawaited(_run());
+      }
     }
   }
 
@@ -189,6 +201,7 @@ class SpektrafilmPreviewController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _pending = null;
     _timer?.cancel();
     _retireTimer?.cancel();
     _retired?.dispose();

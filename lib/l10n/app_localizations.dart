@@ -5626,6 +5626,48 @@ abstract class AppLocalizations {
   /// **'Print & Scan'**
   String get spektraPaperSection;
 
+  /// No description provided for @spektraOptics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diffusion filter'**
+  String get spektraOptics;
+
+  /// No description provided for @spektraCameraDiffusion.
+  ///
+  /// In en, this message translates to:
+  /// **'Lens diffusion'**
+  String get spektraCameraDiffusion;
+
+  /// No description provided for @spektraPrintDiffusion.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarger diffusion'**
+  String get spektraPrintDiffusion;
+
+  /// No description provided for @spektraPrintEv.
+  ///
+  /// In en, this message translates to:
+  /// **'Print exposure'**
+  String get spektraPrintEv;
+
+  /// No description provided for @spektraGlare.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper glare'**
+  String get spektraGlare;
+
+  /// No description provided for @spektraSharpness.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan sharpening'**
+  String get spektraSharpness;
+
+  /// No description provided for @spektraOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get spektraOff;
+
   /// No description provided for @spektraIntensity.
   ///
   /// In en, this message translates to:
@@ -5707,7 +5749,7 @@ abstract class AppLocalizations {
   /// No description provided for @spektraDirectScan.
   ///
   /// In en, this message translates to:
-  /// **'Negative Scan'**
+  /// **'Direct film scan'**
   String get spektraDirectScan;
 
   /// No description provided for @spektraCatalogUnavailable.
@@ -8356,36 +8398,6 @@ abstract class AppLocalizations {
   /// **'Fast RAW previews'**
   String get fastRaw;
 
-  /// No description provided for @rawMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Load full RAW'**
-  String get rawMode;
-
-  /// No description provided for @rawManual.
-  ///
-  /// In en, this message translates to:
-  /// **'On request'**
-  String get rawManual;
-
-  /// No description provided for @rawZoom.
-  ///
-  /// In en, this message translates to:
-  /// **'On zoom'**
-  String get rawZoom;
-
-  /// No description provided for @rawDwell.
-  ///
-  /// In en, this message translates to:
-  /// **'After 1 second'**
-  String get rawDwell;
-
-  /// No description provided for @rawCost.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading full RAW files uses more data and may take longer.'**
-  String get rawCost;
-
   /// No description provided for @resetGallery.
   ///
   /// In en, this message translates to:
@@ -8499,18 +8511,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Original 100%'**
   String get originalPixels;
-
-  /// No description provided for @previewOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview'**
-  String get previewOnly;
-
-  /// No description provided for @originalRaw.
-  ///
-  /// In en, this message translates to:
-  /// **'Full RAW'**
-  String get originalRaw;
 
   /// No description provided for @queueNext.
   ///

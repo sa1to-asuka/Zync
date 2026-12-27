@@ -27,8 +27,6 @@ enum SyncFormat {
   };
 }
 
-enum RawLoadMode { manual, zoom, dwell }
-
 class AppSettings extends ChangeNotifier {
   AppSettings._();
   static final AppSettings instance = AppSettings._();
@@ -157,7 +155,6 @@ class AppSettings extends ChangeNotifier {
   bool autoDetail = true;
   bool preloadNeighbors = true;
   bool fastRaw = true;
-  RawLoadMode rawLoadMode = RawLoadMode.manual;
   SyncFormat fixedFormat = SyncFormat.jpeg;
   SyncFormat lastFormat = SyncFormat.jpeg;
   bool rememberFormat = true;
@@ -196,7 +193,6 @@ class AppSettings extends ChangeNotifier {
     autoDetail = true;
     preloadNeighbors = true;
     fastRaw = true;
-    rawLoadMode = RawLoadMode.manual;
     cameraGalleryZoomTier = exportedGalleryZoomTier = defaultGalleryZoomTier;
     galleryFilter = defaultGalleryFilter;
     confirmDelete = defaultConfirmDelete;
@@ -584,10 +580,6 @@ class AppSettings extends ChangeNotifier {
       autoDetail = _readBool(m, 'autoDetail', true);
       preloadNeighbors = _readBool(m, 'preloadNeighbors', true);
       fastRaw = _readBool(m, 'fastRaw', true);
-      rawLoadMode = RawLoadMode.values.firstWhere(
-        (e) => e.name == m['rawLoadMode'],
-        orElse: () => RawLoadMode.manual,
-      );
       fixedFormat = SyncFormat.values.firstWhere(
         (e) => e.name == m['fixedFormat'],
         orElse: () => SyncFormat.jpeg,
@@ -684,7 +676,6 @@ class AppSettings extends ChangeNotifier {
           'autoDetail': autoDetail,
           'preloadNeighbors': preloadNeighbors,
           'fastRaw': fastRaw,
-          'rawLoadMode': rawLoadMode.name,
           'fixedFormat': fixedFormat.name,
           'lastFormat': lastFormat.name,
           'rememberFormat': rememberFormat,
@@ -1366,7 +1357,6 @@ class AppSettings extends ChangeNotifier {
     autoDetail = true;
     preloadNeighbors = true;
     fastRaw = true;
-    rawLoadMode = RawLoadMode.manual;
     fixedFormat = SyncFormat.jpeg;
     lastFormat = SyncFormat.jpeg;
     rememberFormat = true;

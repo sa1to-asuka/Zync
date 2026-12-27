@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show FileImage;
 import 'package:path_provider/path_provider.dart';
 import '../../protocol/camera_native_bridge.dart';
+import '../../core/utils/capture_date.dart';
+import '../../core/utils/lru_image_cache.dart';
+import '../../core/utils/raw_range_preview.dart';
+import '../../core/utils/video_capture_date.dart';
 
 /// 已导出到本地相册的文件模型
 class ExportedMediaItem {
@@ -12,6 +16,13 @@ class ExportedMediaItem {
   final String baseName;
   final int size;
   final DateTime modifiedTime;
+  final DateTime? capturedAt;
+  DateTime get galleryTime => capturedAt ?? modifiedTime;
+
+  static int newestFirst(ExportedMediaItem a, ExportedMediaItem b) {
+    final order = b.galleryTime.compareTo(a.galleryTime);
+    return order != 0 ? order : b.fileName.compareTo(a.fileName);
+  }
 
   /// MediaStore 内容 URI（Android 10+）或旧系统绝对路径；扫描得到的项可能为 null。
   final String? mediaUri;
@@ -25,6 +36,7 @@ class ExportedMediaItem {
     required this.baseName,
     required this.size,
     required this.modifiedTime,
+    this.capturedAt,
     this.mediaUri,
     this.isOverwritten = false,
   });
@@ -68,8 +80,8 @@ class ExportedMediaItem {
   }
 
   String get dateFormatted {
-    return '${modifiedTime.year}.${_twoDigits(modifiedTime.month)}.${_twoDigits(modifiedTime.day)} '
-        '${_twoDigits(modifiedTime.hour)}:${_twoDigits(modifiedTime.minute)}';
+    return '${galleryTime.year}.${_twoDigits(galleryTime.month)}.${_twoDigits(galleryTime.day)} '
+        '${_twoDigits(galleryTime.hour)}:${_twoDigits(galleryTime.minute)}';
   }
 
   static String _twoDigits(int n) => n.toString().padLeft(2, '0');
@@ -99,6 +111,38 @@ class ExportHistoryManager extends ChangeNotifier {
 
   static String _cacheKeyFor(ExportedMediaItem item) =>
       '${item.mediaUri ?? item.file.path}|${item.modifiedTime.millisecondsSinceEpoch}|${item.size}';
+
+  final _gridCache = LruImageCache(maxEntries: 240, maxBytes: 16 * 1024 * 1024);
+  final _gridReads = <String, Future<Uint8List?>>{};
+
+  Uint8List? peekGridThumb(ExportedMediaItem item) => _gridCache[_cacheKeyFor(item)];
+
+  Future<Uint8List?> gridThumbnail(ExportedMediaItem item) {
+    final key = _cacheKeyFor(item);
+    final cached = _gridCache[key];
+    if (cached != null) return Future.value(cached);
+    return _gridReads.putIfAbsent(key, () async {
+      try {
+        final bytes = await CameraNativeBridge.savedThumbnail(item.mediaUri!);
+        if (bytes == null || bytes.isEmpty) return null;
+        _gridCache[key] = bytes;
+        return bytes;
+      } catch (_) {
+        // Older providers may only support the original file.
+        return null;
+      } finally {
+        _gridReads.remove(key);
+      }
+    });
+  }
+
+  void invalidatePreview(ExportedMediaItem item) {
+    final key = _cacheKeyFor(item);
+    _gridCache.remove(key);
+    _resolvedFileCache.remove(key);
+    _rawPreviewCache.remove(key);
+    _videoThumbCache.remove(key);
+  }
 
   /// 同步查询已解析且存在的本地文件。
   File? peekLocalFile(ExportedMediaItem item) {
@@ -185,6 +229,8 @@ class ExportHistoryManager extends ChangeNotifier {
         ..write(e.size)
         ..write(':')
         ..write(e.modifiedTime.millisecondsSinceEpoch)
+        ..write(':')
+        ..write(e.capturedAt?.millisecondsSinceEpoch)
         ..write(':')
         ..write(e.isOverwritten ? 1 : 0);
     }
@@ -279,9 +325,90 @@ class ExportHistoryManager extends ChangeNotifier {
     return s.toUpperCase().trim();
   }
 
+  static DateTime? parseCapturedAt(String raw) {
+    final key = captureDateSortKey(raw);
+    if (key == null) return null;
+    int part(int start) => int.parse(key.substring(start, start + 2));
+    return DateTime(int.parse(key.substring(0, 4)), part(4), part(6),
+        part(8), part(10), part(12));
+  }
+
+  static Future<DateTime?> readFileDate(File file, {bool? isVideo}) async {
+    final lower = file.path.toLowerCase();
+    final video = isVideo ?? (lower.endsWith('.mp4') || lower.endsWith('.mov'));
+    try {
+      final reader = await file.open();
+      try {
+        final fileLength = await reader.length();
+        Future<Uint8List> readRange(int offset, int length) async {
+          await reader.setPosition(offset);
+          return reader.read(length);
+        }
+        if (video) {
+          final rawDate = await VideoCaptureDate.read(
+            fileLength,
+            readRange,
+            () => true,
+          );
+          return parseCapturedAt(rawDate ?? '');
+        }
+        final exif = await CameraExif.read(fileLength, readRange, () => true);
+        return parseCapturedAt(exif?.date ?? '');
+      } finally {
+        await reader.close();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  // Images, Video and Files may all identify the same MediaStore row.
+  static String _mediaKey(String target) {
+    final uri = Uri.tryParse(target);
+    if (uri == null || uri.authority != 'media' || uri.pathSegments.length < 3) {
+      return target;
+    }
+    return 'media/' + uri.pathSegments.first + '/' + uri.pathSegments.last;
+  }
+
+  final _photoDates = <String,DateTime>{};
+  int _scan = 0;
+
+  Future<DateTime?> _resolveDate(ExportedMediaItem item, Map<String,DateTime> sources, int scan) async {
+    final key = _cacheKeyFor(item);
+    if (_photoDates.containsKey(key)) return _photoDates[key];
+    final target = item.mediaUri ?? item.file.path;
+    DateTime? date;
+    if (item.isRaw || item.isJpeg) {
+      if (target.startsWith('content://')) {
+        final exif = await CameraExif.read(item.size,
+          (offset, length) => CameraNativeBridge.savedMetadataBlock(target, offset, length),
+          () => scan == _scan);
+        date = parseCapturedAt(exif?.date ?? '');
+      } else {
+        date = await readFileDate(item.file, isVideo: false);
+      }
+    } else if (item.isVideo) {
+      if (target.startsWith('content://')) {
+        final rawDate = await VideoCaptureDate.read(
+          item.size,
+          (offset, length) =>
+              CameraNativeBridge.savedMetadataBlock(target, offset, length),
+          () => scan == _scan,
+        );
+        date = parseCapturedAt(rawDate ?? '');
+      } else {
+        date = await readFileDate(item.file, isVideo: true);
+      }
+    }
+    if (date != null) _photoDates[key] = date;
+    return date ?? sources[_mediaKey(target)] ?? item.capturedAt;
+  }
+
   /// 扫描手机系统相册与下载目录，刷新已导出列表。
   /// [silent] 为 true 或内存中已有数据时，后台静默比对差异，绝不显示转圈遮挡现有网格。
   Future<void> refresh({bool silent = false}) async {
+    final scan = ++_scan;
     final showSpinner = !silent && _exportedItems.isEmpty;
     final previousSig = _listSignature(_exportedItems);
     if (showSpinner) {
@@ -372,8 +499,11 @@ class ExportHistoryManager extends ChangeNotifier {
           final name = row['name'] as String;
           final uri = row['uri'] as String;
           final path = row['path'] as String?;
+          final taken = (row['taken'] as num?)?.toInt() ?? 0;
           foundItems.add(ExportedMediaItem(
             file: File(path?.isNotEmpty == true ? path! : uri),
+            capturedAt: taken > 0 && taken < 253402300800000
+                ? DateTime.fromMillisecondsSinceEpoch(taken) : null,
             fileName: name, baseName: _cleanBaseName(name), size: (row['size'] as num).toInt(),
             modifiedTime: DateTime.fromMillisecondsSinceEpoch((row['modified'] as num).toInt()),
             mediaUri: uri, isOverwritten: _overwrittenNames.contains(name.toUpperCase()),
@@ -383,10 +513,26 @@ class ExportHistoryManager extends ChangeNotifier {
       foundBaseNames.clear();
       foundBaseNames.addAll(foundItems.map((e) => e.baseName));
 
-      // 按修改时间降序 (最新的在最前)
-      foundItems.sort((a, b) => b.modifiedTime.compareTo(a.modifiedTime));
+      final sourceDates = <String,DateTime>{};
+      for (final entry in _sources.entries) {
+        final captured = parseCapturedAt(entry.key.split('|').last);
+        if (captured != null) sourceDates[_mediaKey(entry.value)] = captured;
+      }
+      for (var i = 0; i < foundItems.length; i++) {
+        if (scan != _scan) return;
+        final item = foundItems[i];
+        final date = await _resolveDate(item, sourceDates, scan);
+        if (date == null || date == item.capturedAt) continue;
+        foundItems[i] = ExportedMediaItem(
+          file: item.file, fileName: item.fileName, baseName: item.baseName,
+          size: item.size, modifiedTime: item.modifiedTime, capturedAt: date,
+          mediaUri: item.mediaUri, isOverwritten: item.isOverwritten,
+        );
+      }
+      foundItems.sort(ExportedMediaItem.newestFirst);
     } catch (_) {}
 
+    if (scan != _scan) return;
     final changed = _listSignature(foundItems) != previousSig;
     _exportedItems = foundItems;
     _exportedBaseNames.clear();
@@ -399,7 +545,7 @@ class ExportHistoryManager extends ChangeNotifier {
   }
 
   /// 当下载或导出单张新照片时快速注册。mediaUri 为 MediaStore 返回的 Uri/路径。
-  void registerExported(String fileName, [File? file, String? mediaUri]) {
+  void registerExported(String fileName, [File? file, String? mediaUri, DateTime? capturedAt]) {
     final base = _cleanBaseName(fileName);
     _exportedBaseNames.add(base);
     if (file != null && file.existsSync()) {
@@ -412,10 +558,12 @@ class ExportHistoryManager extends ChangeNotifier {
           baseName: base,
           size: stat.size,
           modifiedTime: stat.modified,
+          capturedAt: capturedAt,
           mediaUri: mediaUri,
           isOverwritten: _overwrittenNames.contains(fileName.toUpperCase()),
         ),
       );
+      _exportedItems.sort(ExportedMediaItem.newestFirst);
     }
     notifyListeners();
   }
@@ -433,6 +581,7 @@ class ExportHistoryManager extends ChangeNotifier {
         (mediaUri == null || e.mediaUri == mediaUri));
     if (index >= 0) {
       final old = _exportedItems[index];
+      invalidatePreview(old);
       _evictCachesForNameOrUri(key, old.mediaUri);
       final stat = file.existsSync() ? file.statSync() : null;
       _exportedItems[index] = ExportedMediaItem(
@@ -441,6 +590,7 @@ class ExportHistoryManager extends ChangeNotifier {
         baseName: old.baseName,
         size: stat?.size ?? old.size,
         modifiedTime: stat?.modified ?? DateTime.now(),
+        capturedAt: old.capturedAt,
         mediaUri: mediaUri ?? old.mediaUri,
         isOverwritten: true,
       );

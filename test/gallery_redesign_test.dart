@@ -1,10 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Endian;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:zync/core/settings/app_settings.dart';
+import 'package:zync/core/utils/raw_range_preview.dart';
 import 'package:zync/engine/transfer/download_manager.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
 import 'package:zync/engine/transfer/shoot_and_transfer.dart';
@@ -72,6 +76,119 @@ class _DatedDriver extends FakeDriver {
   Future<CameraStorageInfo?> getStorageInfo(int storageId) async => storageInfo;
 }
 
+// Two noncontiguous blocks, like a Z 30 NEF with its EXIF IFD after the preview.
+Uint8List _cameraHeader({Endian order = Endian.little}) {
+  final data = ByteData(40960);
+  void short(int pos, int value) => data.setUint16(pos, value, order);
+  void long(int pos, int value) => data.setUint32(pos, value, order);
+  void field(int pos, int tag, int type, int count, int value) {
+    short(pos, tag);
+    short(pos + 2, type);
+    long(pos + 4, count);
+    if (type == 3) {
+      short(pos + 8, value);
+    } else {
+      long(pos + 8, value);
+    }
+  }
+
+  short(0, order == Endian.little ? 0x4949 : 0x4d4d);
+  short(2, 42);
+  long(4, 8);
+  short(8, 2);
+  field(10, 0x0132, 2, 20, 100);
+  field(22, 0x8769, 4, 1, 33388);
+  short(33388, 3);
+  field(33390, 0x9003, 2, 20, 33892);
+  field(33402, 0x8827, 3, 1, 200);
+  field(33414, 0x829a, 5, 1, 33876);
+  long(33876, 10);
+  long(33880, 200);
+  return data.buffer.asUint8List()
+    ..setRange(100, 119, '2025:01:01 00:00:00'.codeUnits)
+    ..setRange(33892, 33911, '2026:12:24 19:52:24'.codeUnits);
+}
+
+class _MetadataCamera extends _DatedDriver {
+  _MetadataCamera({this.gate})
+    : super(
+        items: [
+          CameraFileItem(
+            handle: 668,
+            storageId: 1,
+            format: 0xb101,
+            size: 40960,
+            fileName: 'DSC_0668.NEF',
+            captureDate: '',
+          ),
+          CameraFileItem(
+            handle: 669,
+            storageId: 1,
+            format: 0x3801,
+            size: 40960,
+            fileName: 'DSC_0669.JPG',
+            captureDate: '20261223T190001',
+          ),
+        ],
+      );
+  final Completer<void>? gate;
+  final requests = <int>[];
+  final data = _cameraHeader();
+  @override
+  Future<Uint8List> downloadPartialObject(
+    int handle,
+    int offset,
+    int maxBytes,
+  ) async {
+    if (handle != 668) return Uint8List(0);
+    requests.add(offset);
+    await gate?.future;
+    return Uint8List.sublistView(data, offset, offset + maxBytes);
+  }
+}
+
+class _QueueProbe extends DownloadManager {
+  _QueueProbe(CameraDriver driver) : super(driver: driver);
+  int added = 0;
+  @override
+  int enqueueAll(List<CameraFileItem> files) {
+    added = files.length;
+    notifyListeners();
+    return added;
+  }
+
+  @override
+  int get totalCount => added;
+  @override
+  int get pendingCount => added;
+}
+
+Future<void> _openGallery(WidgetTester tester, _MetadataCamera driver) async {
+  tester.view.physicalSize = const Size(400, 860);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  final downloads = _QueueProbe(driver);
+  final shoot = ShootAndTransferController(
+    driver: driver,
+    downloadManager: downloads,
+  );
+  addTearDown(() {
+    shoot.dispose();
+    downloads.dispose();
+  });
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ZyncTheme.lightTheme,
+      home: GalleryScreen(
+        driver: driver,
+        downloadManager: downloads,
+        shootAndTransferController: shoot,
+      ),
+    ),
+  );
+  await _flushTimers(tester);
+}
+
 Future<void> _flushTimers(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -110,6 +227,103 @@ void main() {
     try {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     } catch (_) {}
+  });
+
+  test('JPEG APP1 and TIFF read EXIF pointers, keep seconds, and reject corrupt offsets', () async {
+    for (final order in [Endian.little, Endian.big]) {
+      final tiff = _cameraHeader(order: order);
+      final length = tiff.length + 8;
+      final jpeg = Uint8List.fromList([
+        0xff,
+        0xd8,
+        0xff,
+        0xe0,
+        0,
+        2,
+        0xff,
+        0xe1,
+        length >> 8,
+        length & 255,
+        ...'Exif'.codeUnits,
+        0,
+        0,
+        ...tiff,
+        0xff,
+        0xd9,
+      ]);
+      final data = await CameraExif.fromBytes(jpeg);
+      expect(data?.date, '2026:12:24 19:52:24');
+      expect(data?.metadata.iso, 'ISO 200');
+      expect(data?.metadata.shutterSpeed, '1/20s');
+      tiff.fillRange(30, 34, 255);
+      expect((await CameraExif.fromBytes(tiff))?.date, '2025:01:01 00:00:00');
+      expect(
+        await CameraExif.fromBytes(Uint8List.sublistView(jpeg, 0, 20)),
+        isNull,
+      );
+    }
+  });
+
+  testWidgets('相机旧缓存中的未知日期由分段 EXIF 补回并按日重排，下载标识保持原值', (tester) async {
+    final driver = _MetadataCamera();
+    final cache = File(directory.path + '/gallery_cache/camera_list_all.json');
+    cache.parent.createSync();
+    cache.writeAsStringSync(jsonEncode(driver.items));
+    await _openGallery(tester, driver);
+    expect(driver.requests, [0, 32768]);
+    expect(find.text('未知日期'), findsNothing);
+    expect(
+      tester.getTopLeft(find.textContaining('12月24日')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('12月23日')).dy),
+    );
+    final saved = (jsonDecode(cache.readAsStringSync()) as List)
+        .map((v) => CameraFileItem.fromJson(v))
+        .firstWhere((i) => i.handle == 668);
+    expect(saved.captureDate, '');
+    expect(saved.effectiveCaptureDate, '2026:12:24 19:52:24');
+    final pair = CameraMediaGroup(
+      baseName: 'pair',
+      jpegItem: driver.items.first,
+      rawItem: saved,
+    );
+    expect(pair.captureDate, saved.effectiveCaptureDate);
+  });
+
+  testWidgets('打开详情后补齐迟到的曝光参数', (tester) async {
+    final gate = Completer<void>();
+    final driver = _MetadataCamera(gate: gate);
+    await _openGallery(tester, driver);
+    await tester.tap(find.byKey(const ValueKey('DSC_0668')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byIcon(Icons.center_focus_strong_outlined), findsNothing);
+    await tester.tap(find.byIcon(Icons.info_outline).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    gate.complete();
+    await _flushTimers(tester);
+    expect(find.text('1/20s'), findsOneWidget);
+    expect(find.text('200'), findsOneWidget);
+    expect(find.text('2026.12.24 19:52'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('入队后数量从同步按钮飞向传输中心', (tester) async {
+    AppSettings.instance.askFormat = false;
+    await _openGallery(tester, _MetadataCamera());
+    await tester.longPress(find.byKey(const ValueKey('DSC_0669')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(ElevatedButton).first);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final start = tester.getCenter(find.text('+1'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.getCenter(find.text('+1')).dy, lessThan(start.dy));
+    expect(find.textContaining('已加入传输队列'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('+1'), findsNothing);
+    expect(find.byIcon(Icons.cloud_download_outlined), findsOneWidget);
   });
 
   testWidgets('缩略图缓存淘汰与刷新重试不会留下永久空白', (tester) async {
@@ -341,6 +555,82 @@ void main() {
 
     expect(find.byType(LinearProgressIndicator), findsNothing);
     await _flushTimers(tester);
+  });
+
+  testWidgets('已导出按 EXIF 和媒体拍摄日分组，清理大图临时文件后仍显示缩略图', (tester) async {
+    final bytes = _pngBytes();
+    final header = _cameraHeader();
+    final copy = File(directory.path + '/viewer.tmp')..writeAsBytesSync(bytes);
+    final exported = DateTime(2026, 12, 27).millisecondsSinceEpoch;
+    const uri = 'content://media/external/images/media/5867';
+    mockSavedMedia = [
+      {
+        'uri': uri,
+        'name': 'DSC_0668.JPG',
+        'size': header.length,
+        'modified': exported,
+        'taken': exported,
+      },
+      {
+        'uri': uri + '1',
+        'name': 'DSC_0600.JPG',
+        'size': bytes.length,
+        'modified': exported,
+        'taken': DateTime(2026, 12, 13).millisecondsSinceEpoch,
+      },
+    ];
+    var copies = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(native, (call) async {
+          switch (call.method) {
+            case 'listSavedMedia':
+              return mockSavedMedia;
+            case 'savedMetadataBlock':
+              if (call.arguments['uri'] != uri) return null;
+              final start = call.arguments['offset'] as int;
+              return Uint8List.sublistView(
+                header,
+                start,
+                start + (call.arguments['length'] as int),
+              );
+            case 'savedThumbnail':
+              return bytes;
+            case 'materializeMedia':
+              copies++;
+              return copy.path;
+            default:
+              return null;
+          }
+        });
+    await tester.runAsync(() => ExportHistoryManager().refresh());
+    await _openGallery(
+      tester,
+      _MetadataCamera()..state = CameraConnectionState.disconnected,
+    );
+    expect(copies, 0);
+    expect(find.textContaining('12月27日'), findsNothing);
+    expect(
+      tester.getTopLeft(find.textContaining('12月24日')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('12月13日')).dy),
+    );
+    final card = find.byKey(const ValueKey('exported_DSC_0668.JPG'));
+    await tester.tap(card);
+    await _flushTimers(tester);
+    expect(find.byType(FullScreenLocalImageViewer), findsOneWidget);
+    expect(find.byIcon(Icons.center_focus_strong_outlined), findsNothing);
+    expect(find.text('原片 100%'), findsNothing);
+    expect(copies, greaterThan(0));
+    copy.deleteSync();
+    PaintingBinding.instance.imageCache.clear();
+    await tester.tap(find.byIcon(Icons.close).first);
+    await _flushTimers(tester);
+    expect(card, findsOneWidget);
+    expect(find.byIcon(Icons.broken_image), findsNothing);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    expect(
+      find.descendant(of: card, matching: find.byType(Image)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('已导出相册：按日期倒序分组、隐藏文件名与大小及重复角标', (tester) async {

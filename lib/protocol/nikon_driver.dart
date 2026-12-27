@@ -6,6 +6,7 @@ import '../core/settings/app_settings.dart';
 import '../core/utils/app_log_manager.dart';
 import '../core/utils/byte_buffer_ext.dart';
 import '../core/utils/camera_error_mapper.dart';
+import '../core/utils/capture_date.dart';
 import '../engine/capture/camera_folder_controller.dart';
 import '../engine/capture/camera_hdr_controller.dart';
 import '../engine/capture/movie_recording_controller.dart';
@@ -1472,7 +1473,7 @@ class NikonDriver
 
         final reader = PtpByteReader(data.sublist(52));
         final fileName = reader.readPtpString();
-        final captureDate = reader.readPtpString();
+        final captureDate = reader.remaining > 0 ? reader.readPtpString() : '';
 
         return CameraFileItem(
           handle: handle,
@@ -1587,9 +1588,12 @@ class NikonDriver
           case 0xDC07: // ObjectFileName
             if (strVal != null && strVal.isNotEmpty) fileName = strVal;
           case 0xDC08: // DateCreated
-            if (strVal != null && strVal.isNotEmpty) captureDate = strVal;
+            if (strVal != null && captureDateSortKey(strVal) != null) {
+              captureDate = strVal;
+            }
           case 0xDC09: // DateModified
-            if (captureDate.isEmpty && strVal != null && strVal.isNotEmpty) {
+            if (captureDate.isEmpty && strVal != null &&
+                captureDateSortKey(strVal) != null) {
               captureDate = strVal;
             }
           case 0xDC87: // Width
@@ -1664,9 +1668,14 @@ class NikonDriver
     }
 
     String captureDate = '';
-    final dateData = await readProp(0xDC08) ?? await readProp(0xDC09);
-    if (dateData != null && dateData.isNotEmpty) {
-      captureDate = PtpByteReader(dateData).readPtpString();
+    for (final code in const [0xDC08, 0xDC09]) {
+      final data = await readProp(code);
+      if (data == null || data.isEmpty) continue;
+      final value = PtpByteReader(data).readPtpString();
+      if (captureDateSortKey(value) != null) {
+        captureDate = value;
+        break;
+      }
     }
 
     final storageData = await readProp(0xDC01);

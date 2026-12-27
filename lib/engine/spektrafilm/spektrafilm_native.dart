@@ -109,6 +109,8 @@ class SpektrafilmNative {
     required SpektrafilmSettings settings,
   }) async {
     if (!settings.isActive || width <= 0 || height <= 0) return null;
+    if (rgba.length != width * height * 4) return null;
+    if (settings.intensity <= 0) return rgba;
     try {
       final directory =
           debugDataDirectory ?? _dataDirectory ?? await ensureData();
@@ -127,18 +129,7 @@ class SpektrafilmNative {
           )
           .timeout(const Duration(seconds: 45));
       if (result == null || result.length < width * height * 4) return null;
-      if (settings.intensity >= 0.999) return result;
-      final blended = Uint8List.fromList(result);
-      final keep = 1.0 - settings.intensity;
-      for (var i = 0; i < width * height; i++) {
-        final o = i * 4;
-        for (var c = 0; c < 3; c++) {
-          blended[o + c] = (rgba[o + c] * keep + result[o + c] * settings.intensity)
-              .round()
-              .clamp(0, 255);
-        }
-      }
-      return blended;
+      return result;
     } catch (_) {
       return null;
     }

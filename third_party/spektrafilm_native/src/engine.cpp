@@ -158,7 +158,7 @@ float normalRandom(uint32_t seed) {
     const float u2 = uniform01(seed ^ 0x9e3779b9u);
     return std::sqrt(-2.0f * std::log(u1)) * std::cos(6.2831853f * u2);
 }
-int poissonRandom(float lambda, uint32_t seed) {
+float poissonRandom(float lambda, uint32_t seed) {
     if (lambda <= 0) return 0;
     if (lambda < 30.0f) {
         const float limit = std::exp(-lambda);
@@ -170,35 +170,8 @@ int poissonRandom(float lambda, uint32_t seed) {
         } while (p > limit && k < 1024);
         return k - 1;
     }
-    return std::max(0, static_cast<int>(std::lround(lambda + std::sqrt(lambda) * normalRandom(seed))));
+    return std::max(0.f, std::round(lambda + std::sqrt(lambda) * normalRandom(seed)));
 }
-int binomialRandom(int n, float p, uint32_t seed) {
-    if (n <= 0 || p <= 0) return 0;
-    if (p >= 1) return n;
-    if (n < 25) {
-        int count = 0;
-        for (int k = 0; k < n; ++k) {
-            if (uniform01(seed + static_cast<uint32_t>(k) * 0x85ebca6bu) < p) ++count;
-        }
-        return count;
-    }
-    const float mean = n * p;
-    const float variance = n * p * (1 - p);
-    if (variance > 10.0f) {
-        return std::clamp(static_cast<int>(std::lround(mean + std::sqrt(variance) * normalRandom(seed))), 0, n);
-    }
-    float u = uniform01(seed);
-    float cdf = 0;
-    float prob = std::pow(1 - p, static_cast<float>(n));
-    int k = 0;
-    while (cdf < u && k <= n) {
-        cdf += prob;
-        if (k < n) prob *= (static_cast<float>(n - k) / (k + 1)) * (p / (1 - p));
-        ++k;
-    }
-    return std::max(0, k - 1);
-}
-
 Vec3 interpCurves(const Vec3& logExposure, const std::vector<float>& x,
                   const std::vector<float>& curves, float gamma = 1.0f) {
     Vec3 out;
@@ -304,6 +277,90 @@ std::vector<float> curvesBeforeCouplers(const Profile& film,
     return corrected;
 }
 
+// Spektrafilm model/diffusion.py. The family index matches FilmDiffusion.
+struct DiffusionProfile {
+    float radius[3]; // Core, halo and bloom in micrometres.
+    float weight[3];
+    float alpha, warmth, gain;
+};
+constexpr DiffusionProfile kDiffusion[] = {
+    {{10, 50, 260}, {0.60f, 0.30f, 0.10f}, 3.2f, 0.f, 0.65f},
+    {{16, 95, 380}, {0.40f, 0.47f, 0.13f}, 3.5f, 0.65f, 0.75f},
+    {{14, 150, 650}, {0.28f, 0.42f, 0.30f}, 2.9f, 0.40f, 1.05f},
+    {{20, 200, 1000}, {0.22f, 0.30f, 0.48f}, 2.5f, 0.85f, 1.f},
+};
+
+// Broad exponential tails use area-averaged levels. Keep the downsampling
+// grid aligned with the full frame, including the overlap on adjacent tiles.
+void scatterPlane(const std::vector<float>& src, std::vector<float>& dst,
+                  int width, int height, float radius, float weight) {
+    int step = 1;
+    while (radius / step > 4 && step < 32) step *= 2;
+    const int w = (width + step - 1) / step, h = (height + step - 1) / step;
+    std::vector<float> small(static_cast<size_t>(w) * h);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const int x1 = std::min(width, (x + 1) * step);
+            const int y1 = std::min(height, (y + 1) * step);
+            float sum = 0;
+            for (int j = y * step; j < y1; ++j)
+                for (int i = x * step; i < x1; ++i) sum += src[j * width + i];
+            small[y * w + x] = sum / ((x1 - x * step) * (y1 - y * step));
+        }
+    }
+    exponentialPlane(small, w, h, radius / step);
+    const float normalized = weight / 0.9999f; // Sum of the three Gaussian fit weights.
+    for (int y = 0; y < height; ++y) {
+        const float v = std::max(0.f, (y + 0.5f) / step - 0.5f);
+        const int y0 = static_cast<int>(v), y1 = std::min(y0 + 1, h - 1);
+        for (int x = 0; x < width; ++x) {
+            const float u = std::max(0.f, (x + 0.5f) / step - 0.5f);
+            const int x0 = static_cast<int>(u), x1 = std::min(x0 + 1, w - 1);
+            auto row = [&](int j) {
+                const float a = small[j * w + x0];
+                return a + (u - x0) * (small[j * w + x1] - a);
+            };
+            const float a = row(y0);
+            dst[y * width + x] += normalized * (a + (v - y0) * (row(y1) - a));
+        }
+    }
+}
+
+void applyDiffusion(Image& image, int family, float strength, float pixelSizeUm) {
+    if (strength <= 0) return;
+    const auto& profile = kDiffusion[std::clamp(family, 0, 3)];
+    constexpr float stops[] = {0.1f, 0.2f, 0.35f, 0.55f, 0.75f};
+    const float p = std::clamp(std::log2(strength) + 3, 0.f, 4.f);
+    const int lo = std::min(3, static_cast<int>(p));
+    const float scatter = profile.gain * (stops[lo] + (stops[lo + 1] - stops[lo]) * (p - lo));
+    constexpr float warmth[] = {1.30f, 0.15f, -1.45f};
+    std::vector<float> src(image.rgb.size() / 3), dst(src.size());
+    for (int c = 0; c < 3; ++c) {
+        for (size_t i = 0; i < src.size(); ++i) src[i] = image.rgb[i * 3 + c];
+        std::fill(dst.begin(), dst.end(), 0.f);
+        for (int group = 0; group < 3; ++group) {
+            const int count = group + 2;
+            const float spread = 1.5f + 0.5f * group;
+            float radius[4], weight[4], total = 0;
+            for (int j = 0; j < count; ++j) {
+                const float t = 2.f * j / (count - 1) - 1.f;
+                radius[j] = profile.radius[group] * std::pow(spread, t) / pixelSizeUm;
+                weight[j] = 1;
+                if (group == 1) weight[j] = std::max(0.f, 1 + t * profile.warmth * warmth[c]);
+                if (group == 2) weight[j] = std::pow(radius[j], 2 - profile.alpha);
+                total += weight[j];
+            }
+            for (int j = 0; j < count; ++j) {
+                if (weight[j] == 0) continue;
+                scatterPlane(src, dst, image.width, image.height, radius[j],
+                             profile.weight[group] * weight[j] / total);
+            }
+        }
+        for (size_t i = 0; i < src.size(); ++i)
+            image.rgb[3 * i + c] = src[i] + scatter * (dst[i] - src[i]);
+    }
+}
+
 void applyHalation(Image& raw, const Profile& film, const Settings& settings,
                    float pixelSizeUm) {
     if (!settings.halation || settings.halationAmount <= 0) return;
@@ -361,52 +418,98 @@ void applyHalation(Image& raw, const Profile& film, const Settings& settings,
     }
 }
 
+uint32_t pixelSeed(const Settings& s, int x, int y, uint32_t stream) {
+    const auto gx = static_cast<uint32_t>(x + s.grainOffsetX);
+    const auto gy = static_cast<uint32_t>(y + s.grainOffsetY);
+    return s.seed ^ (gx * 73856093u) ^ (gy * 19349663u) ^ (stream * 83492791u);
+}
+
+// Invert the measured CMY curve once per channel. Positive films have
+// descending density. Each entry stores the three emulsion contributions.
+struct LayerCurves {
+    static constexpr int steps = 2048;
+    std::vector<Vec3> samples = std::vector<Vec3>(steps + 1);
+    Vec3 maxima;
+    float scale;
+
+    LayerCurves(const Profile& film, const std::vector<float>& curves, int c) {
+        const size_t n = film.logExposure.size();
+        const bool reverse = film.type == "positive";
+        auto index = [&](size_t i) { return reverse ? n - 1 - i : i; };
+        auto density = [&](size_t i) { return curves[3 * index(i) + c]; };
+        const float peak = std::max(density(n - 1), 1e-6f);
+        scale = steps / peak;
+        if (film.densityCurvesLayers.size() != n * 9) {
+            maxima.g = peak;
+            for (int i = 0; i <= steps; ++i) samples[i].g = i / scale;
+            return;
+        }
+        size_t hi = 1;
+        for (int i = 0; i <= steps; ++i) {
+            const float d = i / scale;
+            while (hi + 1 < n && density(hi) < d) ++hi;
+            const float span = density(hi) - density(hi - 1);
+            const float t = span > 0 ? std::clamp((d - density(hi - 1)) / span, 0.f, 1.f) : 0.f;
+            for (int layer = 0; layer < 3; ++layer) {
+                auto value = [&](size_t j) {
+                    return film.densityCurvesLayers[index(j) * 9 + layer * 3 + c];
+                };
+                samples[i][layer] = value(hi - 1) * (1 - t) + value(hi) * t;
+                maxima[layer] = std::max(maxima[layer], samples[i][layer]);
+            }
+        }
+    }
+
+    float sample(float density, int layer) const {
+        const float p = std::clamp(density * scale, 0.f, static_cast<float>(steps));
+        const int i = std::min(static_cast<int>(p), steps - 1);
+        return samples[i][layer] + (p - i) * (samples[i + 1][layer] - samples[i][layer]);
+    }
+};
+
 void applyGrain(Image& density, const Profile& film, const Settings& settings,
                 float pixelSizeUm, const std::vector<float>& curves) {
     if (!settings.grain || settings.grainStrength <= 0) return;
-    const size_t n = film.logExposure.size();
-    float densityMax[3] = {0, 0, 0};
-    for (size_t i = 0; i < n; ++i)
-        for (int c = 0; c < 3; ++c) densityMax[c] = std::max(densityMax[c], curves[i * 3 + c]);
-    const float densityMin[3] = {0.03f, 0.03f, 0.03f};
-    const float particleScale[3] = {1.6f, 1.6f, 3.2f};
-    const float uniformity[3] = {0.97f, 0.99f, 0.97f};
-    const float pixelArea = pixelSizeUm * pixelSizeUm;
-    float particles[3];
+    constexpr float particleScale[] = {1.6f, 1.6f, 3.2f};
+    constexpr float layerScale[] = {2.f, 1.f, 0.5f};
+    constexpr float uniformity[] = {0.97f, 0.99f, 0.97f};
+    const int w = density.width, h = density.height;
+    std::vector<float> plane(static_cast<size_t>(w) * h);
+    std::vector<float> accumulated(plane.size());
     for (int c = 0; c < 3; ++c) {
-        particles[c] = pixelArea / std::max(settings.particleAreaUm2 * particleScale[c], 1e-4f);
-    }
-    const float odParticle[3] = {
-        (densityMax[0] + densityMin[0]) / std::max(particles[0], 1.0f),
-        (densityMax[1] + densityMin[1]) / std::max(particles[1], 1.0f),
-        (densityMax[2] + densityMin[2]) / std::max(particles[2], 1.0f),
-    };
-    parallelFor(density.height, [&](int y) {
-        for (int x = 0; x < density.width; ++x) {
-            Vec3& d = density.at(x, y);
-            for (int c = 0; c < 3; ++c) {
-                const float maxTotal = densityMax[c] + densityMin[c];
-                const float probability = std::clamp((d[c] + densityMin[c]) / std::max(maxTotal, 1e-5f), 1e-6f, 1.0f - 1e-6f);
-                const float saturation = 1.0f - probability * uniformity[c] * (1.0f - 1e-6f);
-                const int gx = x + settings.grainOffsetX;
-                const int gy = y + settings.grainOffsetY;
-                const uint32_t seed = settings.seed
-                    ^ static_cast<uint32_t>(gx * 73856093)
-                    ^ static_cast<uint32_t>(gy * 19349663)
-                    ^ static_cast<uint32_t>(c * 83492791);
-                const int seeds = poissonRandom(particles[c] / std::max(saturation, 1e-6f), seed);
-                const int developed = binomialRandom(seeds, probability, seed ^ 0x5bd1e995u);
-                const float grain = static_cast<float>(developed) * odParticle[c] * saturation;
-                const float value = grain - densityMin[c];
-                d[c] += (value - d[c]) * settings.grainStrength;
-            }
+        const LayerCurves layers(film, curves, c);
+        const float total = layers.maxima.r + layers.maxima.g + layers.maxima.b;
+        if (total <= 0) continue;
+        std::fill(accumulated.begin(), accumulated.end(), 0.f);
+        for (int layer = 0; layer < 3; ++layer) {
+            const float fraction = layers.maxima[layer] / total;
+            if (fraction <= 1e-7f) continue;
+            const float base = 0.03f * fraction;
+            const float maximum = layers.maxima[layer] + base;
+            const float area = settings.particleAreaUm2 * particleScale[c] * layerScale[layer];
+            const float particles = pixelSizeUm * pixelSizeUm * fraction / std::max(area, 1e-4f);
+            const float od = maximum / particles;
+            parallelFor(h, [&](int y) {
+                for (int x = 0; x < w; ++x) {
+                    const size_t i = static_cast<size_t>(y) * w + x;
+                    const float d = layers.sample(density.rgb[3 * i + c], layer);
+                    const float p = std::clamp((d + base) / maximum, 1e-6f, 1.f - 1e-6f);
+                    const float saturation = 1.f - p * uniformity[c] * (1.f - 1e-6f);
+                    // Thinning Poisson seeds by binomial development gives
+                    // another Poisson variable with mean lambda * p.
+                    const auto seed = pixelSeed(settings, x, y, 3 * layer + c);
+                    plane[i] = poissonRandom(particles * p / saturation, seed) * od * saturation;
+                }
+            });
+            const float sigma = std::sqrt(od);
+            if (sigma > 0.15f) blurPlane(plane, w, h, sigma);
+            for (size_t i = 0; i < plane.size(); ++i) accumulated[i] += plane[i];
         }
-    });
-    for (int c = 0; c < 3; ++c) {
-        std::vector<float> plane(static_cast<size_t>(density.width) * density.height);
-        for (size_t i = 0; i < plane.size(); ++i) plane[i] = density.rgb[i * 3 + c];
-        blurPlane(plane, density.width, density.height, 0.65f);
-        for (size_t i = 0; i < plane.size(); ++i) density.rgb[i * 3 + c] = plane[i];
+        blurPlane(accumulated, w, h, 0.65f);
+        for (size_t i = 0; i < plane.size(); ++i) {
+            float& value = density.rgb[3 * i + c];
+            value += (accumulated[i] - 0.03f - value) * settings.grainStrength;
+        }
     }
 }
 
@@ -507,7 +610,7 @@ Vec3 Engine::srgbToProPhoto(const Vec3& rgb) {
     };
     const Vec3 linear = srgbToLinear(rgb);
     const Vec3 xyz65 = multiply(kSrgbToXyz, linear);
-    const auto adapt = bradford(kD65White, kD50White);
+    static const auto adapt = bradford(kD65White, kD50White);
     return multiply(kXyzD50ToProPhoto, multiply(adapt.data(), xyz65));
 }
 
@@ -728,6 +831,7 @@ Image Engine::exposeFilm(const Image& input, const Settings& settings, const Pro
     const float pixelSizeUm = settings.pixelSizeUm > 0
         ? settings.pixelSizeUm
         : 35000.0f / static_cast<float>(std::max(input.width, input.height));
+    applyDiffusion(logExposure, settings.diffusionFamily, settings.cameraDiffusion, pixelSizeUm);
     applyHalation(logExposure, film, settings, pixelSizeUm);
     for (float& value : logExposure.rgb)
         value = std::log10(std::max(value, 1e-10f));
@@ -940,6 +1044,20 @@ Image Engine::printDensity(const Image& filmDensity, const Settings& settings,
 #else
             const Vec3 logRaw = lut.sample(filmDensity.at(x, y));
 #endif
+            printDensityImage.at(x, y) = logRaw;
+        }
+    });
+    if (settings.enlargerDiffusion > 0) {
+        const float pixelSize = settings.pixelSizeUm > 0 ? settings.pixelSizeUm
+            : 35000.f / std::max(filmDensity.width, filmDensity.height);
+        for (float& v : printDensityImage.rgb) v = std::pow(10.f, v);
+        applyDiffusion(printDensityImage, settings.diffusionFamily, settings.enlargerDiffusion, pixelSize);
+        for (float& v : printDensityImage.rgb) v = std::log10(std::max(v, 1e-10f));
+    }
+    const float exposure = settings.printExposureEv * std::log10(2.f);
+    parallelFor(filmDensity.height, [&](int y) {
+        for (int x = 0; x < filmDensity.width; ++x) {
+            const Vec3 logRaw = printDensityImage.at(x, y);
             Vec3 value;
             for (int c = 0; c < 3; ++c) {
                 const auto& centers = paper.curveModel.centers[c];
@@ -947,7 +1065,7 @@ Image Engine::printDensity(const Image& filmDensity, const Settings& settings,
                 const auto& sigmas = paper.curveModel.sigmas[c];
                 float total = 0;
                 for (size_t i = 0; i < centers.size(); ++i) {
-                    const float z = (logRaw[c] - centers[i]) / std::max(sigmas[i], 0.05f);
+                    const float z = (logRaw[c] + exposure - centers[i]) / std::max(sigmas[i], 0.05f);
                     total += amps[i] * normalCdf(positive ? -z : z);
                 }
                 value[c] = total;
@@ -1022,7 +1140,7 @@ Image Engine::scan(const Image& density, const Settings& settings,
                         d[c] = minimum[c] + (maximum[c] - minimum[c]) * step / 32.0f;
                     }
                     const Vec3 xyz = densityToXyz(d, source);
-                    for (int c = 0; c < 3; ++c) lut.at(x, y, z, c) = xyz[c];
+                    for (int c = 0; c < 3; ++c) lut.at(x, y, z, c) = std::log10(std::max(xyz[c], 0.f) + 1e-10f);
                 }
             }
         }
@@ -1042,19 +1160,45 @@ Image Engine::scan(const Image& density, const Settings& settings,
     const float whiteArray[3] = {white.r / whiteY, 1.0f, white.b / whiteY};
     const auto adapt = bradford(whiteArray, kD65White);
 
+    // Paper reflection is additive in XYZ under the viewing illuminant.
+    std::vector<float> glare;
+    if (!settings.scanFilm && settings.glarePercent > 0) {
+        glare.resize(static_cast<size_t>(density.width) * density.height);
+        const float variance = std::log1p(0.7f * 0.7f);
+        const float sigma = std::sqrt(variance);
+        parallelFor(density.height, [&](int y) {
+            for (int x = 0; x < density.width; ++x) {
+                const float noise = normalRandom(pixelSeed(settings, x, y, 10));
+                glare[static_cast<size_t>(y) * density.width + x] =
+                    settings.glarePercent * 0.01f * std::exp(sigma * noise - 0.5f * variance);
+            }
+        });
+        blurPlane(glare, density.width, density.height, 0.5f);
+    }
     Image out(density.width, density.height);
     parallelFor(density.height, [&](int y) {
         for (int x = 0; x < density.width; ++x) {
 #ifdef SPEKTRA_DIRECT
-            const Vec3 xyz = densityToXyz(density.at(x, y), source);
+            Vec3 xyz = densityToXyz(density.at(x, y), source);
 #else
-            const Vec3 xyz = lut.sample(density.at(x, y));
+            Vec3 xyz = lut.sample(density.at(x, y));
+            for (int c = 0; c < 3; ++c) xyz[c] = std::pow(10.f, xyz[c]);
 #endif
+            if (!glare.empty()) {
+                const float value = glare[static_cast<size_t>(y) * density.width + x];
+                for (int c = 0; c < 3; ++c) xyz[c] += value * whiteArray[c];
+            }
             Vec3 rgb = multiply(kXyzD65ToSrgb, multiply(adapt.data(), xyz));
-            rgb = compressOutput(rgb);
-            out.at(x, y) = {linearToSrgb(rgb.r), linearToSrgb(rgb.g), linearToSrgb(rgb.b)};
+            out.at(x, y) = compressOutput(rgb);
         }
     });
+    if (settings.unsharpAmount > 0) {
+        Image soft = out;
+        gaussian(soft, 0.7f);
+        for (size_t i = 0; i < out.rgb.size(); ++i)
+            out.rgb[i] += settings.unsharpAmount * (out.rgb[i] - soft.rgb[i]);
+    }
+    for (float& value : out.rgb) value = linearToSrgb(value);
     return out;
 }
 
@@ -1097,14 +1241,26 @@ Vec3 Engine::compressOutput(const Vec3& rgb) const {
 
 Image Engine::render(const Image& linearProPhoto, const Settings& settings) const {
     const Profile& film = profile(settings.stockId);
-    Image exposed = exposeFilm(linearProPhoto, settings, film);
-    Image developed = developFilm(exposed, settings, film);
-    if (settings.scanFilm) return scan(developed, settings, film);
-    // Direct scan uses a mode id, not a paper profile, so resolve the paper
-    // only for the printing path.
-    const Profile& paper = profile(settings.paperId);
-    Image printed = printDensity(developed, settings, film, paper);
-    return scan(printed, settings, paper);
+    auto simulate = [&]() {
+        Image developed = developFilm(exposeFilm(linearProPhoto, settings, film), settings, film);
+        if (settings.scanFilm) return scan(developed, settings, film);
+        const Profile& paper = profile(settings.paperId);
+        return scan(printDensity(developed, settings, film, paper), settings, paper);
+    };
+    const float mix = std::clamp(settings.intensity, 0.f, 1.f);
+    Image result = mix > 0 ? simulate() : Image(linearProPhoto.width, linearProPhoto.height);
+    if (mix == 1) return result;
+    static const auto adapt = bradford(kD50White, kD65White);
+    parallelFor(result.height, [&](int y) {
+        for (int x = 0; x < result.width; ++x) {
+            const Vec3 xyz = proPhotoToXyz(linearProPhoto.at(x, y));
+            const Vec3 original = xyzToSrgb(multiply(adapt.data(), xyz));
+            Vec3& output = result.at(x, y);
+            for (int c = 0; c < 3; ++c)
+                output[c] = (1 - mix) * linearToSrgb(original[c]) + mix * output[c];
+        }
+    });
+    return result;
 }
 
 } // namespace spektrafilm

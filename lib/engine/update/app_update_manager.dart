@@ -94,8 +94,8 @@ class AppReleaseInfo {
 class AppUpdateManager {
   AppUpdateManager._();
 
-  static String currentVersion = '3.5.1';
-  static int currentVersionCode = 31;
+  static String currentVersion = '3.6.0';
+  static int currentVersionCode = 32;
 
   static const String githubApiUrl =
       'https://api.github.com/repos/sa1to-asuka/Zync/releases/latest';

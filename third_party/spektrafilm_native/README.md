@@ -50,16 +50,19 @@ JPEG previews still go through the sRGB entry point.
 
 ## Known deviations
 
-- Grain uses the single-layer particle model. The upstream optional
-  three-sublayer dye-cloud grain is not ported yet.
-- Output gamut compression approximates the upstream CAM16-UCS chroma and
-  lightness compression with a perceptual highlight roll-off. In-gamut
-  colors are unchanged.
-- Camera / enlarger diffusion filters and print glare are not applied.
+- Grain interpolates three measured sublayers per channel and uses Poisson
+  thinning with a normal approximation at high counts. Global pixel coordinates
+  seed grain and paper glare. Random samples differ from Python's generator.
+- Camera and enlarger diffusion use the upstream four families and scatter
+  stops with multiscale Gaussian fits to the exponential tails. Tiled rendering
+  limits the overlap to 192 pixels with diffusion enabled. Wide bloom may differ
+  from the full-frame reference near tile edges.
+- Paper glare is added in XYZ. Scan sharpening is applied in linear RGB before
+  encoding. Direct scans skip all paper controls.
 - Auto exposure is off by default; exposure is user controlled.
 - The print and scanner stages use 33³ LUTs instead of direct 81-band
-  evaluation. Reference tests keep the error below 1e-3 in RGB for the
-  calibrated gray ramp.
+  evaluation. The scanner interpolates log XYZ. The four calibrated gray
+  samples differ from the reference by less than 0.002 per RGB channel.
 
 ## Data
 
@@ -91,9 +94,10 @@ negative-scan mode.
 density, print density and final RGB for the same patches.
 `tool/spektrafilm/compare_calibration.py` reports per-stock error.
 
-Result after the LUT baking: mean absolute RGB error 0.0017, per-stock maximum
-0.003–0.029, with the largest residuals in the darkest patches (values below
-0.05) where the baked CAM16 compression has the coarsest relative resolution.
+The 3.6.0 native run across 260 patches yields mean absolute RGB error 0.00138
+and maximum absolute channel error 0.02847 on a 0–1 scale. The color patches
+exclude grain and spatial effects. Run `tests/optics_test.cpp` with the data
+directory to check grain continuity, intensity, diffusion and scan isolation.
 
 Halation and scatter are calibrated separately against
 `apply_halation_um` on a synthetic highlight scene

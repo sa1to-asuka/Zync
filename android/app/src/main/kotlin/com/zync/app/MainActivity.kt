@@ -480,6 +480,31 @@ class MainActivity: FlutterActivity() {
                     }
                 }
                 "listSavedMedia" -> mediaTask(result) { listSavedMedia() }
+                "savedMetadataBlock" -> mediaTask(result) {
+                    val uri = Uri.parse(requireNotNull(call.argument<String>("uri")))
+                    val offset = requireNotNull(call.argument<Number>("offset")).toLong()
+                    val length = requireNotNull(call.argument<Int>("length"))
+                    require(uri.scheme == "content" && uri.authority == "media")
+                    require(offset >= 0 && length in 1..4096)
+                    contentResolver.openFileDescriptor(uri, "r")?.let { descriptor ->
+                        android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { stream ->
+                            stream.channel.position(offset)
+                            ByteArray(length).also { java.io.DataInputStream(stream).readFully(it) }
+                        }
+                    }
+                }
+                "savedThumbnail" -> mediaTask(result) {
+                    if (Build.VERSION.SDK_INT < 29) return@mediaTask null
+                    val uri = Uri.parse(requireNotNull(call.argument<String>("uri")))
+                    require(uri.scheme == "content" && uri.authority == "media")
+                    val bitmap = contentResolver.loadThumbnail(uri, android.util.Size(480, 480), null)
+                    try {
+                        val out = java.io.ByteArrayOutputStream()
+                        if (bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) out.toByteArray() else null
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
                 "materializeMedia" -> {
                     val uri = call.argument<String>("uri")
                     mediaTask(result) { materializeMedia(uri ?: "") }
@@ -2232,7 +2257,8 @@ class MainActivity: FlutterActivity() {
         val collection = MediaStore.Files.getContentUri("external")
         val pathColumn = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
         val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, pathColumn)
+            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, pathColumn,
+            MediaStore.Images.ImageColumns.DATE_TAKEN)
         val found = mutableListOf<Map<String, Any>>()
         val selection = "$pathColumn LIKE ? OR $pathColumn LIKE ?"
         contentResolver.query(collection, columns, selection, arrayOf("%/Zync/%", "Zync/%"), null)?.use { c ->
@@ -2243,7 +2269,7 @@ class MainActivity: FlutterActivity() {
                 if (!Regex("(?i).*\\.(jpg|jpeg|png|nef|nrw|mov|mp4)$").matches(name)) continue
                 val uri = if (Build.VERSION.SDK_INT < 29) path else
                     Uri.withAppendedPath(resolveSaveTarget(name).first, c.getLong(0).toString()).toString()
-                found.add(mapOf("uri" to uri,
+                found.add(mapOf("uri" to uri, "taken" to c.getLong(5),
                     "name" to name, "size" to c.getLong(2), "modified" to c.getLong(3) * 1000L,
                     "path" to if (Build.VERSION.SDK_INT < 29) path else ""))
             }

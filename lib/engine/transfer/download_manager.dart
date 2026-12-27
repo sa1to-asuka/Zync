@@ -822,18 +822,19 @@ class DownloadManager extends ChangeNotifier {
     unawaited(_processQueue());
   }
 
-  void enqueueAll(List<CameraFileItem> files) {
-    var changed = false;
+  int enqueueAll(List<CameraFileItem> files) {
+    var added = 0;
     for (final file in files) {
       final task = _newTask(file);
       if (task == null) continue;
       _tasks.add(task);
-      changed = true;
+      added++;
     }
-    if (!changed) return;
+    if (added == 0) return 0;
     notifyListeners();
     unawaited(checkPowerState());
     unawaited(_processQueue());
+    return added;
   }
 
   DownloadTask? _newTask(CameraFileItem file) {
@@ -1238,10 +1239,15 @@ class DownloadManager extends ChangeNotifier {
           AppLogManager.instance.add('照片已保存，但来源索引写入失败：$error');
         }
         try {
+          final capturedAt = await ExportHistoryManager.readFileDate(
+            partial,
+            isVideo: source.isVideo,
+          );
           ExportHistoryManager().registerExported(
             source.fileName,
             partial,
             saved,
+            capturedAt ?? ExportHistoryManager.parseCapturedAt(source.effectiveCaptureDate),
           );
         } catch (error) {
           AppLogManager.instance.add('照片已保存，但导出历史写入失败：$error');

@@ -69,11 +69,12 @@ spektrafilm::Settings readSettings(JNIEnv* env, jstring stockId, jstring paperId
     settings.stockId = toStd(env, stockId);
     settings.paperId = toStd(env, paperId);
     if (params != nullptr) {
-        const jsize count = std::min<jsize>(env->GetArrayLength(params), 16);
+        const jsize count = std::min<jsize>(env->GetArrayLength(params), 19);
         std::vector<float> values(static_cast<size_t>(count));
         env->GetFloatArrayRegion(params, 0, count, values.data());
         auto get = [&](int index, float fallback) {
-            return index < static_cast<int>(values.size()) ? values[index] : fallback;
+            return index < static_cast<int>(values.size()) && std::isfinite(values[index])
+                ? values[index] : fallback;
         };
         settings.scanFilm = get(0, 0) > 0.5f;
         settings.exposureEv = get(1, 0);
@@ -87,6 +88,13 @@ spektrafilm::Settings readSettings(JNIEnv* env, jstring stockId, jstring paperId
         settings.dirCouplers = get(9, 1) > 0.5f;
         settings.halation = get(10, 1) > 0.5f;
         settings.seed = static_cast<uint32_t>(get(11, 42));
+        settings.intensity = std::clamp(get(12, 1), 0.f, 1.f);
+        settings.printExposureEv = std::clamp(get(13, 0), -2.f, 2.f);
+        settings.glarePercent = std::clamp(get(14, 0), 0.f, 1.f);
+        settings.unsharpAmount = std::clamp(get(15, 0), 0.f, 2.f);
+        settings.diffusionFamily = static_cast<int>(std::clamp(get(16, 0), 0.f, 3.f));
+        settings.cameraDiffusion = std::clamp(get(17, 0), 0.f, 2.f);
+        settings.enlargerDiffusion = std::clamp(get(18, 0), 0.f, 2.f);
     }
     return settings;
 }
@@ -133,10 +141,12 @@ Java_com_zync_app_SpektrafilmBridge_nativeRender(
         const spektrafilm::Settings settings = readSettings(env, stockId, paperId, params);
         if (width <= 0 || height <= 0 || input == nullptr) return nullptr;
         const jsize length = env->GetArrayLength(input);
-        if (length < width * height * 4) return nullptr;
+        if (static_cast<int64_t>(width) * height > length / 4) return nullptr;
 
         jbyte* bytes = env->GetByteArrayElements(input, nullptr);
         if (bytes == nullptr) return nullptr;
+        auto release = [env, input](jbyte* data) { env->ReleaseByteArrayElements(input, data, JNI_ABORT); };
+        std::unique_ptr<jbyte, decltype(release)> pinned(bytes, release);
         const auto* rgba = reinterpret_cast<const uint8_t*>(bytes);
 
         const int fullWidth = width;
@@ -146,7 +156,8 @@ Java_com_zync_app_SpektrafilmBridge_nativeRender(
         const float pixelSizeUm =
             35000.0f / static_cast<float>(std::max(fullWidth, fullHeight));
         constexpr int kTile = 1024;
-        constexpr int kHalo = 64;
+        const int kHalo = settings.cameraDiffusion > 0 ||
+            (!settings.scanFilm && settings.enlargerDiffusion > 0) ? 192 : 64;
 
         for (int ty = 0; ty < fullHeight; ty += kTile) {
             for (int tx = 0; tx < fullWidth; tx += kTile) {
@@ -183,12 +194,12 @@ Java_com_zync_app_SpektrafilmBridge_nativeRender(
                         out[o] = static_cast<uint8_t>(std::clamp(value.r, 0.0f, 1.0f) * 255.0f + 0.5f);
                         out[o + 1] = static_cast<uint8_t>(std::clamp(value.g, 0.0f, 1.0f) * 255.0f + 0.5f);
                         out[o + 2] = static_cast<uint8_t>(std::clamp(value.b, 0.0f, 1.0f) * 255.0f + 0.5f);
-                        out[o + 3] = 255;
+                        out[o + 3] = rgba[o + 3];
                     }
                 }
             }
         }
-        env->ReleaseByteArrayElements(input, bytes, JNI_ABORT);
+        pinned.reset();
 
         const jsize outLength = outputLength;
         jbyteArray result = env->NewByteArray(outLength);
@@ -239,7 +250,8 @@ Java_com_zync_app_SpektrafilmBridge_nativeRenderRaw(
         const float pixelSizeUm =
             35000.0f / static_cast<float>(std::max(fullWidth, fullHeight));
         constexpr int kTile = 1024;
-        constexpr int kHalo = 64;
+        const int kHalo = settings.cameraDiffusion > 0 ||
+            (!settings.scanFilm && settings.enlargerDiffusion > 0) ? 192 : 64;
 
         for (int ty = 0; ty < fullHeight; ty += kTile) {
             for (int tx = 0; tx < fullWidth; tx += kTile) {

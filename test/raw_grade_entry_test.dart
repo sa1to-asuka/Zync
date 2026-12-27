@@ -59,6 +59,8 @@ void main() {
     }
 
     final button = find.text('RAW 调色');
+    expect(find.text('RAW 原片'), findsNothing);
+    expect(find.text('原片 100%'), findsNothing);
     expect(button, findsOneWidget);
     await tester.tap(button);
     await tester.pump();

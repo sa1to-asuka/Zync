@@ -92,6 +92,13 @@ struct Settings {
     bool grain = true;
     bool dirCouplers = true;
     bool halation = true;
+    float intensity = 1;
+    float printExposureEv = 0;
+    float glarePercent = 0;
+    float unsharpAmount = 0;
+    int diffusionFamily = 0;
+    float cameraDiffusion = 0;
+    float enlargerDiffusion = 0;
     bool autoExposure = false;
     bool preview = false;
     uint32_t seed = 42;

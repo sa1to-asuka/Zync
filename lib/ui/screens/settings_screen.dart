@@ -1761,20 +1761,6 @@ class _GalleryPrefs extends StatelessWidget {
           ZSection(
             title: l10n.rawPreviewPrefs,
             children: [
-              _choose(
-                context,
-                l10n.rawMode,
-                settings.rawLoadMode,
-                {
-                  RawLoadMode.manual: l10n.rawManual,
-                  RawLoadMode.zoom: l10n.rawZoom,
-                  RawLoadMode.dwell: l10n.rawDwell,
-                },
-                (v) => settings.rawLoadMode = v,
-                subtitle: settings.rawLoadMode == RawLoadMode.manual
-                    ? null
-                    : l10n.rawCost,
-              ),
               _toggle(
                 l10n.fastRaw,
                 settings.fastRaw,

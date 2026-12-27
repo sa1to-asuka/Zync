@@ -698,6 +698,14 @@ class CameraNativeBridge {
         .toList();
   }
 
+  static Future<Uint8List> savedMetadataBlock(String uri, int offset, int length) async =>
+      await _channel.invokeMethod<Uint8List>('savedMetadataBlock', {
+        'uri': uri, 'offset': offset, 'length': length,
+      }) ?? Uint8List(0);
+
+  static Future<Uint8List?> savedThumbnail(String uri) =>
+      _channel.invokeMethod<Uint8List>('savedThumbnail', {'uri': uri});
+
   static Future<String?> materializeMedia(String uri) =>
       _channel.invokeMethod<String>('materializeMedia', {'uri': uri});
 

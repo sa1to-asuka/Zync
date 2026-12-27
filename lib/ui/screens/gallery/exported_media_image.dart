@@ -29,6 +29,13 @@ class ExportedMediaImage extends StatefulWidget {
 class _ExportedMediaImageState extends State<ExportedMediaImage> {
   Future<Object?>? _preview;
   Object? _initialPreview;
+  bool _retried = false;
+  int _revision = 0;
+
+  bool get _useGridThumb =>
+      widget.fit == BoxFit.cover &&
+      !widget.item.isVideo &&
+      widget.item.mediaUri?.startsWith('content://') == true;
 
   Future<Object?> _loadPreview(ExportedMediaItem item, int width) async {
     final history = ExportHistoryManager();
@@ -45,6 +52,10 @@ class _ExportedMediaImageState extends State<ExportedMediaImage> {
       history.cacheVideoThumb(item, file);
       return file;
     }
+    if (_useGridThumb && !_retried) {
+      final thumb = await history.gridThumbnail(item);
+      if (thumb != null) return thumb;
+    }
     final file = await history.ensureLocalFile(item);
     if (!item.isRaw) return file;
     final bytes = await RawPreviewExtractor.extractEmbeddedJpeg(
@@ -54,10 +65,14 @@ class _ExportedMediaImageState extends State<ExportedMediaImage> {
     return bytes;
   }
 
-  void _reset() {
+  void _reset({bool retry = false}) {
+    _revision++;
+    _retried = retry;
     final item = widget.item;
     final history = ExportHistoryManager();
-    _initialPreview = item.isVideo
+    _initialPreview = _useGridThumb
+        ? history.peekGridThumb(item)
+        : item.isVideo
         ? history.peekVideoThumb(item)
         : item.isRaw
         ? history.peekRawPreview(item)
@@ -78,7 +93,8 @@ class _ExportedMediaImageState extends State<ExportedMediaImage> {
   @override
   void didUpdateWidget(ExportedMediaImage old) {
     super.didUpdateWidget(old);
-    if (old.item.mediaUri != widget.item.mediaUri ||
+    if (old.fit != widget.fit ||
+        old.item.mediaUri != widget.item.mediaUri ||
         old.item.file.path != widget.item.file.path ||
         old.item.modifiedTime != widget.item.modifiedTime ||
         old.item.size != widget.item.size ||
@@ -122,22 +138,38 @@ class _ExportedMediaImageState extends State<ExportedMediaImage> {
     );
   }
 
+  Widget _handleFailure(BuildContext context, Object error, StackTrace? stack) {
+    if (widget.item.isVideo ||
+        _retried ||
+        widget.item.mediaUri?.startsWith('content://') != true) {
+      return widget.errorBuilder?.call(context, error, stack) ??
+          _errorPlaceholder(context);
+    }
+    final revision = _revision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _revision) return;
+      ExportHistoryManager().invalidatePreview(widget.item);
+      setState(() => _reset(retry: true));
+    });
+    return _loadingPlaceholder(context);
+  }
+
   Widget _render(Object? preview, BuildContext context) => switch (preview) {
     File file => Image.file(
       file,
       fit: widget.fit,
       cacheWidth: widget.cacheWidth,
       gaplessPlayback: true,
-      errorBuilder: widget.errorBuilder,
+      errorBuilder: _handleFailure,
     ),
     Uint8List bytes when bytes.isNotEmpty => Image.memory(
       bytes,
       fit: widget.fit,
       cacheWidth: widget.cacheWidth,
       gaplessPlayback: true,
-      errorBuilder: widget.errorBuilder,
+      errorBuilder: _handleFailure,
     ),
-    _ => _errorPlaceholder(context),
+    _ => _handleFailure(context, 'no preview', null),
   };
 
   @override

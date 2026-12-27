@@ -61,6 +61,20 @@ class CameraFileItem {
   final String fileName;
   final String captureDate;
 
+  // 补读值只用于相册，原始 PTP 字段仍参与传输去重。
+  late final String? cameraDateKey = captureDateSortKey(captureDate);
+  String _exifCaptureDate = '';
+  String get effectiveCaptureDate =>
+      cameraDateKey != null ? captureDate : _exifCaptureDate;
+
+  bool restoreExifDate(String date) {
+    if (effectiveCaptureDate.isNotEmpty || captureDateSortKey(date) == null) {
+      return false;
+    }
+    _exifCaptureDate = date;
+    return true;
+  }
+
   /// 照片像素宽高 (来自 PTP ObjectInfo, 用于判断横拍/竖拍); 0 表示未知
   final int pixelWidth;
   final int pixelHeight;
@@ -98,6 +112,7 @@ class CameraFileItem {
         'size': size,
         'fileName': fileName,
         'captureDate': captureDate,
+        if (_exifCaptureDate.isNotEmpty) 'exifCaptureDate': _exifCaptureDate,
         'pixelWidth': pixelWidth,
         'pixelHeight': pixelHeight,
       };
@@ -111,11 +126,13 @@ class CameraFileItem {
         captureDate: (json['captureDate'] as String?) ?? '',
         pixelWidth: (json['pixelWidth'] as num?)?.toInt() ?? 0,
         pixelHeight: (json['pixelHeight'] as num?)?.toInt() ?? 0,
-      );
+      )..restoreExifDate(json['exifCaptureDate'] is String
+          ? json['exifCaptureDate'] as String
+          : '');
 
   /// 展示用拍摄时间（归一化为 YYYY.MM.DD HH:MM）。
   /// 原始 [captureDate] 保留给导出历史索引，避免既有记录失配。
-  String get captureDateDisplay => formatCaptureDate(captureDate);
+  String get captureDateDisplay => formatCaptureDate(effectiveCaptureDate);
 
   String get sizeFormatted {
     if (size >= 1024 * 1024 * 1024) {

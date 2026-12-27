@@ -13,6 +13,7 @@ extension _GalleryCards on GalleryScreenState {
           return const SizedBox.shrink();
         }
         return IconButton(
+          key: _transferTarget,
           tooltip: context.l10n.galleryTransferCenterTooltip,
           onPressed: _openTransferCenter,
           icon: Stack(
@@ -816,6 +817,7 @@ extension _GalleryCards on GalleryScreenState {
             : null;
 
         final primaryButton = ElevatedButton(
+          key: _transferOrigin,
           style: ElevatedButton.styleFrom(
             backgroundColor: zc.accent,
             foregroundColor: zc.onAccent,

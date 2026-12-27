@@ -126,7 +126,6 @@ void main() {
     expect(settings.cameraPort, AppSettings.defaultCameraPort);
     expect(settings.rememberLayout, isTrue);
     expect(settings.doubleTapScale, 2.2);
-    expect(settings.rawLoadMode, RawLoadMode.manual);
     expect(settings.lastFormat, SyncFormat.raw);
     expect(settings.maxRetries, 4);
     expect(settings.confirmDelete, isFalse);

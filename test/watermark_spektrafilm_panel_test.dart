@@ -45,6 +45,12 @@ void main() {
         use: 'still',
       ),
       SpektraStockInfo(
+        id: 'fujifilm_velvia_100',
+        name: 'Fujifilm Velvia 100',
+        targetPrint: '',
+        use: 'still',
+      ),
+      SpektraStockInfo(
         id: 'kodak_vision3_500t',
         name: 'Kodak Vision3 500T',
         targetPrint: 'kodak_2383',
@@ -116,6 +122,14 @@ void main() {
     // 选中后出现启用状态与关闭入口。
     expect(find.textContaining('Kodak Portra 400 · Kodak Professional Portra Endura'), findsOneWidget);
     expect(find.text('关闭胶片模拟'), findsOneWidget);
+
+    final reversal = find.ancestor(
+      of: find.text('Fujifilm Velvia 100'),
+      matching: find.byType(InkWell),
+    ).first;
+    await tester.tap(reversal);
+    await _settle(tester);
+    expect(find.textContaining('Fujifilm Velvia 100 · 底片直扫'), findsOneWidget);
   });
 
   testWidgets('预设调节：应用预设会自动关闭胶片模拟', (tester) async {

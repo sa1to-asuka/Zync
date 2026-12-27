@@ -3111,6 +3111,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spektraPaperSection => 'Print & Scan';
 
   @override
+  String get spektraOptics => 'Diffusion filter';
+
+  @override
+  String get spektraCameraDiffusion => 'Lens diffusion';
+
+  @override
+  String get spektraPrintDiffusion => 'Enlarger diffusion';
+
+  @override
+  String get spektraPrintEv => 'Print exposure';
+
+  @override
+  String get spektraGlare => 'Paper glare';
+
+  @override
+  String get spektraSharpness => 'Scan sharpening';
+
+  @override
+  String get spektraOff => 'Off';
+
+  @override
   String get spektraIntensity => 'Simulation Strength';
 
   @override
@@ -3151,7 +3172,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wmDetailNoiseReduction => 'Noise Reduction';
 
   @override
-  String get spektraDirectScan => 'Negative Scan';
+  String get spektraDirectScan => 'Direct film scan';
 
   @override
   String get spektraCatalogUnavailable =>
@@ -4624,22 +4645,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fastRaw => 'Fast RAW previews';
 
   @override
-  String get rawMode => 'Load full RAW';
-
-  @override
-  String get rawManual => 'On request';
-
-  @override
-  String get rawZoom => 'On zoom';
-
-  @override
-  String get rawDwell => 'After 1 second';
-
-  @override
-  String get rawCost =>
-      'Loading full RAW files uses more data and may take longer.';
-
-  @override
   String get resetGallery => 'Reset gallery preferences';
 
   @override
@@ -4695,12 +4700,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get originalPixels => 'Original 100%';
-
-  @override
-  String get previewOnly => 'Preview';
-
-  @override
-  String get originalRaw => 'Full RAW';
 
   @override
   String get queueNext => 'Download next';

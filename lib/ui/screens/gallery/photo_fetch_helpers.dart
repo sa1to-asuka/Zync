@@ -34,18 +34,61 @@ Future<List<CameraFileItem>> _readCameraListCache(int? storageId) async {
   }
 }
 
+Future<CameraExif?> _readCameraExif(
+  CameraDriver driver,
+  CameraFileItem item,
+  bool Function() active, {
+  bool background = false,
+}) {
+  final key = cameraCacheKey(item.storageId, item.handle);
+  return CameraExif.read(
+    item.size,
+    (offset, length) => CameraReads.of(driver).run(
+      'exif:$key:$offset:$length',
+      () => driver.downloadPartialObject(item.handle, offset, length),
+      priority: background
+          ? CameraReadPriority.background
+          : CameraReadPriority.foreground,
+      isActive: active,
+    ),
+    active,
+  );
+}
+
+Future<String?> _readCameraVideoCaptureDate(
+  CameraDriver driver,
+  CameraFileItem item,
+  bool Function() active, {
+  bool background = false,
+}) {
+  final key = cameraCacheKey(item.storageId, item.handle);
+  return VideoCaptureDate.read(
+    item.size,
+    (offset, length) => CameraReads.of(driver).run(
+      'vdate:$key:$offset:$length',
+      () => driver.downloadPartialObject(item.handle, offset, length),
+      priority: background
+          ? CameraReadPriority.background
+          : CameraReadPriority.foreground,
+      isActive: active,
+    ),
+    active,
+  );
+}
+
+/// Serialize snapshots so an older write cannot race a deletion or a refresh.
+Future<void> _cameraListWrite = Future.value();
+
 /// 持久化文件列表
-Future<void> _writeCameraListCache(
-  int? storageId,
-  List<CameraFileItem> items,
-) async {
-  try {
-    final f = await _cameraListCacheFile(storageId);
-    await f.writeAsString(
-      jsonEncode(items.map((e) => e.toJson()).toList()),
-      flush: false,
-    );
-  } catch (_) {}
+Future<void> _writeCameraListCache(int? storageId, List<CameraFileItem> items) {
+  return _cameraListWrite = _cameraListWrite.then((_) async {
+    try {
+      final f = await _cameraListCacheFile(storageId);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(jsonEncode(items));
+      await tmp.rename(f.path);
+    } catch (_) {}
+  });
 }
 
 /// 缩略图磁盘缓存文件名：

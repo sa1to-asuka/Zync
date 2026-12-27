@@ -61,14 +61,13 @@ void main() {
         });
     final controller = PhotoDetailController(
       identity: 'photo',
-      isRawOnly: false,
-      loadBytes: (raw, onProgress, isActive) async =>
+      loadBytes: (onProgress, isActive) async =>
           Uint8List.fromList(<int>[1]),
       tempDirectoryProvider: () async => root,
     );
     addTearDown(controller.dispose);
 
-    expect(await controller.inspect(raw: false), isTrue);
+    expect(await controller.inspect(), isTrue);
     controller.ensureVisible(const Rect.fromLTWH(5, 5, 10, 10), 1);
     await _until(() => controller.tiles.length == 1);
     controller.ensureVisible(const Rect.fromLTWH(25, 25, 10, 10), 1);
@@ -113,12 +112,11 @@ void main() {
     Future<int> sampleFor(double physicalPixelsPerSourcePixel) async {
       final controller = PhotoDetailController(
         identity: 'sample-${samples.length}',
-        isRawOnly: false,
-        loadBytes: (raw, onProgress, isActive) async =>
+        loadBytes: (onProgress, isActive) async =>
             Uint8List.fromList(<int>[1]),
         tempDirectoryProvider: () async => root,
       );
-      expect(await controller.inspect(raw: false), isTrue);
+      expect(await controller.inspect(), isTrue);
       final before = samples.length;
       controller.ensureVisible(
         const Rect.fromLTWH(200, 200, 20, 20),
@@ -145,13 +143,12 @@ void main() {
     });
     final controller = PhotoDetailController(
       identity: 'photo',
-      isRawOnly: false,
-      loadBytes: (raw, onProgress, isActive) async => null,
+      loadBytes: (onProgress, isActive) async => null,
       tempDirectoryProvider: () async => root,
     );
     addTearDown(controller.dispose);
 
-    expect(await controller.inspect(raw: false), isFalse);
+    expect(await controller.inspect(), isFalse);
     expect(controller.status, PhotoDetailStatus.failed);
     expect(controller.loading, isFalse);
   });
@@ -166,8 +163,7 @@ void main() {
     final loads = <Completer<Uint8List>>[];
     final controller = PhotoDetailController(
       identity: 'photo',
-      isRawOnly: false,
-      loadBytes: (raw, onProgress, isActive) {
+      loadBytes: (onProgress, isActive) {
         final load = Completer<Uint8List>();
         loads.add(load);
         return load.future;
@@ -176,12 +172,12 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    final first = controller.inspect(raw: false);
+    final first = controller.inspect();
     await _until(() => loads.length == 1);
     controller.cancel();
     expect(controller.status, PhotoDetailStatus.idle);
 
-    final second = controller.inspect(raw: false);
+    final second = controller.inspect();
     await pumpEventQueue();
     expect(loads, hasLength(1), reason: '旧任务未结束前不应并发启动新任务');
 

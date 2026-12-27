@@ -16,10 +16,10 @@
 
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
-Zync 3.5.1 adds configurable browsing memory, region-decoded full-detail viewing, true-pixel inspection, segmented NEF/NRW embedded previews, and a byte-accurate resumable transfer queue.
+Zync 3.6.0 upgrades SpektraFilm with three-layer grain, four diffusion filters with separate lens and enlarger strengths, print exposure, paper glare, and scan sharpening (reversal stocks default to direct film scanning), fixes photo EXIF and Nikon MP4/MOV video capture-date/timezone detection across camera and exported galleries, and refines transfer queue feedback and thumbnail stability.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.5.1`
+- Version: `3.6.0+32`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -31,7 +31,7 @@ Zync 3.5.1 adds configurable browsing memory, region-decoded full-detail viewing
 | Camera connection | Wi-Fi PTP/IP (AP + STA modes), USB OTG PTP, and BLE GPS `0x2007` coordinate sync |
 | AI Live-View Coach 2.0 | BYOK vision/reasoning models highlight the best cropped composition (`portrait`/`landscape`) inside cluttered scenes, offer actionable lighting/timing tips, one-tap AF on subject, and exposure/`.NP3` sync |
 | Capture | Live view, remote shutter, exposure sliders, tap-to-focus, manual focus, interval shooting, focus bracketing, exposure bracketing, HDR, recording control, peaking, zebra & histogram |
-| Gallery & Transfer | Date-grouped timeline and clean 1:1 photo wall, configurable album layout/filter memory, EXIF-aware region-decoded HD viewing with true-pixel 100% inspection, segmented NEF/NRW embedded previews, 512 KB resumable downloads with `0x9431` 4 GiB+ video support, byte-accurate transfer queue 2.0, full download-format selection, Shoot & Transfer, foreground service, and mixed JPG/PNG/NEF collage studio |
+| Gallery & Transfer | Date-grouped timeline and clean 1:1 photo wall, configurable album layout/filter memory, automatic photo EXIF and Nikon MP4/MOV video capture-date detection, region-decoded HD viewing, segmented NEF/NRW embedded previews, 512 KB resumable downloads with `0x9431` 4 GiB+ video support, byte-accurate transfer queue 2.0, full download-format selection, Shoot & Transfer, foreground service, and mixed JPG/PNG/NEF collage studio |
 | Settings center | Dedicated Album & Browsing and Wireless & Transfer panels, fixed defaults separated from last-use memory, per-group reset, immediate application, and safe 3.4.1 migration |
 | On-Device AI Retouch | 14 portrait controls (ML Kit 468-point face mesh + C++17 3-band wavelet skin smoothing + 5 presets), Magic Erase (multi-scale PatchMatch texture synthesis + LaMa 512 AI inpainting, brush/lasso, `1.0×–5.0×` pinch-zoom, 2.5× magnifier loupe), interactive Liquify, and MODNet/BiRefNet FP16 matting with ModelScope-first 6-thread parallel downloads |
 | AI Smart Color Grading 2.0 | Sends a fast downscaled preview and Zync's built-in filter, SpektraFilm & preset catalog to AI for top 3 curated recipes with per-photo fine-tuning, hold-to-compare, and natural-language refinement |
@@ -90,7 +90,7 @@ The Bluetooth Low Energy LSS path is experimental and hidden by default. It is n
 - **Clean 1:1 square photo wall**: Removes repetitive filenames (`DSC_0253.JPG`), file sizes (`6.4 MB`), and redundant **Exported** / **Unsynced** badges from grid cards, keeping only subtle overlays for `RAW`/`JPG+RAW`/`MP4`, synced checkmarks, and edit badges (Overwrite / Save As).
 - **Card storage progress bar**: Reads camera storage capacity via standard PTP `GetStorageInfo (0x1005)` and displays used/total usage (e.g. `5.4GB/256GB`) with a rounded progress bar in the header (aggregates dual slots, refreshes after deletes, and auto-hides when unsupported).
 - **Faster multi-select & refresh**: Supports long-press drag selection across date sections, per-day select-all toggles inside date headers, and pull-to-refresh on the Exported tab.
-- Browse JPG, NEF, and NRW files with segmented RAW previews: local preview cache first, then camera thumbnails or large previews, then PTP range reads of the TIFF/IFD/SubIFD JPEG embedded in NEF/NRW. Full RAW loading follows the configured Manual, On Zoom, or After 1 Second mode.
+- Browse NEF/NRW files using local previews, camera thumbnails or embedded JPEGs read over PTP. Zoom the preview for RAW-only photos and inspect the JPEG at 100% for paired photos. Use Download or RAW grading to access the full RAW file.
 - Inspect photos with visible-region `BitmapRegionDecoder` tiles above the old 2048 px limit, all eight EXIF orientations, configurable double-tap and maximum zoom, true 100% pixel inspection, and smooth preview-to-detail replacement that keeps the viewed position.
 - Use coordinated single-finger, pinch, double-tap, horizontal page swipe, and pull-to-close gestures. Download individual files or selections after choosing JPEG only, RAW only, JPEG + RAW, JPEG first, or missing formats; the picker previews file counts, bytes, and skipped items.
 - Delete local or camera-side items when supported, jump straight to editing via **Process**, and create pan/zoom collages from mixed JPG / PNG / NEF (RAW) selections (videos are automatically skipped).
@@ -252,20 +252,20 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.5.1.apk
-Zync-release-3.5.1-arm64-v8a.apk
-Zync-release-3.5.1-armeabi-v7a.apk
-Zync-release-3.5.1.apk.sha256
-Zync-release-3.5.1-arm64-v8a.apk.sha256
-Zync-release-3.5.1-armeabi-v7a.apk.sha256
+Zync-release-3.6.0.apk
+Zync-release-3.6.0-arm64-v8a.apk
+Zync-release-3.6.0-armeabi-v7a.apk
+Zync-release-3.6.0.apk.sha256
+Zync-release-3.6.0-arm64-v8a.apk.sha256
+Zync-release-3.6.0-armeabi-v7a.apk.sha256
 ```
 
 Each checksum file uses the matching APK filename:
 
 ```text
-<sha256>  Zync-release-3.5.1.apk
-<sha256>  Zync-release-3.5.1-arm64-v8a.apk
-<sha256>  Zync-release-3.5.1-armeabi-v7a.apk
+<sha256>  Zync-release-3.6.0.apk
+<sha256>  Zync-release-3.6.0-arm64-v8a.apk
+<sha256>  Zync-release-3.6.0-armeabi-v7a.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.

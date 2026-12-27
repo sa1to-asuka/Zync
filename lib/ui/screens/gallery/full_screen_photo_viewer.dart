@@ -18,6 +18,8 @@ class FullScreenPhotoViewer extends StatefulWidget {
   final LruImageCache thumbCache;
   final LruImageCache fullCache;
   final CameraDriver driver;
+  final CameraExif? Function(CameraFileItem)? cachedExif;
+  final void Function(CameraFileItem, CameraExif)? onExif;
 
   /// 复用相册页的缩略图解析链（内存 > 磁盘 > 相机，同文件去重），
   /// 避免查看器在 build 里重复发起 USB 请求。
@@ -39,6 +41,8 @@ class FullScreenPhotoViewer extends StatefulWidget {
     required this.thumbCache,
     required this.fullCache,
     required this.driver,
+    this.cachedExif,
+    this.onExif,
     required this.resolveThumb,
     this.onExportSingle,
     this.onOpenWatermark,
@@ -59,6 +63,9 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
   Timer? _neighborTimer;
   int _navigationEpoch = 0;
   final Map<String, PhotoMetadata> _parsedMetas = {};
+  final _metaRevision = ValueNotifier<int>(0);
+  Timer? _metaTimer;
+  final _metadataReads = <String>{};
 
   @override
   void initState() {
@@ -77,6 +84,8 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
     }
     _stableLoadTimers.clear();
     _neighborTimer?.cancel();
+    _metaTimer?.cancel();
+    _metaRevision.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -108,18 +117,116 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
   }
 
   void _preloadMetaForCurrent() {
+    _metaTimer?.cancel();
     if (widget.groups.isEmpty) return;
-    final primary = widget
-        .groups[_currentIndex.clamp(0, widget.groups.length - 1)]
-        .primaryItem;
-    final key = cameraCacheKey(primary.storageId, primary.handle);
-    if (_parsedMetas.containsKey(key)) return;
-
+    final group = widget.groups[_currentIndex];
+    final key = _currentCacheKey;
+    final item = group.primaryItem;
+    final saved =
+        widget.cachedExif?.call(item) ??
+        (group.rawItem == null
+            ? null
+            : widget.cachedExif?.call(group.rawItem!));
+    if (saved != null) _parsedMetas[key] ??= saved.metadata;
     final cached = widget.fullCache[key] ?? widget.thumbCache[key];
-    if (cached != null && cached.isNotEmpty) {
-      ExifHelper.parseBytes(cached).then((meta) {
-        if (mounted) setState(() => _parsedMetas[key] = meta);
-      });
+    if (!group.isVideo &&
+        cached != null &&
+        cached.isNotEmpty &&
+        !_completeMeta(key)) {
+      unawaited(_parsePreviewMeta(item, key, cached));
+    }
+    _metaTimer = Timer(
+      const Duration(milliseconds: 250),
+      () => _loadMissingMeta(group, key),
+    );
+  }
+
+  bool _completeMeta(String key) {
+    final meta = _parsedMetas[key];
+    return meta != null &&
+        meta.capturedDate.isNotEmpty &&
+        meta.cameraModel.isNotEmpty &&
+        meta.lensModel.isNotEmpty &&
+        meta.iso.isNotEmpty &&
+        meta.aperture.isNotEmpty &&
+        meta.shutterSpeed.isNotEmpty &&
+        meta.focalLength.isNotEmpty;
+  }
+
+  Future<void> _parsePreviewMeta(
+    CameraFileItem item,
+    String key,
+    Uint8List bytes,
+  ) async {
+    final exif = await CameraExif.fromBytes(bytes);
+    if (!mounted) return;
+    if (exif != null) {
+      widget.onExif?.call(item, exif);
+      _mergeMeta(key, exif.metadata);
+    }
+    if (!_completeMeta(key)) {
+      _mergeMeta(key, await ExifHelper.parseBytes(bytes));
+    }
+  }
+
+  void _mergeMeta(String key, PhotoMetadata data) {
+    if (!mounted) return;
+    final old = _parsedMetas[key] ?? const PhotoMetadata();
+    String fill(String current, String next) =>
+        current.isEmpty ? next : current;
+    _parsedMetas[key] = old.copyWith(
+      cameraMake: fill(old.cameraMake, data.cameraMake),
+      cameraModel: fill(old.cameraModel, data.cameraModel),
+      lensModel: fill(old.lensModel, data.lensModel),
+      capturedDate: fill(old.capturedDate, data.capturedDate),
+      iso: fill(old.iso, data.iso),
+      aperture: fill(old.aperture, data.aperture),
+      shutterSpeed: fill(old.shutterSpeed, data.shutterSpeed),
+      focalLength: fill(old.focalLength, data.focalLength),
+    );
+    if (_currentCacheKey == key) {
+      setState(() {});
+      _metaRevision.value++;
+    }
+  }
+
+  Future<void> _loadMissingMeta(CameraMediaGroup group, String key) async {
+    bool active() =>
+        mounted && _currentCacheKey == key && widget.driver.isConnected;
+    if (!active() || !_metadataReads.add(key)) {
+      return;
+    }
+    try {
+      if (group.isVideo) {
+        final video = group.videoItem;
+        if (video == null || group.captureDate.isNotEmpty || video.size <= 0) {
+          return;
+        }
+        final date = await _readCameraVideoCaptureDate(
+          widget.driver,
+          video,
+          active,
+        );
+        if (!active() || date == null) return;
+        final restored = CameraExif.fromDate(date);
+        widget.onExif?.call(video, restored);
+        video.restoreExifDate(date);
+        _mergeMeta(key, restored.metadata);
+        return;
+      }
+      if (_completeMeta(key)) return;
+      for (final item in [
+        group.jpegItem,
+        group.rawItem,
+      ].whereType<CameraFileItem>()) {
+        if (!active() || _completeMeta(key)) break;
+        final exif = await _readCameraExif(widget.driver, item, active);
+        if (!active() || exif == null) continue;
+        widget.onExif?.call(item, exif);
+        _mergeMeta(key, exif.metadata);
+      }
+    } finally {
+      _metadataReads.remove(key);
     }
   }
 
@@ -155,9 +262,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
         return;
       }
       _fullTried.add(key);
-      ExifHelper.parseBytes(bytes).then((meta) {
-        if (mounted) setState(() => _parsedMetas[key] = meta);
-      });
+      if (!_completeMeta(key)) unawaited(_parsePreviewMeta(file, key, bytes));
       if (mounted) setState(() {});
       _scheduleNeighborPreload();
     });
@@ -340,14 +445,12 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
     );
   }
 
-  void _showExifDetailSheet(
-    BuildContext context,
-    CameraMediaGroup group,
-    PhotoMetadata meta,
-  ) {
+  void _showExifDetailSheet(BuildContext context, CameraMediaGroup group) {
     final dark = ZyncPalette.dark;
     final l10n = context.l10n;
     final primary = group.primaryItem;
+    final key = _currentCacheKey;
+    unawaited(_loadMissingMeta(group, key));
 
     showModalBottomSheet<void>(
       context: context,
@@ -355,107 +458,111 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l10n.galleryExifDetailSheetTitle,
-                      style: TextStyle(
-                        color: dark.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.close, color: dark.textTertiary),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: dark.surfaceHigh,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: dark.outline),
-                  ),
-                  child: Column(
+      builder: (ctx) => ValueListenableBuilder<int>(
+        valueListenable: _metaRevision,
+        builder: (_, revision, child) {
+          final meta = _parsedMetas[key] ?? const PhotoMetadata();
+          final date = group.captureDate.isEmpty
+              ? meta.capturedDate
+              : formatCaptureDate(group.captureDate);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildExifParamItem(
-                              l10n.galleryExifShutter,
-                              meta.shutterSpeed.isNotEmpty
-                                  ? meta.shutterSpeed
-                                  : '—',
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildExifParamItem(
-                              l10n.galleryExifAperture,
-                              meta.aperture.isNotEmpty ? meta.aperture : '—',
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildExifParamItem(
-                              'ISO',
-                              meta.iso.isNotEmpty
-                                  ? meta.iso.replaceAll('ISO ', '')
-                                  : '—',
-                            ),
-                          ),
-                          Expanded(
-                            child: _buildExifParamItem(
-                              l10n.galleryExifFocal,
-                              meta.focalLength.isNotEmpty
-                                  ? meta.focalLength
-                                  : '—',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 20, thickness: 0.8),
-                      _buildExifMetaRow(
-                        l10n.galleryExifCamera,
-                        meta.cameraModel.isNotEmpty
-                            ? meta.cameraModel
-                            : widget.driver.cameraModel,
-                      ),
-                      const SizedBox(height: 6),
-                      _buildExifMetaRow(
-                        l10n.galleryExifLens,
-                        meta.lensModel.isNotEmpty ? meta.lensModel : '—',
-                      ),
-                      const SizedBox(height: 6),
-                      _buildExifMetaRow(
-                        l10n.collageFileSize,
-                        '${primary.fileName} (${primary.sizeFormatted})',
-                      ),
-                      if (primary.captureDate.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        _buildExifMetaRow(
-                          l10n.wmStyleShowDate,
-                          primary.captureDateDisplay,
+                      Text(
+                        l10n.galleryExifDetailSheetTitle,
+                        style: TextStyle(
+                          color: dark.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close, color: dark.textTertiary),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: dark.surfaceHigh,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: dark.outline),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildExifParamItem(
+                                l10n.galleryExifShutter,
+                                meta.shutterSpeed.isNotEmpty
+                                    ? meta.shutterSpeed
+                                    : '—',
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildExifParamItem(
+                                l10n.galleryExifAperture,
+                                meta.aperture.isNotEmpty ? meta.aperture : '—',
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildExifParamItem(
+                                'ISO',
+                                meta.iso.isNotEmpty
+                                    ? meta.iso.replaceAll('ISO ', '')
+                                    : '—',
+                              ),
+                            ),
+                            Expanded(
+                              child: _buildExifParamItem(
+                                l10n.galleryExifFocal,
+                                meta.focalLength.isNotEmpty
+                                    ? meta.focalLength
+                                    : '—',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 20, thickness: 0.8),
+                        _buildExifMetaRow(
+                          l10n.galleryExifCamera,
+                          meta.cameraModel.isNotEmpty
+                              ? meta.cameraModel
+                              : widget.driver.cameraModel,
+                        ),
+                        const SizedBox(height: 6),
+                        _buildExifMetaRow(
+                          l10n.galleryExifLens,
+                          meta.lensModel.isNotEmpty ? meta.lensModel : '—',
+                        ),
+                        const SizedBox(height: 6),
+                        _buildExifMetaRow(
+                          l10n.collageFileSize,
+                          '${primary.fileName} (${primary.sizeFormatted})',
+                        ),
+                        if (date.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          _buildExifMetaRow(l10n.wmStyleShowDate, date),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -634,8 +741,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
                     ),
                   ),
                   GestureDetector(
-                    onTap: () =>
-                        _showExifDetailSheet(context, currentGroup, meta),
+                    onTap: () => _showExifDetailSheet(context, currentGroup),
                     child: Container(
                       width: 40,
                       height: 40,
@@ -706,11 +812,12 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer> {
     final l10n = context.l10n;
     final hasRaw = group.rawItem != null || group.primaryItem.isRaw;
 
+    final date = group.captureDate.isEmpty
+        ? meta.capturedDate
+        : formatCaptureDate(group.captureDate);
     final exifSummary = meta.exposureSummary.isNotEmpty
         ? meta.exposureSummary
-        : (primary.captureDateDisplay.isNotEmpty
-              ? primary.captureDateDisplay
-              : primary.fileName);
+        : (date.isNotEmpty ? date : primary.fileName);
 
     final close = Material(
       color: dark.surfaceElevated.withAlpha(220),

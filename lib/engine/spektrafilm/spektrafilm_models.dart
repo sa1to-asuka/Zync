@@ -59,6 +59,16 @@ class SpektraPaperInfo {
 /// 负片直扫（跳过印相纸）。
 const String kSpektraDirectScanPaperId = 'negative_direct_scan';
 
+enum FilmDiffusion {
+  glimmerglass('Glimmerglass'),
+  blackProMist('Black Pro-Mist'),
+  proMist('Pro-Mist'),
+  cinebloom('CineBloom');
+
+  const FilmDiffusion(this.label);
+  final String label;
+}
+
 /// 胶片模拟参数。
 class SpektrafilmSettings {
   /// 选中的真实底片 id；为空表示未启用。
@@ -90,6 +100,12 @@ class SpektrafilmSettings {
 
   /// 底片曝光补偿 -2..2 EV。
   final double filmExposure;
+  final double printExposureEv;
+  final double glarePercent;
+  final double unsharpAmount;
+  final FilmDiffusion diffusionFamily;
+  final double cameraDiffusion;
+  final double enlargerDiffusion;
 
   const SpektrafilmSettings({
     this.stockId,
@@ -102,6 +118,12 @@ class SpektrafilmSettings {
     this.enlargerWarmth = 0.0,
     this.enlargerTint = 0.0,
     this.filmExposure = 0.0,
+    this.printExposureEv = 0,
+    this.glarePercent = 0.03,
+    this.unsharpAmount = 0.7,
+    this.diffusionFamily = FilmDiffusion.blackProMist,
+    this.cameraDiffusion = 0,
+    this.enlargerDiffusion = 0,
   });
 
   bool get isActive => stockId != null && stockId!.isNotEmpty;
@@ -120,6 +142,12 @@ class SpektrafilmSettings {
     double? enlargerWarmth,
     double? enlargerTint,
     double? filmExposure,
+    double? printExposureEv,
+    double? glarePercent,
+    double? unsharpAmount,
+    FilmDiffusion? diffusionFamily,
+    double? cameraDiffusion,
+    double? enlargerDiffusion,
   }) {
     return SpektrafilmSettings(
       stockId: clearStock ? null : (stockId ?? this.stockId),
@@ -133,6 +161,12 @@ class SpektrafilmSettings {
           (enlargerWarmth ?? this.enlargerWarmth).clamp(-100.0, 100.0),
       enlargerTint: (enlargerTint ?? this.enlargerTint).clamp(-100.0, 100.0),
       filmExposure: (filmExposure ?? this.filmExposure).clamp(-2.0, 2.0),
+      printExposureEv: (printExposureEv ?? this.printExposureEv).clamp(-2.0, 2.0),
+      glarePercent: (glarePercent ?? this.glarePercent).clamp(0.0, 1.0),
+      unsharpAmount: (unsharpAmount ?? this.unsharpAmount).clamp(0.0, 2.0),
+      diffusionFamily: diffusionFamily ?? this.diffusionFamily,
+      cameraDiffusion: (cameraDiffusion ?? this.cameraDiffusion).clamp(0.0, 2.0),
+      enlargerDiffusion: (enlargerDiffusion ?? this.enlargerDiffusion).clamp(0.0, 2.0),
     );
   }
 
@@ -157,6 +191,13 @@ class SpektrafilmSettings {
         1,
         1,
         42,
+        intensity,
+        printExposureEv,
+        glarePercent,
+        unsharpAmount,
+        diffusionFamily.index.toDouble(),
+        cameraDiffusion,
+        enlargerDiffusion,
       ];
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -170,31 +211,43 @@ class SpektrafilmSettings {
         'enlargerWarmth': enlargerWarmth,
         'enlargerTint': enlargerTint,
         'filmExposure': filmExposure,
+        'printExposureEv': printExposureEv,
+        'glarePercent': glarePercent,
+        'unsharpAmount': unsharpAmount,
+        'diffusionFamily': diffusionFamily.name,
+        'cameraDiffusion': cameraDiffusion,
+        'enlargerDiffusion': enlargerDiffusion,
       };
 
   factory SpektrafilmSettings.fromJson(Map<String, dynamic> json) {
-    final stock = json['stockId'] as String?;
-    return SpektrafilmSettings(
-      stockId: stock == null || stock.isEmpty ? null : stock,
-      paperId:
-          json['paperId'] as String? ?? kSpektraDirectScanPaperId,
-      intensity: (json['intensity'] as num?)?.toDouble() ?? 1.0,
-      halation: (json['halation'] as num?)?.toDouble() ?? 1.0,
-      halationRadius: (json['halationRadius'] as num?)?.toDouble() ?? 1.0,
-      grain: (json['grain'] as num?)?.toDouble() ?? 1.0,
-      grainRoughness: (json['grainRoughness'] as num?)?.toDouble() ?? 0.45,
-      enlargerWarmth: (json['enlargerWarmth'] as num?)?.toDouble() ?? 0,
-      enlargerTint: (json['enlargerTint'] as num?)?.toDouble() ?? 0,
-      filmExposure: (json['filmExposure'] as num?)?.toDouble() ?? 0,
+    double? number(String key) {
+      final value = json[key];
+      return value is num && value.isFinite ? value.toDouble() : null;
+    }
+    final stock = json['stockId'];
+    final paper = json['paperId'];
+    return const SpektrafilmSettings().copyWith(
+      stockId: stock is String && stock.isNotEmpty ? stock : null,
+      paperId: paper is String && paper.isNotEmpty ? paper : null,
+      intensity: number('intensity'),
+      halation: number('halation'),
+      halationRadius: number('halationRadius'),
+      grain: number('grain'),
+      grainRoughness: number('grainRoughness'),
+      enlargerWarmth: number('enlargerWarmth'),
+      enlargerTint: number('enlargerTint'),
+      filmExposure: number('filmExposure'),
+      printExposureEv: number('printExposureEv'),
+      // Pre-3.6 presets had no scanner sharpening or print glare.
+      glarePercent: number('glarePercent') ?? 0,
+      unsharpAmount: number('unsharpAmount') ?? 0,
+      diffusionFamily: FilmDiffusion.values.where((f) => f.name == json['diffusionFamily']).firstOrNull,
+      cameraDiffusion: number('cameraDiffusion'),
+      enlargerDiffusion: number('enlargerDiffusion'),
     );
   }
 
-  String get requestKey =>
-      '${stockId ?? '-'}|$paperId|${intensity.toStringAsFixed(3)}|'
-      '${halation.toStringAsFixed(3)}|${halationRadius.toStringAsFixed(3)}|'
-      '${grain.toStringAsFixed(3)}|${grainRoughness.toStringAsFixed(3)}|'
-      '${enlargerWarmth.toStringAsFixed(2)}|'
-      '${enlargerTint.toStringAsFixed(2)}|${filmExposure.toStringAsFixed(2)}';
+  String get requestKey => [stockId, paperId, ...toNativeParams()].join('|');
 
   @override
   bool operator ==(Object other) =>
@@ -208,7 +261,13 @@ class SpektrafilmSettings {
       other.grainRoughness == grainRoughness &&
       other.enlargerWarmth == enlargerWarmth &&
       other.enlargerTint == enlargerTint &&
-      other.filmExposure == filmExposure;
+      other.filmExposure == filmExposure &&
+      other.printExposureEv == printExposureEv &&
+      other.glarePercent == glarePercent &&
+      other.unsharpAmount == unsharpAmount &&
+      other.diffusionFamily == diffusionFamily &&
+      other.cameraDiffusion == cameraDiffusion &&
+      other.enlargerDiffusion == enlargerDiffusion;
 
   @override
   int get hashCode => Object.hash(
@@ -222,5 +281,11 @@ class SpektrafilmSettings {
         enlargerWarmth,
         enlargerTint,
         filmExposure,
+        printExposureEv,
+        glarePercent,
+        unsharpAmount,
+        diffusionFamily,
+        cameraDiffusion,
+        enlargerDiffusion,
       );
 }

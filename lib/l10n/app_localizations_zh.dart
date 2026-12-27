@@ -2999,6 +2999,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get spektraPaperSection => '冲印介质';
 
   @override
+  String get spektraOptics => '扩散滤镜';
+
+  @override
+  String get spektraCameraDiffusion => '镜头扩散';
+
+  @override
+  String get spektraPrintDiffusion => '放大机扩散';
+
+  @override
+  String get spektraPrintEv => '印相曝光';
+
+  @override
+  String get spektraGlare => '相纸反光';
+
+  @override
+  String get spektraSharpness => '扫描锐化';
+
+  @override
+  String get spektraOff => '关';
+
+  @override
   String get spektraIntensity => '模拟浓度';
 
   @override
@@ -3038,7 +3059,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wmDetailNoiseReduction => '降噪';
 
   @override
-  String get spektraDirectScan => '负片直扫';
+  String get spektraDirectScan => '底片直扫';
 
   @override
   String get spektraCatalogUnavailable => '此版本未包含 Spektrafilm 原生引擎，无法使用胶片模拟。';
@@ -4458,21 +4479,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fastRaw => 'RAW 极速预览';
 
   @override
-  String get rawMode => 'RAW 原片加载方式';
-
-  @override
-  String get rawManual => '手动加载';
-
-  @override
-  String get rawZoom => '放大时加载';
-
-  @override
-  String get rawDwell => '停留 1 秒后加载';
-
-  @override
-  String get rawCost => '自动加载完整 RAW 会增加无线传输量和等待时间。';
-
-  @override
   String get resetGallery => '恢复相册与浏览默认设置';
 
   @override
@@ -4528,12 +4534,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get originalPixels => '原片 100%';
-
-  @override
-  String get previewOnly => '预览';
-
-  @override
-  String get originalRaw => 'RAW 原片';
 
   @override
   String get queueNext => '优先下载';

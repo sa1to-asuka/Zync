@@ -17,6 +17,14 @@ class CameraMediaGroup {
   /// 主展示对象 (优先用 JPG 提取缩略图与 EXIF，若无则用 RAW 或视频)
   CameraFileItem get primaryItem => (jpegItem ?? rawItem ?? videoItem)!;
 
+  // JPEG 仍负责展示，双格式的拍摄时间可由同组 RAW 补足。
+  String get captureDate {
+    if (primaryItem.cameraDateKey != null) return primaryItem.captureDate;
+    if (rawItem?.cameraDateKey != null) return rawItem!.captureDate;
+    final date = primaryItem.effectiveCaptureDate;
+    return date.isNotEmpty ? date : rawItem?.effectiveCaptureDate ?? '';
+  }
+
   bool get isRawAndJpeg => rawItem != null && jpegItem != null;
   bool get isRawOnly =>
       rawItem != null && jpegItem == null && videoItem == null;

@@ -161,7 +161,7 @@ void main() {
 
     expect(find.text('关闭胶片模拟'), findsNothing);
     final directScan = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, '负片直扫'),
+      find.widgetWithText(ChoiceChip, '底片直扫'),
     );
     expect(directScan.selected, isFalse);
     final canvasImage = _canvasImage(tester);

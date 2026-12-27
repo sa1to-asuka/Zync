@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'capture_date.dart';
+import 'exif_helper.dart';
+
+part 'camera_exif.dart';
+
 /// Reads narrow ranges from a TIFF-based RAW and returns a full-resolution
 /// embedded JPEG without downloading or decoding the RAW image plane.
 class RawRangePreview {

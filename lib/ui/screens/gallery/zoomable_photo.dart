@@ -169,10 +169,15 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
     _zoom.forward(from: 0);
   }
 
+  double get _doubleTapScale {
+    final scale = AppSettings.instance.doubleTapScale;
+    return scale == 0 && (widget.raw || widget.video) ? 2.2 : scale;
+  }
+
   void _toggleZoom() {
     if (_multiTouch || _pointers.isNotEmpty) return;
     _readImageSize();
-    final doubleTapZoom = AppSettings.instance.doubleTapScale;
+    final doubleTapZoom = _doubleTapScale;
     if (!_isZoomed && doubleTapZoom == 0) {
       _detailKey.currentState?.inspectOriginal(focal: _tapPosition);
       return;
@@ -212,7 +217,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
       final focal = _pendingDoubleTap!;
       _pendingDoubleTap = null;
       if (_isZoomed) return;
-      final doubleTapZoom = AppSettings.instance.doubleTapScale;
+      final doubleTapZoom = _doubleTapScale;
       if (doubleTapZoom == 0) {
         _detailKey.currentState?.inspectOriginal(focal: focal);
       } else {
@@ -549,7 +554,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
             ),
           ),
         ),
-        if (!widget.video)
+        if (!widget.video && !widget.raw)
           _PhotoDetailLayer(
             key: _detailKey,
             photo: widget,
@@ -557,10 +562,6 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
             dragOffset: _dragOffset,
             showTiles: !_pageSettling,
             onFitToPixels: _fitToPixels,
-            onReset: () {
-              _pixelZoom = 1;
-              _animateTo(Matrix4.identity());
-            },
           ),
       ],
     );

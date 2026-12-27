@@ -27,7 +27,7 @@ void main() {
       enlargerTint: -10,
     );
     final params = settings.toNativeParams();
-    expect(params, hasLength(12));
+    expect(params, hasLength(19));
     expect(params[0], 0); // scanFilm
     expect(params[1], closeTo(0.5, 1e-9));
     expect(params[2], closeTo(0.8, 1e-9));
@@ -40,6 +40,7 @@ void main() {
     expect(params[9], 1);
     expect(params[10], 1);
     expect(params[11], 42);
+    expect(params.skip(12), [1, 0, 0.03, 0.7, 1, 0, 0]);
   });
 
   test('负片直扫映射为 scanFilm', () {
@@ -63,6 +64,12 @@ void main() {
       enlargerWarmth: 8,
       enlargerTint: -6,
       filmExposure: -0.4,
+      cameraDiffusion: 0.125,
+      enlargerDiffusion: 1,
+      diffusionFamily: FilmDiffusion.cinebloom,
+      glarePercent: 0.2,
+      printExposureEv: 0.3,
+      unsharpAmount: 1.5,
     );
     expect(SpektrafilmSettings.fromJson(settings.toJson()), settings);
     expect(

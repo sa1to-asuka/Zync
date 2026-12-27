@@ -9,7 +9,8 @@ String formatCaptureDate(String raw) {
 
   final match = _dateTimePattern.firstMatch(text) ??
       _ptpPattern.firstMatch(text) ??
-      _dateOnlyPattern.firstMatch(text);
+      _dateOnlyPattern.firstMatch(text) ??
+      _compactDay.firstMatch(text);
   if (match == null) return text;
 
   final year = int.tryParse(match.group(1) ?? '');
@@ -40,7 +41,8 @@ String? captureDateSortKey(String raw) {
 
   final match = _dateTimePattern.firstMatch(text) ??
       _ptpPattern.firstMatch(text) ??
-      _dateOnlyPattern.firstMatch(text);
+      _dateOnlyPattern.firstMatch(text) ??
+      _compactDay.firstMatch(text);
   if (match == null) return null;
 
   final year = int.tryParse(match.group(1) ?? '');
@@ -48,7 +50,10 @@ String? captureDateSortKey(String raw) {
   final day = int.tryParse(match.group(3) ?? '');
   if (year == null || month == null || day == null) return null;
   if (year == 0 || month == 0 || day == 0) return null;
-  if (month > 12 || day > 31) return null;
+  if (month > 12 || day > 31 ||
+      (day > 28 && DateTime.utc(year, month, day).month != month)) {
+    return null;
+  }
 
   var hour = 0;
   var minute = 0;
@@ -127,22 +132,13 @@ class CalendarDay implements Comparable<CalendarDay> {
 /// 兼容 PTP (`YYYYMMDDThhmmss`)、EXIF (`YYYY:MM:DD HH:MM:SS`) 与纯日期；
 /// 无法识别或零值日期返回 `null`。
 CalendarDay? parseCaptureDateDay(String raw) {
-  final text = raw.trim();
-  if (text.isEmpty) return null;
-
-  final match = _dateTimePattern.firstMatch(text) ??
-      _ptpPattern.firstMatch(text) ??
-      _dateOnlyPattern.firstMatch(text);
-  if (match == null) return null;
-
-  final year = int.tryParse(match.group(1) ?? '');
-  final month = int.tryParse(match.group(2) ?? '');
-  final day = int.tryParse(match.group(3) ?? '');
-  if (year == null || month == null || day == null) return null;
-  if (year == 0 || month == 0 || day == 0) return null;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-
-  return CalendarDay(year, month, day);
+  final key = captureDateSortKey(raw);
+  if (key == null) return null;
+  return CalendarDay(
+    int.parse(key.substring(0, 4)),
+    int.parse(key.substring(4, 6)),
+    int.parse(key.substring(6, 8)),
+  );
 }
 
 const List<String> _shortMonthsEn = <String>[
@@ -244,8 +240,10 @@ final RegExp _dateTimePattern = RegExp(
 );
 
 final RegExp _ptpPattern = RegExp(
-  r'^(\d{4})(\d{2})(\d{2})[T ](\d{2})(\d{2})(\d{2})',
+  r'^(\d{4})(\d{2})(\d{2})[Tt ]?(\d{2})(\d{2})(\d{2})',
 );
+
+final RegExp _compactDay = RegExp(r'^(\d{4})(\d{2})(\d{2})$');
 
 final RegExp _dateOnlyPattern = RegExp(
   r'^(\d{4})[:.\-/](\d{1,2})[:.\-/](\d{1,2})$',

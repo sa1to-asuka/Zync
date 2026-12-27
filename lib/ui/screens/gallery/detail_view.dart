@@ -14,7 +14,6 @@ class _PhotoDetailLayer extends StatefulWidget {
     required this.dragOffset,
     required this.showTiles,
     required this.onFitToPixels,
-    required this.onReset,
   });
 
   final _ZoomablePhoto photo;
@@ -22,7 +21,6 @@ class _PhotoDetailLayer extends StatefulWidget {
   final double dragOffset;
   final bool showTiles;
   final void Function(Size imageSize, Offset? focal) onFitToPixels;
-  final VoidCallback onReset;
 
   @override
   State<_PhotoDetailLayer> createState() => _PhotoDetailLayerState();
@@ -32,7 +30,6 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
   late final PhotoDetailController _controller;
   final Map<PhotoTile, ImageProvider> _providers = <PhotoTile, ImageProvider>{};
   Timer? _settle;
-  Timer? _dwell;
   bool _pixelMode = false;
   Offset? _pendingFocal;
 
@@ -45,13 +42,9 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
     _controller = PhotoDetailController(
       identity: photo.identity,
       loadBytes: _loadBytes,
-      isRawOnly: photo.raw,
     )..addListener(_onDetailChanged);
-    _controller
-      ..onFitToPixels = _fitToPixels
-      ..reset(photo.identity, rawOnly: photo.raw);
+    _controller.onFitToPixels = _fitToPixels;
     widget.transformation.addListener(_onTransformChanged);
-    _scheduleDwell();
   }
 
   @override
@@ -68,14 +61,12 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
       _pixelMode = false;
       _pendingFocal = null;
       _controller.onFitToPixels = _fitToPixels;
-      _controller.reset(widget.photo.identity, rawOnly: widget.photo.raw);
+      _controller.reset(widget.photo.identity);
       _evictUnusedTiles();
-      _scheduleDwell();
     }
   }
 
   Future<Uint8List?> _loadBytes(
-    bool raw,
     void Function(double) onProgress,
     bool Function() isActive,
   ) async {
@@ -88,7 +79,7 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
     }
 
     final group = photo.group;
-    final item = raw ? group?.rawItem : group?.primaryItem;
+    final item = group?.jpegItem;
     final driver = photo.driver;
     if (item == null || driver == null || item.size <= 0) return null;
     final cacheKey = cameraCacheKey(item.storageId, item.handle);
@@ -111,10 +102,8 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
       // A missing local copy is re-read from the camera below.
     }
     if (!isActive() || !driver.isConnected) return null;
-    if (!raw) {
-      final cached = photo.cache?[cacheKey];
-      if (cached != null && cached.length == item.size) return cached;
-    }
+    final cached = photo.cache?[cacheKey];
+    if (cached != null && cached.length == item.size) return cached;
 
     // JPEG detail uses the same per-file range keys as background loading and
     // full-screen prefetch. Sharing that path lets CameraReads merge duplicate
@@ -152,49 +141,19 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
     });
   }
 
-  void _scheduleDwell() {
-    _dwell?.cancel();
-    final photo = widget.photo;
-    if (!photo.raw ||
-        photo.video ||
-        AppSettings.instance.rawLoadMode != RawLoadMode.dwell) {
-      return;
-    }
-    _dwell = Timer(const Duration(seconds: 1), () {
-      if (mounted) unawaited(_inspect(raw: true));
-    });
-  }
-
   void _fitToPixels(Size size) {
     widget.onFitToPixels(size, _pendingFocal);
     _pendingFocal = null;
   }
 
-  Future<void> _inspect({
-    required bool raw,
-    bool fitToPixels = false,
-    Offset? focal,
-  }) async {
-    _dwell?.cancel();
+  Future<void> _inspect({bool fitToPixels = false, Offset? focal}) async {
     _pendingFocal = focal;
-    final loaded = await _controller.inspect(
-      raw: raw,
-      fitToPixels: fitToPixels,
-    );
+    final loaded = await _controller.inspect(fitToPixels: fitToPixels);
     if (!mounted || !loaded) return;
     if (fitToPixels) {
       setState(() => _pixelMode = true);
     }
     _onTransformChanged();
-  }
-
-  void _togglePixelInspection() {
-    if (_pixelMode) {
-      leavePixelMode();
-      widget.onReset();
-      return;
-    }
-    unawaited(_inspect(raw: widget.photo.raw, fitToPixels: true));
   }
 
   void leavePixelMode() {
@@ -203,7 +162,7 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
   }
 
   void inspectOriginal({Offset? focal}) {
-    unawaited(_inspect(raw: widget.photo.raw, fitToPixels: true, focal: focal));
+    unawaited(_inspect(fitToPixels: true, focal: focal));
   }
 
   void _onTransformChanged() {
@@ -225,15 +184,8 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
 
   void _requestAutoDetail(double scale) {
     if (!(scale > 1.01) || _controller.ready || _controller.loading) return;
-    final prefs = AppSettings.instance;
-    final photo = widget.photo;
-    if (photo.video) return;
-    if (photo.raw) {
-      if (prefs.rawLoadMode == RawLoadMode.zoom) {
-        unawaited(_inspect(raw: true));
-      }
-    } else if (prefs.autoDetail) {
-      unawaited(_inspect(raw: false));
+    if (AppSettings.instance.autoDetail && !_controller.failed) {
+      unawaited(_inspect());
     }
   }
 
@@ -272,7 +224,6 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
 
   @override
   void dispose() {
-    _dwell?.cancel();
     _settle?.cancel();
     widget.transformation.removeListener(_onTransformChanged);
     _controller
@@ -343,7 +294,7 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
               ),
             ),
           ),
-        if ((photo.controls || _controller.loading) && !photo.video)
+        if (_controller.loading || (photo.controls && _controller.failed))
           Positioned(
             top: MediaQuery.paddingOf(context).top + 60,
             left: 14,
@@ -363,7 +314,6 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
   }
 
   Widget _buildInspectionControls(BuildContext context, AppLocalizations l10n) {
-    final photo = widget.photo;
     if (_controller.loading) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -389,53 +339,14 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
         ],
       );
     }
-    if (_controller.failed) {
-      return TextButton.icon(
-        onPressed: () =>
-            _inspect(raw: _controller.sourceIsRaw, fitToPixels: true),
-        icon: const Icon(Icons.refresh, color: ZSwatch.pureWhite, size: 18),
-        label: Text(
-          l10n.commonRetry,
-          style: const TextStyle(color: ZSwatch.pureWhite),
-        ),
-      );
-    }
-    final group = photo.group;
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        TextButton.icon(
-          onPressed: _togglePixelInspection,
-          icon: const Icon(
-            Icons.center_focus_strong_outlined,
-            color: ZSwatch.pureWhite,
-            size: 18,
-          ),
-          label: Text(
-            _pixelMode ? l10n.commonReset : l10n.originalPixels,
-            style: const TextStyle(color: ZSwatch.pureWhite),
-          ),
-        ),
-        if (group?.isRawAndJpeg == true)
-          TextButton(
-            onPressed: () =>
-                _inspect(raw: !_controller.sourceIsRaw, fitToPixels: true),
-            child: Text(
-              _controller.sourceIsRaw ? 'JPEG' : l10n.originalRaw,
-              style: const TextStyle(color: ZSwatch.pureWhite),
-            ),
-          ),
-        if (photo.raw)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Text(
-              _controller.ready && _controller.sourceIsRaw
-                  ? l10n.originalRaw
-                  : l10n.previewOnly,
-              style: const TextStyle(color: ZSwatch.white70, fontSize: 11),
-            ),
-          ),
-      ],
+    return TextButton.icon(
+      onPressed: () =>
+          _inspect(fitToPixels: _pendingFocal != null, focal: _pendingFocal),
+      icon: const Icon(Icons.refresh, color: ZSwatch.pureWhite, size: 18),
+      label: Text(
+        l10n.commonRetry,
+        style: const TextStyle(color: ZSwatch.pureWhite),
+      ),
     );
   }
 }

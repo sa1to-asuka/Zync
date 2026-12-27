@@ -16,10 +16,10 @@
 
 Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
-Zync 3.5.1 新增可配置的相册记忆、按可见区域解码的高清浏览、真实 100% 像素验焦、NEF/NRW 内嵌预览分段读取，以及按真实字节统计并可恢复的智能传输队列。
+Zync 3.6.0 升级了物理胶片模拟引擎（三层乳剂颗粒、四种扩散滤镜、印相曝光、相纸反光与扫描锐化，反转片默认底片直扫），同时修复了相机及已导出相册中照片与尼康 MP4/MOV 视频的拍摄日期及智能时区识别，优化了传输入队动画与缩略图缓存稳定性。
 
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.5.1`
+- 当前版本：`3.6.0+32`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -31,7 +31,7 @@ Zync 3.5.1 新增可配置的相册记忆、按可见区域解码的高清浏览
 | 相机连接 | Wi-Fi PTP/IP（AP 直连 + STA 局域网）、USB OTG PTP、BLE 蓝牙 GPS 0x2007 定位注入 |
 | AI 取景指导 2.0 | BYOK 视觉/推理大模型识图分析，框选杂乱画面中最值得拍的局部构图与横竖屏比例，提供光影/机位/抓拍时机建议、一键对焦与曝光/.NP3 同步 |
 | 拍摄台（实时取景） | 实时图传、触控/手动对焦、曝光三要素、包围曝光、焦点堆叠、机内 HDR、间隔拍摄、录像控制、峰值对焦、斑马纹与直方图 |
-| 相机相册 & 传输 | 日期分组与极简 1:1 图墙、可配置的布局/筛选记忆、正确处理 EXIF 的可见区域高清解码与真实 100% 像素验焦、NEF/NRW 内嵌 JPEG 分段预览、512 KB 断点续传与 `0x9431` 4 GiB+ 视频、按字节统计的传输队列 2.0、完整下载格式选择、边拍边传、前景保活及 JPG/PNG/NEF 混合拼图 |
+| 相机相册 & 传输 | 日期分组与极简 1:1 图墙、可配置的布局/筛选记忆、照片 EXIF 与尼康 MP4/MOV 视频拍摄日期自动识别、可见区域高清解码、NEF/NRW 内嵌 JPEG 分段预览、512 KB 断点续传与 `0x9431` 4 GiB+ 视频、按字节统计的传输队列 2.0、完整下载格式选择、边拍边传、前景保活及 JPG/PNG/NEF 混合拼图 |
 | 设置中心 | 独立「相册与浏览」「无线与传输」分组，固定默认值与最近操作值分离，支持分组恢复、立即应用及 3.4.1 安全迁移 |
 | 端侧精修消除 | 人像 14 项精雕（ML Kit 468 点人脸网格 + C++17 三频段小波磨皮 + 5 套预设）、魔法消除（多尺度 PatchMatch 纹理合成 + LaMa 512 AI 去路人、画笔/套索、1.0×–5.0× 双指缩放与 2.5× 实时放大镜）、手推液化、MODNet/BiRefNet FP16 主体抠图虚化，支持国内 ModelScope 优先与 6 线程分块高速按需下载 |
 | AI 智能调色 2.0 | 将压缩画面与 Zync 大师滤镜 / SpektraFilm 物理胶片 / 内置预设目录发送给 AI，精选 Top 3 中文方案及本图微调参数，支持长按对比原图与自然语言微调 |
@@ -90,7 +90,7 @@ Zync 内置开放式 **OpenAI 兼容** 与 **Anthropic 兼容** 多模态接口�
 - **极简 1:1 照片墙**：彻底移除卡片上的文件名（如 `DSC_0253.JPG`）、文件大小（如 `6.4 MB`）及重复的「已导出」/「未同步」角标，仅在必要时克制提示 `RAW`/`JPG+RAW`/`MP4`、已同步微标或编辑态（覆盖/另存）。
 - **存储卡空间进度条**：通过标准 PTP `GetStorageInfo (0x1005)` 读取存储卡容量与剩余空间，在相机卡顶部显示如 `5.4GB/256GB` 与圆角进度条（支持双卡槽汇总与删图后自动刷新，不支持时自动隐藏）。
 - **高效多选与预览**：支持跨日期分组长按滑动多选、多选态下日期标题右侧一键全选/取消当日，以及已导出相册下拉刷新。
-- 浏览 JPG、NEF 与 NRW 时优先使用本地预览缓存，其次获取相机缩略图或大图预览，最后通过 PTP 分段读取解析 NEF/NRW 的 TIFF、IFD、SubIFD 内嵌 JPEG。完整 RAW 加载由「手动加载 / 放大时加载 / 停留 1 秒后加载」设置控制。
+- 相册通过本地预览、相机缩略图或 PTP 分段读取的内嵌 JPEG 浏览 NEF/NRW。纯 RAW 照片支持缩放预览，双格式照片使用 JPEG 进行 100% 验焦。完整 RAW 可通过下载或「RAW 调色」使用。
 - 使用 `BitmapRegionDecoder` 只解码可见区域，解除旧的 2048 像素清晰度限制；完整处理 8 种 EXIF 方向，双击倍率、最大倍率和相邻照片预加载均可配置，支持真实 100% 像素验焦，并在高清画面替换时保持当前观察位置。
 - 协调单击、双指缩放、双击、横向翻页与全图下拉关闭手势。支持仅 JPEG、仅 RAW、JPEG+RAW、JPEG 优先与补齐缺失格式下载，选择面板会预览文件数、预计字节数与跳过数量。
 - 在相机能力支持时删除本地或相机侧文件；大图查看器右上角提供「处理」快捷入口，一键直达后期工作台，支持 JPG / PNG / NEF（RAW）混选创建自由拖拽缩放拼图（自动跳过视频）。
@@ -256,20 +256,20 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-3.5.1.apk
-Zync-release-3.5.1-arm64-v8a.apk
-Zync-release-3.5.1-armeabi-v7a.apk
-Zync-release-3.5.1.apk.sha256
-Zync-release-3.5.1-arm64-v8a.apk.sha256
-Zync-release-3.5.1-armeabi-v7a.apk.sha256
+Zync-release-3.6.0.apk
+Zync-release-3.6.0-arm64-v8a.apk
+Zync-release-3.6.0-armeabi-v7a.apk
+Zync-release-3.6.0.apk.sha256
+Zync-release-3.6.0-arm64-v8a.apk.sha256
+Zync-release-3.6.0-armeabi-v7a.apk.sha256
 ```
 
 每个校验文件使用对应 APK 文件名：
 
 ```text
-<sha256>  Zync-release-3.5.1.apk
-<sha256>  Zync-release-3.5.1-arm64-v8a.apk
-<sha256>  Zync-release-3.5.1-armeabi-v7a.apk
+<sha256>  Zync-release-3.6.0.apk
+<sha256>  Zync-release-3.6.0-arm64-v8a.apk
+<sha256>  Zync-release-3.6.0-armeabi-v7a.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。

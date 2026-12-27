@@ -30,6 +30,57 @@ Future<ui.Image> _image(int width, int height) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('连续调参只提交最新待处理请求，旧结果不进入画布', (tester) async {
+    const channel = MethodChannel('com.zync.app/spektrafilm');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <String>[];
+    late final Completer<Uint8List> first;
+    late final Completer<void> started;
+    SpektrafilmNative.debugDataDirectory = '/tmp/spektrafilm-test';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call.arguments['stockId'] as String);
+      if (requests.length == 1) {
+        started.complete();
+        return first.future;
+      }
+      return call.arguments['bytes'] as Uint8List;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      SpektrafilmNative.debugDataDirectory = null;
+    });
+
+    await tester.runAsync(() async {
+      first = Completer<Uint8List>();
+      started = Completer<void>();
+      final source = await _image(8, 8);
+      final controller = SpektrafilmPreviewController(debounce: Duration.zero);
+      final ready = Completer<void>();
+      controller.addListener(() {
+        if (controller.image != null && !ready.isCompleted) ready.complete();
+      });
+      try {
+        const initial = SpektrafilmSettings(stockId: 'first');
+        controller.update(source, initial);
+        await started.future.timeout(const Duration(seconds: 5));
+        controller.update(source, initial.withStock('middle'));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        controller.update(source, initial.withStock('last'));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(requests, ['first']);
+        first.complete(Uint8List(8 * 8 * 4));
+        await ready.future.timeout(const Duration(seconds: 5));
+        expect(requests, ['first', 'last']);
+        final data = await controller.image!.toByteData();
+        expect(data!.getUint8(0), 40);
+        expect(controller.isProcessing, isFalse);
+      } finally {
+        controller.dispose();
+        source.dispose();
+      }
+    });
+  });
+
   testWidgets('预览控制器能拿到原生渲染结果', (tester) async {
     final channel = MethodChannel('com.zync.app/spektrafilm');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,

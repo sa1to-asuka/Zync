@@ -6,11 +6,9 @@ import 'dart:ui' show Offset, Rect, Size;
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../../engine/editor/raw_processor_bridge.dart';
 import '../../../protocol/camera_native_bridge.dart';
 
 typedef InspectionBytesLoader = Future<Uint8List?> Function(
-  bool raw,
   void Function(double progress) onProgress,
   bool Function() isActive,
 );
@@ -35,17 +33,14 @@ class PhotoDetailController extends ChangeNotifier {
   PhotoDetailController({
     required this.identity,
     required this.loadBytes,
-    required this.isRawOnly,
     Future<Directory> Function()? tempDirectoryProvider,
   }) : _tempDirectoryProvider = tempDirectoryProvider ?? getTemporaryDirectory;
 
   Object? identity;
   final InspectionBytesLoader loadBytes;
-  bool isRawOnly;
   final Future<Directory> Function() _tempDirectoryProvider;
 
   PhotoDetailStatus status = PhotoDetailStatus.idle;
-  bool sourceIsRaw = false;
   double progress = 0;
   Size? imageSize;
   File? _source;
@@ -62,7 +57,6 @@ class PhotoDetailController extends ChangeNotifier {
   int _activeTileLoads = 0;
   Set<String> _wantedKeys = <String>{};
   Future<void>? _inspectionTail;
-  bool _renderingRaw = false;
 
   List<PhotoTile> get tiles => List<PhotoTile>.unmodifiable(_tiles.values);
   bool get ready => status == PhotoDetailStatus.ready && _source != null;
@@ -70,12 +64,10 @@ class PhotoDetailController extends ChangeNotifier {
   bool get failed => status == PhotoDetailStatus.failed;
   void Function(Size size)? onFitToPixels;
 
-  void reset(Object? nextIdentity, {required bool rawOnly}) {
-    if (identity == nextIdentity && isRawOnly == rawOnly) return;
+  void reset(Object? nextIdentity) {
+    if (identity == nextIdentity) return;
     identity = nextIdentity;
-    isRawOnly = rawOnly;
     _generation++;
-    _cancelRawRender();
     _tiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
@@ -91,24 +83,21 @@ class PhotoDetailController extends ChangeNotifier {
     _notify();
   }
 
-  Future<bool> inspect({bool? raw, bool fitToPixels = false}) async {
-    final requestedRaw = raw ?? isRawOnly;
-    if (ready && sourceIsRaw == requestedRaw) {
+  Future<bool> inspect({bool fitToPixels = false}) async {
+    if (ready) {
       if (fitToPixels) onFitToPixels?.call(imageSize!);
       return true;
     }
     final running = _inspectionTail;
     if (status == PhotoDetailStatus.loading &&
-        running != null &&
-        sourceIsRaw == requestedRaw) {
+        running != null) {
       _fitOnReady = _fitOnReady || fitToPixels;
       await running;
-      return ready && sourceIsRaw == requestedRaw;
+      return ready;
     }
     final previous = running;
     _fitOnReady = fitToPixels;
     final generation = ++_generation;
-    _cancelRawRender();
     _tiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
@@ -118,7 +107,6 @@ class PhotoDetailController extends ChangeNotifier {
     if (oldWorkspace != null) unawaited(_deleteWorkspace(oldWorkspace));
     _source = null;
     imageSize = null;
-    sourceIsRaw = requestedRaw;
     status = PhotoDetailStatus.loading;
     progress = 0;
     _notify();
@@ -129,7 +117,7 @@ class PhotoDetailController extends ChangeNotifier {
         } catch (_) {}
       }
       if (!_isCurrent(generation)) return;
-      await _prepare(generation, requestedRaw);
+      await _prepare(generation);
     }();
     _inspectionTail = future;
     await future;
@@ -137,7 +125,7 @@ class PhotoDetailController extends ChangeNotifier {
     return ready && generation == _generation;
   }
 
-  Future<void> _prepare(int generation, bool raw) async {
+  Future<void> _prepare(int generation) async {
     Directory? workspace;
     try {
       workspace = await (await _tempDirectoryProvider()).createTemp(
@@ -147,7 +135,7 @@ class PhotoDetailController extends ChangeNotifier {
         await _deleteWorkspace(workspace);
         return;
       }
-      final bytes = await loadBytes(raw, (value) {
+      final bytes = await loadBytes((value) {
         if (!_isCurrent(generation) || value == progress) return;
         progress = value.clamp(0.0, 1.0);
         _notify();
@@ -159,28 +147,8 @@ class PhotoDetailController extends ChangeNotifier {
         return;
       }
 
-      File imageFile = File('${workspace.path}/source.bin');
+      final imageFile = File('${workspace.path}/source.bin');
       await imageFile.writeAsBytes(bytes, flush: true);
-      if (raw) {
-        progress = 0;
-        _notify();
-        _renderingRaw = true;
-        RawRenderResult rendered;
-        try {
-          rendered = await RawProcessorBridge.renderFull(
-            path: imageFile.path,
-            jpegQuality: 100,
-          );
-        } finally {
-          _renderingRaw = false;
-        }
-        if (!_isCurrent(generation)) return;
-        if (rendered.failed || rendered.isProxy) {
-          throw StateError('full RAW render unavailable');
-        }
-        imageFile = File('${workspace.path}/original.jpg');
-        await imageFile.writeAsBytes(rendered.bytes, flush: true);
-      }
       if (!_isCurrent(generation)) return;
 
       final dimensions = await CameraNativeBridge.photoDimensions(
@@ -220,7 +188,6 @@ class PhotoDetailController extends ChangeNotifier {
   void cancel() {
     if (status != PhotoDetailStatus.loading) return;
     _generation++;
-    _cancelRawRender();
     _tiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
@@ -349,10 +316,6 @@ class PhotoDetailController extends ChangeNotifier {
     _notify();
   }
 
-  void _cancelRawRender() {
-    if (_renderingRaw) unawaited(RawProcessorBridge.cancel());
-  }
-
   bool _isCurrent(int generation) => !_disposed && generation == _generation;
 
   void _notify() {
@@ -372,7 +335,6 @@ class PhotoDetailController extends ChangeNotifier {
     _tileQueue.clear();
     _loadingTiles.clear();
     _wantedKeys = <String>{};
-    _cancelRawRender();
     final directory = _workspace;
     if (directory != null) unawaited(_deleteWorkspace(directory));
     super.dispose();

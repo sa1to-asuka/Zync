@@ -30,6 +30,7 @@ import '../../core/utils/exif_helper.dart';
 import '../../core/utils/lru_image_cache.dart';
 import '../../core/utils/raw_preview_extractor.dart';
 import '../../core/utils/raw_range_preview.dart';
+import '../../core/utils/video_capture_date.dart';
 import '../../engine/transfer/camera_reads.dart';
 import 'gallery/photo_detail_controller.dart';
 import '../../engine/transfer/download_plan.dart';
@@ -93,6 +94,11 @@ class GalleryScreenState extends State<GalleryScreen>
     with TickerProviderStateMixin {
   /// 合并后的相机媒体组列表
   List<CameraMediaGroup> _groups = [];
+  final _cameraMetadata = Expando<CameraExif>();
+  final _removedDuringLoad = <int>{};
+  final _transferTarget = GlobalKey();
+  final _transferOrigin = GlobalKey();
+  OverlayEntry? _transferFlight;
 
   /// 已选中的媒体组 baseName 集合
   final Set<String> _selectedBaseNames = {};
@@ -358,6 +364,7 @@ class GalleryScreenState extends State<GalleryScreen>
       if (!entry.value.isCompleted) entry.value.complete();
     }
     _thumbRetryDelays.clear();
+    _removeFlight();
     AppSettings.instance.removeListener(_applyPreferences);
     _layoutDelay?.cancel();
     _historyManager.removeListener(_onHistoryChanged);
@@ -387,6 +394,7 @@ class GalleryScreenState extends State<GalleryScreen>
 
   void _handleRemoteObjectRemoved(int removedHandle) {
     if (!mounted) return;
+    _removedDuringLoad.add(removedHandle);
     final currentItems = _flattenGroupItems();
     final removedItems = currentItems
         .where((e) => e.handle == removedHandle)
@@ -624,17 +632,21 @@ class GalleryScreenState extends State<GalleryScreen>
   ///
   /// 只预取最近的一段；整卡几千张全部预取会让相机持续读卡（存储卡指示灯长亮闪烁）
   /// 并拖慢进入相册的速度，更靠前的照片滚动到可见区域时再按需拉取。
-  Future<void> _prefetchThumbnails(List<CameraFileItem> items) async {
+  Future<void> _prefetchThumbnails(
+    List<CameraFileItem> items,
+    int token,
+  ) async {
+    bool active() =>
+        mounted && token == _loadToken && widget.driver.isConnected;
     const maxPrefetch = 96;
     await _cancelableDelay(const Duration(milliseconds: 300));
     for (final item in items.take(maxPrefetch)) {
-      if (!mounted || !widget.driver.isConnected) return;
+      if (!active()) return;
       while ((_backgroundPrefetchHold || (_activeTab == 0 && _zoomBusy)) &&
-          mounted &&
-          widget.driver.isConnected) {
+          active()) {
         await _cancelableDelay(const Duration(milliseconds: 150));
       }
-      if (!mounted || !widget.driver.isConnected) return;
+      if (!active()) return;
       if (item.isFolder ||
           _thumbCache.containsKey(
             cameraCacheKey(item.storageId, item.handle),
@@ -680,15 +692,16 @@ class GalleryScreenState extends State<GalleryScreen>
       }
     }
 
+    final dates = {
+      for (final group in groupMap.values)
+        group: captureDateSortKey(group.captureDate) ?? '',
+    };
     _groups = orderList.map((k) => groupMap[k]!).toList()
       ..sort((a, b) {
-        final byDate = compareCaptureDateNewestFirst(
-          a.primaryItem.captureDate,
-          a.primaryItem.handle,
-          b.primaryItem.captureDate,
-          b.primaryItem.handle,
-        );
-        if (byDate != 0) return byDate;
+        final byTime = dates[b]!.compareTo(dates[a]!);
+        if (byTime != 0) return byTime;
+        final byHandle = b.primaryItem.handle.compareTo(a.primaryItem.handle);
+        if (byHandle != 0) return byHandle;
         return b.baseName.compareTo(a.baseName);
       });
   }
@@ -772,7 +785,7 @@ class GalleryScreenState extends State<GalleryScreen>
       _cachedCameraFilter = _activeFilter;
       _cameraSectionCache = _GallerySectionCache(
         _filteredGroups,
-        (g) => parseCaptureDateDay(g.primaryItem.captureDate),
+        (g) => parseCaptureDateDay(g.captureDate),
       );
     }
     return _cameraSectionCache!;
@@ -781,8 +794,8 @@ class GalleryScreenState extends State<GalleryScreen>
   _GallerySectionCache<ExportedMediaItem> get _exportedGalleryData =>
       _exportedSectionCache ??= _GallerySectionCache(
         _historyManager.items.toList()
-          ..sort((a, b) => b.modifiedTime.compareTo(a.modifiedTime)),
-        (item) => CalendarDay.fromDateTime(item.modifiedTime),
+          ..sort(ExportedMediaItem.newestFirst),
+        (item) => CalendarDay.fromDateTime(item.galleryTime),
       );
 
   List<GalleryDateSection<CameraMediaGroup>> get _cameraSections =>
@@ -1215,12 +1228,15 @@ class GalleryScreenState extends State<GalleryScreen>
     // 同一会话内重复的触发（initState / 连接事件 / 工作台回调）只跑一次，
     // 否则会对整张卡做多轮 GetObjectInfo，相机的存储卡灯会一直闪。
     // 用户手动点击刷新 / 下拉刷新（forceRefresh: true）时允许作废旧加载并重建最新列表。
-    if (!forceRefresh && _loadInProgress && _loadEpoch == _cacheEpoch) {
+    if (!forceRefresh &&
+        !storageChanged &&
+        _loadInProgress &&
+        _loadEpoch == _cacheEpoch) {
       AppLogManager.instance.add('[gallery] load skipped: already running');
       return;
     }
 
-    if (forceRefresh) {
+    if (forceRefresh || storageChanged) {
       _cacheEpoch++;
       _thumbRetryCounts.clear();
       if (driver is NikonDriver) {
@@ -1232,6 +1248,7 @@ class GalleryScreenState extends State<GalleryScreen>
     }
 
     final token = ++_loadToken;
+    _removedDuringLoad.clear();
     _loadInProgress = true;
     _loadEpoch = _cacheEpoch;
     if (mounted) setState(() => _isLoading = true);
@@ -1297,6 +1314,10 @@ class GalleryScreenState extends State<GalleryScreen>
         }
       }
 
+      if (!mounted || token != _loadToken) return;
+      firstItems.removeWhere(
+        (item) => _removedDuringLoad.contains(item.handle),
+      );
       final hadGroups = _groups.isNotEmpty;
       _updateMediaGroups(firstItems);
       if (_groups.isNotEmpty) _lastLoadedEpoch = _cacheEpoch;
@@ -1327,10 +1348,7 @@ class GalleryScreenState extends State<GalleryScreen>
         streaming = true;
         _streamLoadRemaining(remaining, firstItems, token);
       } else {
-        unawaited(_writeCameraListCache(_selectedStorageId, firstItems));
-        if (firstItems.isNotEmpty) {
-          unawaited(_prefetchThumbnails(firstItems));
-        }
+        unawaited(_finishCameraList(firstItems, token));
       }
     } catch (e) {
       if (mounted && token == _loadToken) {
@@ -1346,6 +1364,107 @@ class GalleryScreenState extends State<GalleryScreen>
       }
       if (!streaming && token == _loadToken) {
         _loadInProgress = false;
+      }
+    }
+  }
+
+  Future<void> _finishCameraList(List<CameraFileItem> items, int token) async {
+    await _writeCameraListCache(_selectedStorageId, items);
+    if (!mounted || token != _loadToken || items.isEmpty) return;
+    unawaited(_prefetchThumbnails(items, token));
+    unawaited(_repairCaptureDates(token));
+  }
+
+  bool get _holdDateUpdates =>
+      _backgroundPrefetchHold ||
+      _zoomBusy ||
+      _activePointers.isNotEmpty ||
+      _dragStartIndex != null ||
+      _scrollController.positions.any(
+        (position) => position.isScrollingNotifier.value,
+      );
+
+  Future<void> _repairCaptureDates(int token) async {
+    final driver = widget.driver;
+    final storage = _selectedStorageId;
+    bool active() =>
+        mounted &&
+        token == _loadToken &&
+        storage == _selectedStorageId &&
+        driver.isConnected;
+    final pending = _groups
+        .where((g) => g.captureDate.isEmpty)
+        .toList();
+    if (pending.isEmpty) return;
+    // Let visible thumbnails populate the memory cache first.
+    await _cancelableDelay(const Duration(milliseconds: 220));
+    var dirty = false;
+    var saved = 0;
+    for (var i = 0; i < pending.length && active(); i++) {
+      while (active() && _holdDateUpdates) {
+        await _cancelableDelay(const Duration(milliseconds: 150));
+      }
+      if (!active()) return;
+      final group = pending[i];
+      if (group.isVideo) {
+        final video = group.videoItem;
+        if (video != null &&
+            !_removedDuringLoad.contains(video.handle) &&
+            video.size > 0) {
+          final videoDate = await _readCameraVideoCaptureDate(
+            driver,
+            video,
+            active,
+            background: true,
+          );
+          if (!active()) return;
+          if (videoDate != null && video.restoreExifDate(videoDate)) {
+            dirty = true;
+          }
+        }
+      } else {
+        for (final item in [
+          group.jpegItem,
+          group.rawItem,
+        ].whereType<CameraFileItem>()) {
+          if (!active() || group.captureDate.isNotEmpty) break;
+          if (_removedDuringLoad.contains(item.handle)) continue;
+          final key = cameraCacheKey(item.storageId, item.handle);
+          final bytes = _fullCache[key] ?? _thumbCache[key];
+          CameraExif? exif = bytes == null
+              ? null
+              : await CameraExif.fromBytes(bytes);
+          if (exif == null || exif.date.isEmpty) {
+            exif = await _readCameraExif(
+              driver,
+              item,
+              active,
+              background: true,
+            );
+          }
+          if (!active()) return;
+          if (exif != null) {
+            _cameraMetadata[item] = exif;
+            if (item.restoreExifDate(exif.date)) dirty = true;
+          }
+        }
+      }
+      final last = i == pending.length - 1;
+      if (dirty && (last || i == 0 || i % 12 == 0)) {
+        while (active() && _holdDateUpdates) {
+          await _cancelableDelay(const Duration(milliseconds: 150));
+        }
+        if (!active()) return;
+        _refresh(() => _updateMediaGroups(_flattenGroupItems()));
+        dirty = false;
+        saved++;
+      }
+      if (saved > 0 && (last || saved >= 5)) {
+        await _writeCameraListCache(storage, _flattenGroupItems());
+        saved = 0;
+      }
+      if (!last && active()) {
+        await _cancelableDelay(const Duration(milliseconds: 45));
       }
     }
   }
@@ -1374,7 +1493,11 @@ class GalleryScreenState extends State<GalleryScreen>
             }
           } catch (_) {}
         }
-        if (hasNew && mounted) {
+        if (!mounted || token != _loadToken) return;
+        if (hasNew) {
+          accumulator.removeWhere(
+            (item) => _removedDuringLoad.contains(item.handle),
+          );
           _updateMediaGroups(accumulator);
           if (_groups.isNotEmpty) _lastLoadedEpoch = _cacheEpoch;
           setState(() {});
@@ -1382,10 +1505,11 @@ class GalleryScreenState extends State<GalleryScreen>
         await Future.delayed(const Duration(milliseconds: 30));
       }
 
-      if (mounted) {
-        await _writeCameraListCache(_selectedStorageId, accumulator);
-        unawaited(_prefetchThumbnails(accumulator));
-      }
+      if (!mounted || token != _loadToken || !widget.driver.isConnected) return;
+      accumulator.removeWhere(
+        (item) => _removedDuringLoad.contains(item.handle),
+      );
+      await _finishCameraList(accumulator, token);
     } finally {
       if (token == _loadToken) _loadInProgress = false;
     }
@@ -1614,6 +1738,8 @@ class GalleryScreenState extends State<GalleryScreen>
     if (cachedThumb != null && cachedThumb.isNotEmpty) {
       unawaited(precacheImage(MemoryImage(cachedThumb), context));
     }
+    final token = _loadToken;
+    var restoredDate = false;
     _backgroundPrefetchHold = true;
     try {
       await Navigator.push(
@@ -1626,6 +1752,12 @@ class GalleryScreenState extends State<GalleryScreen>
             fullCache: _fullCache,
             driver: widget.driver,
             resolveThumb: _resolveThumb,
+            cachedExif: (item) => _cameraMetadata[item],
+            onExif: (item, exif) {
+              if (!mounted || token != _loadToken) return;
+              _cameraMetadata[item] = exif;
+              if (item.restoreExifDate(exif.date)) restoredDate = true;
+            },
             onExportSingle: _handleExportSingle,
             onOpenWatermark: widget.onOpenWatermark,
             onOpenProfessionalRaw: _handleOpenProfessionalRaw,
@@ -1634,6 +1766,12 @@ class GalleryScreenState extends State<GalleryScreen>
       );
     } finally {
       _backgroundPrefetchHold = false;
+      if (mounted && restoredDate && token == _loadToken) {
+        final items = _flattenGroupItems();
+        _updateMediaGroups(items);
+        if (!_loadInProgress)
+          unawaited(_writeCameraListCache(_selectedStorageId, items));
+      }
       // 退出后重建一次，让查看器期间失败/空结果的缩略图自动重试。
       if (mounted) setState(() {});
     }
@@ -1790,16 +1928,16 @@ class GalleryScreenState extends State<GalleryScreen>
     final plan = await _chooseDownloadPlan(selected);
     if (plan == null || plan.items.isEmpty || !mounted) return;
 
+    final start = _transferCenter(_transferOrigin);
     setState(() {
       _selectedBaseNames.clear();
       _isSelectionMode = false;
     });
-
-    widget.downloadManager.enqueueAll(plan.items);
-    if (mounted) {
-      _showTransferMessage(
-        context.l10n.galleryEnqueuedToast(plan.items.length),
-      );
+    final added = widget.downloadManager.enqueueAll(plan.items);
+    if (added > 0 && start != null && !ZMotion.isDisabled(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _flyToTransfer(start, added);
+      });
     }
   }
 
@@ -1813,16 +1951,74 @@ class GalleryScreenState extends State<GalleryScreen>
     if (mounted) setState(() {});
   }
 
-  void _showTransferMessage(String message) {
-    showZToast(
-      context,
-      message,
-      action: SnackBarAction(
-        label: context.l10n.commonView,
-        textColor: context.zc.accent,
-        onPressed: _openTransferCenter,
+  Offset? _transferCenter(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(box.size.center(Offset.zero));
+  }
+
+  void _removeFlight() {
+    _transferFlight?.remove();
+    _transferFlight?.dispose();
+    _transferFlight = null;
+  }
+
+  void _flyToTransfer(Offset from, int count) {
+    final to = _transferCenter(_transferTarget);
+    final overlay = Overlay.of(context);
+    final box = overlay.context.findRenderObject();
+    if (to == null || box is! RenderBox) return;
+    final start = box.globalToLocal(from);
+    final end = box.globalToLocal(to);
+    final colors = context.zc;
+    _removeFlight();
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+        onEnd: () {
+          if (identical(_transferFlight, entry)) _removeFlight();
+        },
+        child: Material(
+          color: colors.accent,
+          elevation: 4,
+          shape: const CircleBorder(),
+          child: Center(
+            child: FittedBox(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Text(
+                  '+$count',
+                  style: TextStyle(
+                    color: colors.onAccent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        builder: (_, t, child) {
+          final point =
+              Offset.lerp(start, end, t)! -
+              Offset(48 * math.sin(math.pi * t), 0);
+          final size = 42 - 26 * t;
+          return Positioned(
+            left: point.dx - size / 2,
+            top: point.dy - size / 2,
+            width: size,
+            height: size,
+            child: IgnorePointer(
+              child: Opacity(opacity: (5 * (1 - t)).clamp(0, 1), child: child),
+            ),
+          );
+        },
       ),
     );
+    _transferFlight = entry;
+    overlay.insert(entry);
   }
 
   // ==========================================
@@ -2098,6 +2294,8 @@ class GalleryScreenState extends State<GalleryScreen>
 
       if (scope == _DeleteScope.localAndCamera && cameraDeleted) {
         removedFromCamera.add(group.baseName);
+        if (_loadInProgress)
+          _removedDuringLoad.addAll(files.map((file) => file.handle));
         for (final file in files) {
           final key = cameraCacheKey(file.storageId, file.handle);
           _thumbCache.remove(key);

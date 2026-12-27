@@ -37,7 +37,7 @@ void main() {
     expect(find.text('默认相机 IP 地址'), findsNothing, reason: '一级页不应展示详情控件');
   });
 
-  testWidgets('相册与浏览设置开放布局、缩放和 RAW 加载入口', (tester) async {
+  testWidgets('相册设置支持布局、缩放和 RAW 极速预览，移除原片加载方式', (tester) async {
     tester.view.physicalSize = const Size(390, 850);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -51,6 +51,7 @@ void main() {
     await tester.tap(galleryTile);
     await tester.pumpAndSettle();
 
+    expect(find.text('RAW 原片加载方式'), findsNothing);
     for (final label in const [
       '相机相册布局',
       '已导出相册布局',
@@ -61,7 +62,6 @@ void main() {
       '最大缩放倍率',
       '高清细节自动加载',
       '相邻照片预加载',
-      'RAW 原片加载方式',
       'RAW 极速预览',
       '删除前再次确认',
       '恢复相册与浏览默认设置',
@@ -85,7 +85,7 @@ void main() {
 
   for (final language in ['zh', 'en', 'ja']) {
     testWidgets(
-      'settings shows 3.5.1 and readable denoise credits ($language)',
+      'settings shows 3.6.0 and readable denoise credits ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(390, 850);
         tester.view.devicePixelRatio = 1;
@@ -102,11 +102,11 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('v3.5.1'), findsOneWidget);
+        expect(find.text('v3.6.0'), findsOneWidget);
         await tester.ensureVisible(about);
         await tester.tap(about);
         await tester.pumpAndSettle();
-        expect(find.text('v3.5.1 (Build 31)'), findsOneWidget);
+        expect(find.text('v3.6.0 (Build 32)'), findsOneWidget);
         final credits = find.text(l10n.settingsOpenSourceCreditsTile);
         await tester.ensureVisible(credits);
         await tester.tap(credits);

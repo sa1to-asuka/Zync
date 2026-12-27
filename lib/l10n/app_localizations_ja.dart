@@ -3019,6 +3019,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get spektraPaperSection => 'プリント・スキャン';
 
   @override
+  String get spektraOptics => '拡散フィルター';
+
+  @override
+  String get spektraCameraDiffusion => 'レンズ拡散';
+
+  @override
+  String get spektraPrintDiffusion => '引き伸ばし機の拡散';
+
+  @override
+  String get spektraPrintEv => 'プリント露光';
+
+  @override
+  String get spektraGlare => '印画紙の反射';
+
+  @override
+  String get spektraSharpness => 'スキャンのシャープネス';
+
+  @override
+  String get spektraOff => 'オフ';
+
+  @override
   String get spektraIntensity => 'シミュレーション濃度';
 
   @override
@@ -3058,7 +3079,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get wmDetailNoiseReduction => 'ノイズ低減';
 
   @override
-  String get spektraDirectScan => 'ネガ直接スキャン';
+  String get spektraDirectScan => 'フィルム直接スキャン';
 
   @override
   String get spektraCatalogUnavailable =>
@@ -4485,21 +4506,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get fastRaw => 'RAW 高速プレビュー';
 
   @override
-  String get rawMode => 'RAW 原本の読込';
-
-  @override
-  String get rawManual => '手動';
-
-  @override
-  String get rawZoom => '拡大時';
-
-  @override
-  String get rawDwell => '1 秒後';
-
-  @override
-  String get rawCost => '自動読込では通信量と待ち時間が増えます。';
-
-  @override
   String get resetGallery => 'ギャラリー設定をリセット';
 
   @override
@@ -4555,12 +4561,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get originalPixels => '原寸 100%';
-
-  @override
-  String get previewOnly => 'プレビュー';
-
-  @override
-  String get originalRaw => 'RAW 原本';
 
   @override
   String get queueNext => '次に転送';
