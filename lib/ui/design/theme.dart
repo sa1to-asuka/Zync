@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'palette.dart';
 import 'tokens.dart';
 
@@ -13,19 +14,20 @@ abstract final class ZyncTheme {
   static Brightness brightnessFor(
     ThemeMode mode,
     Brightness platformBrightness,
-  ) =>
-      switch (mode) {
-        ThemeMode.dark => Brightness.dark,
-        ThemeMode.light => Brightness.light,
-        ThemeMode.system => platformBrightness,
-      };
+  ) => switch (mode) {
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.light => Brightness.light,
+    ThemeMode.system => platformBrightness,
+  };
 
   /// 同步更新系统状态栏与底部手势导航栏样式。
   static void applySystemBars(Brightness brightness) {
-    final palette =
-        brightness == Brightness.dark ? ZyncPalette.dark : ZyncPalette.light;
-    final iconBrightness =
-        brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+    final palette = brightness == Brightness.dark
+        ? ZyncPalette.dark
+        : ZyncPalette.light;
+    final iconBrightness = brightness == Brightness.dark
+        ? Brightness.light
+        : Brightness.dark;
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -102,17 +104,23 @@ abstract final class ZyncTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: typo.headline,
+        titleTextStyle: typo.headline.copyWith(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.55,
+        ),
+        titleSpacing: ZSpace.lg,
+        toolbarHeight: 60,
         iconTheme: IconThemeData(color: palette.textPrimary, size: 20),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: palette.surface,
-        selectedItemColor: palette.accent,
+        selectedItemColor: palette.onAccent,
         unselectedItemColor: palette.textTertiary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
         selectedLabelStyle: typo.caption.copyWith(
-          color: palette.accent,
+          color: palette.onAccent,
           fontWeight: FontWeight.w600,
         ),
         unselectedLabelStyle: typo.caption,
@@ -121,8 +129,10 @@ abstract final class ZyncTheme {
         backgroundColor: palette.surface,
         indicatorColor: palette.accentContainer,
         selectedIconTheme: IconThemeData(color: palette.accent, size: 22),
-        unselectedIconTheme:
-            IconThemeData(color: palette.textTertiary, size: 22),
+        unselectedIconTheme: IconThemeData(
+          color: palette.textTertiary,
+          size: 22,
+        ),
         selectedLabelTextStyle: typo.caption.copyWith(
           color: palette.accent,
           fontWeight: FontWeight.w600,
@@ -162,7 +172,7 @@ abstract final class ZyncTheme {
             horizontal: ZSpace.lg,
             vertical: ZSpace.md,
           ),
-          shape: const RoundedRectangleBorder(borderRadius: ZRadius.brMd),
+          shape: const StadiumBorder(),
           textStyle: typo.label,
         ),
       ),
@@ -174,7 +184,7 @@ abstract final class ZyncTheme {
             horizontal: ZSpace.lg,
             vertical: ZSpace.md,
           ),
-          shape: const RoundedRectangleBorder(borderRadius: ZRadius.brMd),
+          shape: const StadiumBorder(),
           textStyle: typo.label,
         ),
       ),
@@ -214,7 +224,11 @@ abstract final class ZyncTheme {
           borderRadius: ZRadius.brXl,
           side: BorderSide(color: palette.outline, width: 0.8),
         ),
-        titleTextStyle: typo.headline,
+        titleTextStyle: typo.headline.copyWith(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.4,
+        ),
         contentTextStyle: typo.bodySmall,
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -222,9 +236,7 @@ abstract final class ZyncTheme {
         modalBackgroundColor: palette.surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(ZRadius.xl),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.xl)),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(

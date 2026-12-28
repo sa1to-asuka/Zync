@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.view.WindowManager
+import android.webkit.MimeTypeMap
 import android.provider.Settings
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -73,6 +74,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /** 相机侧残留 PTP 会话关闭后，重新 OpenSession 前的等待时间。 */
 private const val USB_PTP_FRESH_SESSION_DELAY_MS = 700L
@@ -187,6 +191,25 @@ class MainActivity: FlutterActivity() {
                 }
             }
         )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.zync.app/photo_viewer")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setImmersive") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                val bars = WindowInsetsCompat.Type.systemBars()
+                if (call.arguments == true) {
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(bars)
+                } else {
+                    controller.show(bars)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                }
+                result.success(null)
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -432,7 +455,9 @@ class MainActivity: FlutterActivity() {
                                     file
                                 )
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/octet-stream"
+                                    type = MimeTypeMap.getSingleton()
+                                        .getMimeTypeFromExtension(file.extension.lowercase())
+                                        ?: "application/octet-stream"
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }

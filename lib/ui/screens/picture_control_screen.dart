@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/settings/app_settings.dart';
 import '../../engine/picture_control/builtin_np3_recipes.dart';
 import '../../engine/picture_control/np3_codec.dart';
@@ -37,10 +39,7 @@ class _SplitRectClipper extends CustomClipper<Rect> {
 class PictureControlScreen extends StatefulWidget {
   final NikonDriver driver;
 
-  const PictureControlScreen({
-    super.key,
-    required this.driver,
-  });
+  const PictureControlScreen({super.key, required this.driver});
 
   @override
   State<PictureControlScreen> createState() => PictureControlScreenState();
@@ -156,7 +155,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
     setState(() {});
     if (activeSceneInvalidated ||
         (_selectedItem != null &&
-            !_renderedPreviewCache.containsKey(_activeRenderKey(_selectedItem!)))) {
+            !_renderedPreviewCache.containsKey(
+              _activeRenderKey(_selectedItem!),
+            ))) {
       _triggerRenderActivePreview();
     }
   }
@@ -242,8 +243,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
 
   /// 刷新后的槽位是否已经包含目标配方（按成像参数比较，忽略相机归一化）。
   bool _slotMatches(int slotNumber, PictureControlRecipe recipe) {
-    final slot =
-        _cameraSlots.where((s) => s.slotNumber == slotNumber).firstOrNull;
+    final slot = _cameraSlots
+        .where((s) => s.slotNumber == slotNumber)
+        .firstOrNull;
     if (slot == null || !slot.isPopulated || slot.recipe == null) return false;
     return Np3Codec.sameParameters(_comparableRecipe(recipe), slot.recipe!);
   }
@@ -251,9 +253,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
   /// Flexible Color 写入机身时会转换为标准 NP3，比较前先做同样的归一化。
   PictureControlRecipe _comparableRecipe(PictureControlRecipe recipe) {
     if (!recipe.isFlexibleColor) return recipe;
-    return Np3Codec.parse(
-      Np3Codec.convertFlexibleToStandardNp3Bytes(recipe),
-    );
+    return Np3Codec.parse(Np3Codec.convertFlexibleToStandardNp3Bytes(recipe));
   }
 
   /// 供 RootScaffold 在收到外部应用打开 .NP3/.NCP/.ZIP 时直接调用。
@@ -277,8 +277,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
         report.duplicateCount,
         report.invalidCount,
       ),
-      tone:
-          report.importedCount > 0 ? ZStatusTone.success : ZStatusTone.neutral,
+      tone: report.importedCount > 0
+          ? ZStatusTone.success
+          : ZStatusTone.neutral,
     );
   }
 
@@ -351,10 +352,11 @@ class PictureControlScreenState extends State<PictureControlScreen>
       }
 
       // 解码 + 缩放放入后台 Isolate，绝不阻塞 UI 线程
-      final decodedRgb = await PictureControlPreviewRenderer.decodePreviewRgbAsync(
-        rawBytes,
-        maxDim: 768,
-      );
+      final decodedRgb =
+          await PictureControlPreviewRenderer.decodePreviewRgbAsync(
+            rawBytes,
+            maxDim: 768,
+          );
       if (!mounted || seq != _renderRequestSeq) return null;
       if (decodedRgb == null) {
         setState(() => _sampleLoadFailed = true);
@@ -382,7 +384,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final sceneKey = isFile ? 'file:$_customSamplePath' : 'cloud:$sceneId';
     final renderKey = '${active.id}|${active.cameraName}|$sceneKey';
 
-    if (!isFile && !forceRefresh && !_originalSceneJpgCache.containsKey(sceneKey)) {
+    if (!isFile &&
+        !forceRefresh &&
+        !_originalSceneJpgCache.containsKey(sceneKey)) {
       final cachedRaw = _store.getCachedSampleBytesSync(sceneId);
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
         _putLru(_originalSceneJpgCache, sceneKey, cachedRaw, _maxDecodedScenes);
@@ -403,15 +407,18 @@ class PictureControlScreenState extends State<PictureControlScreen>
     }
 
     if (mounted) setState(() => _isRenderingPreview = true);
-    final baseRgb =
-        await _loadBaseSampleImage(seq: seq, forceRefresh: forceRefresh);
+    final baseRgb = await _loadBaseSampleImage(
+      seq: seq,
+      forceRefresh: forceRefresh,
+    );
     if (!mounted || seq != _renderRequestSeq) return;
     if (baseRgb != null) {
-      final rendered = await PictureControlPreviewRenderer.renderPreviewJpgAsync(
-        baseRgb,
-        active.recipe,
-        quality: 84,
-      );
+      final rendered =
+          await PictureControlPreviewRenderer.renderPreviewJpgAsync(
+            baseRgb,
+            active.recipe,
+            quality: 84,
+          );
       if (!mounted || seq != _renderRequestSeq) return;
       _putLru(_renderedPreviewCache, renderKey, rendered, _maxRenderedPreviews);
     }
@@ -479,9 +486,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
             TextField(
               controller: noteCtrl,
               maxLength: 32,
-              decoration: InputDecoration(
-                labelText: l10n.pcRenameNoteField,
-              ),
+              decoration: InputDecoration(labelText: l10n.pcRenameNoteField),
             ),
           ],
         ),
@@ -546,10 +551,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
 
   Future<void> _shareRecipeItem(PictureControlLibraryItem item) async {
     final file = await _store.exportFileForSharing(item);
-    await CameraNativeBridge.shareFile(
-      file.path,
-      title: item.cameraName,
-    );
+    await CameraNativeBridge.shareFile(file.path, title: item.cameraName);
   }
 
   void _showWriteToSlotDialog(
@@ -670,8 +672,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
     }
     final subLabel =
         (existing != null && existing.isPopulated && existing.recipe != null)
-            ? existing.recipe!.cameraName
-            : '--';
+        ? existing.recipe!.cameraName
+        : '--';
 
     return InkWell(
       borderRadius: ZRadius.brSm,
@@ -775,8 +777,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
   void _showPickRecipeForSlotDialog(int slotNumber) {
     final l10n = context.l10n;
     final zt = context.zt;
-    final writableItems =
-        _store.items.where((e) => e.recipe.canWriteToCamera).toList();
+    final writableItems = _store.items
+        .where((e) => e.recipe.canWriteToCamera)
+        .toList();
     if (writableItems.isEmpty) return;
 
     var chosen = writableItems.first;
@@ -808,8 +811,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                         ),
                     ],
                     onChanged: (val) {
-                      final match =
-                          writableItems.where((e) => e.id == val).firstOrNull;
+                      final match = writableItems
+                          .where((e) => e.id == val)
+                          .firstOrNull;
                       if (match != null) {
                         setDialogState(() => chosen = match);
                       }
@@ -871,18 +875,18 @@ class PictureControlScreenState extends State<PictureControlScreen>
       return;
     }
 
-    final writableItems =
-        _store.items.where((e) => e.recipe.canWriteToCamera).toList();
-    final assignments = <int, String?>{
-      for (var s = 1; s <= 9; s++) s: null,
-    };
+    final writableItems = _store.items
+        .where((e) => e.recipe.canWriteToCamera)
+        .toList();
+    final assignments = <int, String?>{for (var s = 1; s <= 9; s++) s: null};
 
     showZDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final assignedCount =
-              assignments.values.where((v) => v != null).length;
+          final assignedCount = assignments.values
+              .where((v) => v != null)
+              .length;
           return ZDialog(
             title: l10n.pcBatchDialogTitle,
             content: SizedBox(
@@ -933,9 +937,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
                                       ),
                                     ),
                                 ],
-                                onChanged: (v) => setDialogState(
-                                  () => assignments[slot] = v,
-                                ),
+                                onChanged: (v) =>
+                                    setDialogState(() => assignments[slot] = v),
                               ),
                             ),
                           ],
@@ -1042,12 +1045,18 @@ class PictureControlScreenState extends State<PictureControlScreen>
   Widget build(BuildContext context) {
     final zc = context.zc;
     final l10n = context.l10n;
-    final isWide = isAdaptiveWide(context);
+    final isWide =
+        isAdaptiveTwoPane(context) ||
+        (isAdaptiveWide(context) && MediaQuery.sizeOf(context).height < 520);
 
     return Scaffold(
       backgroundColor: zc.bg,
       appBar: AppBar(
-        title: Text(l10n.pcStudioTitle),
+        title: Text(
+          l10n.pcStudioTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             tooltip: l10n.pcRestoreBuiltinTooltip,
@@ -1057,16 +1066,23 @@ class PictureControlScreenState extends State<PictureControlScreen>
             },
           ),
           if (widget.driver.isConnected)
-            Padding(
-              padding: const EdgeInsets.only(right: ZSpace.xs),
-              child: ZButton(
-                label: l10n.pcBatchWriteAction,
-                icon: Icons.playlist_add_check_rounded,
-                variant: ZButtonVariant.secondary,
-                size: ZButtonSize.sm,
-                onTap: _isWritingSlot ? null : _showBatchWriteDialog,
+            if (isWide)
+              Padding(
+                padding: const EdgeInsets.only(right: ZSpace.xs),
+                child: ZButton(
+                  label: l10n.pcBatchWriteAction,
+                  icon: Icons.playlist_add_check_rounded,
+                  variant: ZButtonVariant.secondary,
+                  size: ZButtonSize.sm,
+                  onTap: _isWritingSlot ? null : _showBatchWriteDialog,
+                ),
+              )
+            else
+              IconButton(
+                icon: const Icon(Icons.playlist_add_check_rounded),
+                tooltip: l10n.pcBatchWriteAction,
+                onPressed: _isWritingSlot ? null : _showBatchWriteDialog,
               ),
-            ),
           Padding(
             padding: const EdgeInsets.only(right: ZSpace.md),
             child: ZButton(
@@ -1117,23 +1133,16 @@ class PictureControlScreenState extends State<PictureControlScreen>
         final (Color dotColor, String statusText) = !connected
             ? (zc.textTertiary, l10n.pcStatusDisconnected)
             : !supported
-                ? (zc.danger, l10n.pcStatusUnsupported(model))
-                : verified
-                    ? (zc.success, l10n.pcStatusVerified(model))
-                    : (zc.warning, l10n.pcStatusExperimental(model));
+            ? (zc.danger, l10n.pcStatusUnsupported(model))
+            : verified
+            ? (zc.success, l10n.pcStatusVerified(model))
+            : (zc.warning, l10n.pcStatusExperimental(model));
 
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(
             horizontal: ZSpace.lg,
             vertical: ZSpace.xs,
-          ),
-          decoration: BoxDecoration(
-            color: zc.surface,
-            border: Border(
-              top: BorderSide(color: zc.outline, width: 0.6),
-              bottom: BorderSide(color: zc.outline, width: 0.6),
-            ),
           ),
           child: Row(
             children: [
@@ -1179,7 +1188,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final zc = context.zc;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final rightWidth = (constraints.maxWidth * 0.42).clamp(340.0, 480.0);
+        final rightWidth = (constraints.maxWidth * .43).clamp(268.0, 460.0);
+        final previewHeight = (constraints.maxHeight * .58).clamp(200.0, 440.0);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1189,7 +1199,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildPreviewCanvasCard(context, height: 320),
+                    _buildPreviewCanvasCard(context, maxHeight: previewHeight),
                     const SizedBox(height: ZSpace.md),
                     _buildSceneSelectorStrip(context),
                     const SizedBox(height: ZSpace.md),
@@ -1215,32 +1225,42 @@ class PictureControlScreenState extends State<PictureControlScreen>
   // =========================================================
   // 手机 / 窄屏上下布局 (`< 600dp`)
   // =========================================================
+  bool _inspectorExpanded = true;
+
   Widget _buildNarrowLayout(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ZSpace.md,
-            ZSpace.sm,
-            ZSpace.md,
-            0,
-          ),
-          child: Column(
-            children: [
-              _buildPreviewCanvasCard(context, height: 196),
-              const SizedBox(height: ZSpace.xs),
-              _buildSceneSelectorStrip(context),
-            ],
-          ),
-        ),
-        const SizedBox(height: ZSpace.xs),
-        Expanded(
-          child: _buildRightTabbedManagementPanel(
-            context,
-            isTabletMode: false,
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dock = ZDockInsets.bottomOf(context);
+        final usable = constraints.maxHeight - dock;
+        final previewHeight = _inspectorExpanded
+            ? (usable - 160).clamp(56.0, 490.0)
+            : (usable - 129).clamp(56.0, 490.0);
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                ZSpace.lg,
+                ZSpace.sm,
+                ZSpace.lg,
+                ZSpace.md,
+              ),
+              child: Column(
+                children: [
+                  _buildPreviewCanvasCard(context, maxHeight: previewHeight),
+                  const SizedBox(height: ZSpace.sm),
+                  _buildSceneSelectorStrip(context),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _buildRightTabbedManagementPanel(
+                context,
+                isTabletMode: false,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -1249,7 +1269,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
   // =========================================================
   Widget _buildPreviewCanvasCard(
     BuildContext context, {
-    required double height,
+    required double maxHeight,
   }) {
     final zc = context.zc;
     final zt = context.zt;
@@ -1260,10 +1280,12 @@ class PictureControlScreenState extends State<PictureControlScreen>
         ? 'file:$_customSamplePath'
         : 'cloud:$_selectedSceneId';
     final origBytes = _originalSceneJpgCache[sceneKey];
-    final renderedBytes =
-        active != null ? _renderedPreviewCache[_activeRenderKey(active)] : null;
+    final renderedBytes = active != null
+        ? _renderedPreviewCache[_activeRenderKey(active)]
+        : null;
 
-    final hasSampleImage = origBytes != null ||
+    final hasSampleImage =
+        origBytes != null ||
         (_customSamplePath != null && _customSamplePath!.isNotEmpty);
 
     Widget origLayer = origBytes != null
@@ -1275,13 +1297,13 @@ class PictureControlScreenState extends State<PictureControlScreen>
             gaplessPlayback: true,
           )
         : (_customSamplePath != null && _customSamplePath!.isNotEmpty
-            ? Image.file(
-                File(_customSamplePath!),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-              )
-            : Container(color: zc.surfaceHigh));
+              ? Image.file(
+                  File(_customSamplePath!),
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                )
+              : Container(color: zc.surfaceHigh));
 
     Widget presetLayer;
     if (renderedBytes != null) {
@@ -1293,8 +1315,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
         gaplessPlayback: true,
       );
     } else if (active != null) {
-      final matrix =
-          PictureControlPreviewRenderer.buildQuickColorMatrix(active.recipe);
+      final matrix = PictureControlPreviewRenderer.buildQuickColorMatrix(
+        active.recipe,
+      );
       presetLayer = ColorFiltered(
         colorFilter: ColorFilter.matrix(matrix),
         child: origLayer,
@@ -1303,252 +1326,272 @@ class PictureControlScreenState extends State<PictureControlScreen>
       presetLayer = origLayer;
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final totalW = constraints.maxWidth;
-        final splitX = (totalW * _splitRatio).clamp(0.0, totalW);
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxHeight * 16 / 9),
+        child: AspectRatio(
+          key: const ValueKey('pictureControlComparisonCanvas'),
+          aspectRatio: 16 / 9,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final totalW = constraints.maxWidth;
+              final height = constraints.maxHeight;
+              final splitX = (totalW * _splitRatio).clamp(0.0, totalW);
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (details) {
-            setState(() {
-              _splitRatio =
-                  (details.localPosition.dx / totalW).clamp(0.02, 0.98);
-            });
-          },
-          onTapDown: (details) {
-            setState(() {
-              _splitRatio =
-                  (details.localPosition.dx / totalW).clamp(0.02, 0.98);
-            });
-          },
-          child: Container(
-            height: height,
-            decoration: BoxDecoration(
-              color: zc.canvas,
-              borderRadius: ZRadius.brMd,
-              border: Border.all(color: zc.outline, width: 0.8),
-            ),
-            child: ClipRRect(
-              borderRadius: ZRadius.brMd,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 1. 底层：完整原图
-                  origLayer,
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (details) {
+                  setState(() {
+                    _splitRatio = (details.localPosition.dx / totalW).clamp(
+                      0.02,
+                      0.98,
+                    );
+                  });
+                },
+                onTapDown: (details) {
+                  setState(() {
+                    _splitRatio = (details.localPosition.dx / totalW).clamp(
+                      0.02,
+                      0.98,
+                    );
+                  });
+                },
+                child: ZPreviewFrame(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 1. 底层：完整原图
+                      origLayer,
 
-                  // 2. 顶层右半部：配方滤镜效果
-                  ClipRect(
-                    clipper: _SplitRectClipper(_splitRatio),
-                    child: presetLayer,
-                  ),
-
-                  // 3. 分割线
-                  Positioned(
-                    top: 0,
-                    bottom: 0,
-                    left: splitX - 1.0,
-                    width: 2.0,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: zc.canvas,
-                        boxShadow: [
-                          BoxShadow(
-                            color: zc.textPrimary.withAlpha(70),
-                            blurRadius: 3,
-                          ),
-                        ],
+                      // 2. 顶层右半部：配方滤镜效果
+                      ClipRect(
+                        clipper: _SplitRectClipper(_splitRatio),
+                        child: presetLayer,
                       ),
-                    ),
-                  ),
 
-                  // 4. 分割线上居中的拖动手柄
-                  Positioned(
-                    top: (height - 30) / 2,
-                    left: splitX - 15.0,
-                    width: 30,
-                    height: 30,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: zc.canvas,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: zc.outline, width: 1.2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: zc.textPrimary.withAlpha(50),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Icon(
-                          Icons.compare_arrows_rounded,
-                          size: 18,
-                          color: zc.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // 4.5 无样片时的加载中 / 离线重试浮层（仅单份居中展示）
-                  if (!hasSampleImage)
-                    Positioned.fill(
-                      child: Container(
-                        color: zc.surfaceHigh.withAlpha(235),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.fromLTRB(
-                          ZSpace.lg,
-                          36,
-                          ZSpace.lg,
-                          ZSpace.md,
-                        ),
-                        child: _isSampleLoading
-                            ? Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: zc.accent,
-                                    ),
-                                  ),
-                                  const SizedBox(height: ZSpace.xs),
-                                  Text(
-                                    l10n.pcSampleDownloading,
-                                    style: zt.caption
-                                        .copyWith(color: zc.textSecondary),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              )
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.cloud_off_rounded,
-                                    size: 24,
-                                    color: zc.textTertiary,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    l10n.pcSampleOfflineHint,
-                                    style: zt.caption
-                                        .copyWith(color: zc.textSecondary),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: ZSpace.sm),
-                                  Wrap(
-                                    spacing: ZSpace.xs,
-                                    children: [
-                                      ZButton(
-                                        label: l10n.pcSampleRetryAction,
-                                        icon: Icons.refresh_rounded,
-                                        size: ZButtonSize.sm,
-                                        variant: ZButtonVariant.secondary,
-                                        onTap: () => _triggerRenderActivePreview(
-                                          forceRefresh: true,
-                                        ),
-                                      ),
-                                      ZButton(
-                                        label: l10n.pcPickCustomSampleAction,
-                                        icon: Icons.add_photo_alternate_outlined,
-                                        size: ZButtonSize.sm,
-                                        variant: ZButtonVariant.ghost,
-                                        onTap: _pickCustomSampleImage,
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                      // 3. 分割线
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        left: splitX - 1.0,
+                        width: 2.0,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: zc.canvas,
+                            boxShadow: [
+                              BoxShadow(
+                                color: zc.textPrimary.withAlpha(70),
+                                blurRadius: 3,
                               ),
-                      ),
-                    ),
-
-                  // 5. 左上角：原图标签
-                  Positioned(
-                    top: ZSpace.sm,
-                    left: ZSpace.sm,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: zc.surface.withAlpha(210),
-                        borderRadius: ZRadius.brPill,
-                        border: Border.all(color: zc.outline, width: 0.6),
-                      ),
-                      child: Text(
-                        l10n.pcCompareOriginalLabel,
-                        style: zt.caption.copyWith(
-                          color: zc.textPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11,
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
 
-                  // 6. 右上角：效果标签与当前配方名
-                  Positioned(
-                    top: ZSpace.sm,
-                    right: ZSpace.sm,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
+                      // 4. 分割线上居中的拖动手柄
+                      Positioned(
+                        top: (height - 30) / 2,
+                        left: splitX - 15.0,
+                        width: 30,
+                        height: 30,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: zc.canvas,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: zc.outline, width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: zc.textPrimary.withAlpha(50),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.compare_arrows_rounded,
+                              size: 18,
+                              color: zc.textPrimary,
+                            ),
+                          ),
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: zc.surface.withAlpha(210),
-                        borderRadius: ZRadius.brPill,
-                        border: Border.all(color: zc.outline, width: 0.6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_awesome, size: 12, color: zc.accent),
-                          const SizedBox(width: 4),
-                          Text(
-                            active != null
-                                ? '${l10n.pcCompareEffectLabel} · ${active.displayTitle}'
-                                : l10n.pcCompareEffectLabel,
+
+                      // 4.5 无样片时的加载中 / 离线重试浮层（仅单份居中展示）
+                      if (!hasSampleImage)
+                        Positioned.fill(
+                          child: Container(
+                            color: zc.surfaceHigh.withAlpha(235),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.only(top: 30, bottom: 4),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(
+                                ZSpace.md,
+                                ZSpace.xs,
+                                ZSpace.md,
+                                ZSpace.xs,
+                              ),
+                              child: _isSampleLoading
+                                  ? Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: zc.accent,
+                                          ),
+                                        ),
+                                        const SizedBox(height: ZSpace.xs),
+                                        Text(
+                                          l10n.pcSampleDownloading,
+                                          style: zt.caption.copyWith(
+                                            color: zc.textSecondary,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.cloud_off_rounded,
+                                          size: 24,
+                                          color: zc.textTertiary,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          l10n.pcSampleOfflineHint,
+                                          style: zt.caption.copyWith(
+                                            color: zc.textSecondary,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: ZSpace.sm),
+                                        Wrap(
+                                          spacing: ZSpace.xs,
+                                          children: [
+                                            ZButton(
+                                              label: l10n.pcSampleRetryAction,
+                                              icon: Icons.refresh_rounded,
+                                              size: ZButtonSize.sm,
+                                              variant: ZButtonVariant.secondary,
+                                              onTap: () =>
+                                                  _triggerRenderActivePreview(
+                                                    forceRefresh: true,
+                                                  ),
+                                            ),
+                                            ZButton(
+                                              label:
+                                                  l10n.pcPickCustomSampleAction,
+                                              icon: Icons
+                                                  .add_photo_alternate_outlined,
+                                              size: ZButtonSize.sm,
+                                              variant: ZButtonVariant.ghost,
+                                              onTap: _pickCustomSampleImage,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ),
+
+                      // 5. 左上角：原图标签
+                      Positioned(
+                        top: ZSpace.sm,
+                        left: ZSpace.sm,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: zc.surface.withAlpha(210),
+                            borderRadius: ZRadius.brPill,
+                            border: Border.all(color: zc.outline, width: 0.6),
+                          ),
+                          child: Text(
+                            l10n.pcCompareOriginalLabel,
                             style: zt.caption.copyWith(
                               color: zc.textPrimary,
                               fontWeight: FontWeight.w600,
                               fontSize: 11,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // 7. 渲染等待指示器
-                  if (_isRenderingPreview)
-                    Positioned(
-                      bottom: ZSpace.sm,
-                      right: ZSpace.sm,
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: zc.accent,
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
+
+                      // 6. 右上角：效果标签与当前配方名
+                      Positioned(
+                        top: ZSpace.sm,
+                        right: ZSpace.sm,
+                        child: Container(
+                          constraints: BoxConstraints(maxWidth: totalW * .64),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: zc.surface.withAlpha(210),
+                            borderRadius: ZRadius.brPill,
+                            border: Border.all(color: zc.outline, width: 0.6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.auto_awesome,
+                                size: 12,
+                                color: zc.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  active != null
+                                      ? '${l10n.pcCompareEffectLabel} · ${active.displayTitle}'
+                                      : l10n.pcCompareEffectLabel,
+                                  style: zt.caption.copyWith(
+                                    color: zc.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // 7. 渲染等待指示器
+                      if (_isRenderingPreview)
+                        Positioned(
+                          bottom: ZSpace.sm,
+                          right: ZSpace.sm,
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: zc.accent,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -1564,59 +1607,64 @@ class PictureControlScreenState extends State<PictureControlScreen>
         scrollDirection: Axis.horizontal,
         children: [
           for (final scene in BuiltinNp3Catalog.sampleScenes) ...[
-            Builder(builder: (context) {
-              final selected =
-                  _customSamplePath == null && _selectedSceneId == scene.id;
-              return Padding(
-                padding: const EdgeInsets.only(right: ZSpace.xs),
-                child: InkWell(
-                  borderRadius: ZRadius.brPill,
-                  onTap: () {
-                    final sceneKey = 'cloud:${scene.id}';
-                    final cachedRaw = _store.getCachedSampleBytesSync(scene.id);
-                    if (cachedRaw != null &&
-                        cachedRaw.isNotEmpty &&
-                        !_originalSceneJpgCache.containsKey(sceneKey)) {
-                      _putLru(
-                        _originalSceneJpgCache,
-                        sceneKey,
-                        cachedRaw,
-                        _maxDecodedScenes,
+            Builder(
+              builder: (context) {
+                final selected =
+                    _customSamplePath == null && _selectedSceneId == scene.id;
+                return Padding(
+                  padding: const EdgeInsets.only(right: ZSpace.xs),
+                  child: InkWell(
+                    borderRadius: ZRadius.brPill,
+                    onTap: () {
+                      final sceneKey = 'cloud:${scene.id}';
+                      final cachedRaw = _store.getCachedSampleBytesSync(
+                        scene.id,
                       );
-                    }
-                    setState(() {
-                      _customSamplePath = null;
-                      _selectedSceneId = scene.id;
-                      _sampleLoadFailed = false;
-                    });
-                    _triggerRenderActivePreview();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected ? zc.accentContainer : zc.surface,
-                      borderRadius: ZRadius.brPill,
-                      border: Border.all(
-                        color: selected ? zc.accent : zc.outline,
-                        width: 0.8,
+                      if (cachedRaw != null &&
+                          cachedRaw.isNotEmpty &&
+                          !_originalSceneJpgCache.containsKey(sceneKey)) {
+                        _putLru(
+                          _originalSceneJpgCache,
+                          sceneKey,
+                          cachedRaw,
+                          _maxDecodedScenes,
+                        );
+                      }
+                      setState(() {
+                        _customSamplePath = null;
+                        _selectedSceneId = scene.id;
+                        _sampleLoadFailed = false;
+                      });
+                      _triggerRenderActivePreview();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      scene.localizedLabel(lang),
-                      style: zt.caption.copyWith(
-                        color: selected ? zc.accent : zc.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                      decoration: BoxDecoration(
+                        color: selected ? zc.accentContainer : zc.surface,
+                        borderRadius: ZRadius.brPill,
+                        border: Border.all(
+                          color: selected ? zc.accent : zc.outline,
+                          width: 0.8,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        scene.localizedLabel(lang),
+                        style: zt.caption.copyWith(
+                          color: selected ? zc.accent : zc.textSecondary,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ],
           InkWell(
             borderRadius: ZRadius.brPill,
@@ -1701,7 +1749,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                 size: 32,
                 iconSize: 18,
                 color: isFav ? zc.accent : zc.textSecondary,
-                tooltip: isFav ? l10n.pcUnfavoriteAction : l10n.pcFavoriteAction,
+                tooltip: isFav
+                    ? l10n.pcUnfavoriteAction
+                    : l10n.pcFavoriteAction,
                 onTap: () => _store.toggleFavorite(active.id),
               ),
               const SizedBox(width: ZSpace.xs),
@@ -1806,19 +1856,22 @@ class PictureControlScreenState extends State<PictureControlScreen>
                           context,
                           l10n.pcParamSharpening,
                           PictureControlRecipe.formatStep(
-                              recipe.sharpeningQuarters),
+                            recipe.sharpeningQuarters,
+                          ),
                         ),
                         _buildParamPill(
                           context,
                           l10n.pcParamMidSharpening,
                           PictureControlRecipe.formatStep(
-                              recipe.midRangeSharpeningQuarters),
+                            recipe.midRangeSharpeningQuarters,
+                          ),
                         ),
                         _buildParamPill(
                           context,
                           l10n.pcParamClarity,
                           PictureControlRecipe.formatStep(
-                              recipe.clarityQuarters),
+                            recipe.clarityQuarters,
+                          ),
                         ),
                         _buildParamPill(
                           context,
@@ -1826,7 +1879,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
                           recipe.hasCustomCurve
                               ? 'CURVE'
                               : PictureControlRecipe.formatStep(
-                                  recipe.contrastQuarters),
+                                  recipe.contrastQuarters,
+                                ),
                         ),
                         _buildParamPill(
                           context,
@@ -1834,7 +1888,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
                           recipe.hasCustomCurve
                               ? 'CURVE'
                               : PictureControlRecipe.formatStep(
-                                  recipe.brightnessQuarters),
+                                  recipe.brightnessQuarters,
+                                ),
                         ),
                         if (recipe.isMonochrome) ...[
                           _buildParamPill(
@@ -1852,7 +1907,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
                             context,
                             l10n.pcParamSaturation,
                             PictureControlRecipe.formatStep(
-                                recipe.saturationQuarters),
+                              recipe.saturationQuarters,
+                            ),
                           ),
                           _buildParamPill(
                             context,
@@ -1905,40 +1961,37 @@ class PictureControlScreenState extends State<PictureControlScreen>
     BuildContext context, {
     required bool isTabletMode,
   }) {
-    final zc = context.zc;
     final l10n = context.l10n;
 
-    return Column(
-      children: [
-        Container(
-          color: zc.surface,
-          child: TabBar(
-            controller: _tabController,
-            indicatorColor: zc.accent,
-            labelColor: zc.accent,
-            unselectedLabelColor: zc.textSecondary,
-            tabs: [
-              Tab(
-                key: const ValueKey<String>('pc_tab_local_library'),
-                text: l10n.pcTabLocalLibrary(_filteredItems.length),
-              ),
-              Tab(
-                key: const ValueKey<String>('pc_tab_camera_slots'),
-                text: l10n.pcTabCameraSlots,
-              ),
-            ],
+    return ZWorkspaceInspector(
+      collapsed: !isTabletMode && !_inspectorExpanded,
+      toggle: isTabletMode
+          ? null
+          : ZInspectorToggle(
+              expanded: _inspectorExpanded,
+              onTap: () =>
+                  setState(() => _inspectorExpanded = !_inspectorExpanded),
+            ),
+      toolbar: ZWorkspaceTabs(
+        controller: _tabController,
+        tabs: [
+          Tab(
+            key: const ValueKey<String>('pc_tab_local_library'),
+            text: l10n.pcTabLocalLibrary(_filteredItems.length),
           ),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildLocalLibraryTab(context, isTabletMode: isTabletMode),
-              _buildCameraSlotsTab(context),
-            ],
+          Tab(
+            key: const ValueKey<String>('pc_tab_camera_slots'),
+            text: l10n.pcTabCameraSlots,
           ),
-        ),
-      ],
+        ],
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildLocalLibraryTab(context, isTabletMode: isTabletMode),
+          _buildCameraSlotsTab(context),
+        ],
+      ),
     );
   }
 
@@ -1966,9 +2019,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
           ),
           child: Row(
             children: [
-              Expanded(
-                child: _buildCategoryFilterChips(context),
-              ),
+              Expanded(child: _buildCategoryFilterChips(context)),
               if (isTabletMode) ...[
                 const SizedBox(width: ZSpace.xs),
                 _buildTabletViewToggle(context, isPaged: isPaged),
@@ -2002,20 +2053,25 @@ class PictureControlScreenState extends State<PictureControlScreen>
                   ),
                 )
               : isPaged
-                  ? _buildPagedLibraryView(context, items)
-                  : Scrollbar(
-                      controller: _libScrollController,
-                      thumbVisibility: true,
-                      child: ListView.separated(
-                        controller: _libScrollController,
-                        padding: const EdgeInsets.all(ZSpace.md),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: ZSpace.sm),
-                        itemBuilder: (ctx, idx) =>
-                            _buildRecipeLibraryCard(ctx, items[idx]),
-                      ),
+              ? _buildPagedLibraryView(context, items)
+              : Scrollbar(
+                  controller: _libScrollController,
+                  thumbVisibility: true,
+                  child: ListView.separated(
+                    controller: _libScrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      ZSpace.md,
+                      ZSpace.md,
+                      ZSpace.md,
+                      ZSpace.md + ZDockInsets.bottomOf(context),
                     ),
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: ZSpace.sm),
+                    itemBuilder: (ctx, idx) =>
+                        _buildRecipeLibraryCard(ctx, items[idx]),
+                  ),
+                ),
         ),
       ],
     );
@@ -2095,16 +2151,16 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final l10n = context.l10n;
 
     String getCategoryLabel(PictureControlCategory cat) => switch (cat) {
-          PictureControlCategory.all => l10n.pcFilterAll,
-          PictureControlCategory.portrait => l10n.pcCategoryPortrait,
-          PictureControlCategory.landscape => l10n.pcCategoryLandscape,
-          PictureControlCategory.street => l10n.pcCategoryStreet,
-          PictureControlCategory.vintage => l10n.pcCategoryFilm,
-          PictureControlCategory.cinema => l10n.pcCategoryCinematic,
-          PictureControlCategory.airy => l10n.pcCategoryAiry,
-          PictureControlCategory.night => l10n.pcCategoryNight,
-          PictureControlCategory.mono => l10n.pcCategoryMono,
-        };
+      PictureControlCategory.all => l10n.pcFilterAll,
+      PictureControlCategory.portrait => l10n.pcCategoryPortrait,
+      PictureControlCategory.landscape => l10n.pcCategoryLandscape,
+      PictureControlCategory.street => l10n.pcCategoryStreet,
+      PictureControlCategory.vintage => l10n.pcCategoryFilm,
+      PictureControlCategory.cinema => l10n.pcCategoryCinematic,
+      PictureControlCategory.airy => l10n.pcCategoryAiry,
+      PictureControlCategory.night => l10n.pcCategoryNight,
+      PictureControlCategory.mono => l10n.pcCategoryMono,
+    };
 
     return SizedBox(
       height: 28,
@@ -2112,44 +2168,49 @@ class PictureControlScreenState extends State<PictureControlScreen>
         scrollDirection: Axis.horizontal,
         children: [
           for (final cat in [PictureControlCategory.all]) ...[
-            Builder(builder: (ctx) {
-              final selected = !_favoritesOnly && _categoryFilter == cat;
-              final count = _store.items.length;
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  borderRadius: ZRadius.brPill,
-                  onTap: () {
-                    setState(() {
-                      _favoritesOnly = false;
-                      _categoryFilter = cat;
-                      _libCurrentPage = 0;
-                    });
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: selected ? zc.accentContainer : zc.surfaceHigh,
-                      borderRadius: ZRadius.brPill,
-                      border: Border.all(
-                        color: selected ? zc.accent : zc.outline,
-                        width: 0.8,
+            Builder(
+              builder: (ctx) {
+                final selected = !_favoritesOnly && _categoryFilter == cat;
+                final count = _store.items.length;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InkWell(
+                    borderRadius: ZRadius.brPill,
+                    onTap: () {
+                      setState(() {
+                        _favoritesOnly = false;
+                        _categoryFilter = cat;
+                        _libCurrentPage = 0;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
                       ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '${getCategoryLabel(cat)} ($count)',
-                      style: zt.caption.copyWith(
-                        color: selected ? zc.accent : zc.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                      decoration: BoxDecoration(
+                        color: selected ? zc.accentContainer : zc.surfaceHigh,
+                        borderRadius: ZRadius.brPill,
+                        border: Border.all(
+                          color: selected ? zc.accent : zc.outline,
+                          width: 0.8,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '${getCategoryLabel(cat)} ($count)',
+                        style: zt.caption.copyWith(
+                          color: selected ? zc.accent : zc.textSecondary,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ],
           // 我的收藏筛选标签
           Padding(
@@ -2164,8 +2225,10 @@ class PictureControlScreenState extends State<PictureControlScreen>
                 });
               },
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: _favoritesOnly ? zc.accentContainer : zc.surfaceHigh,
                   borderRadius: ZRadius.brPill,
@@ -2190,8 +2253,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                       '${l10n.pcFilterFavorites} (${_store.favoriteCount})',
                       style: zt.caption.copyWith(
                         color: _favoritesOnly ? zc.accent : zc.textSecondary,
-                        fontWeight:
-                            _favoritesOnly ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: _favoritesOnly
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
                   ],
@@ -2199,56 +2263,61 @@ class PictureControlScreenState extends State<PictureControlScreen>
               ),
             ),
           ),
-          for (final cat in PictureControlCategory.values
-              .where((c) => c != PictureControlCategory.all)) ...[
-            Builder(builder: (ctx) {
-              final selected = !_favoritesOnly && _categoryFilter == cat;
-              final count = _store.items.where((e) => e.category == cat).length;
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  borderRadius: ZRadius.brPill,
-                  onTap: () {
-                    setState(() {
-                      _favoritesOnly = false;
-                      _categoryFilter = cat;
-                      _libCurrentPage = 0;
-                    });
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: selected ? zc.accentContainer : zc.surfaceHigh,
-                      borderRadius: ZRadius.brPill,
-                      border: Border.all(
-                        color: selected ? zc.accent : zc.outline,
-                        width: 0.8,
+          for (final cat in PictureControlCategory.values.where(
+            (c) => c != PictureControlCategory.all,
+          )) ...[
+            Builder(
+              builder: (ctx) {
+                final selected = !_favoritesOnly && _categoryFilter == cat;
+                final count = _store.items
+                    .where((e) => e.category == cat)
+                    .length;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InkWell(
+                    borderRadius: ZRadius.brPill,
+                    onTap: () {
+                      setState(() {
+                        _favoritesOnly = false;
+                        _categoryFilter = cat;
+                        _libCurrentPage = 0;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
                       ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '${getCategoryLabel(cat)} ($count)',
-                      style: zt.caption.copyWith(
-                        color: selected ? zc.accent : zc.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                      decoration: BoxDecoration(
+                        color: selected ? zc.accentContainer : zc.surfaceHigh,
+                        borderRadius: ZRadius.brPill,
+                        border: Border.all(
+                          color: selected ? zc.accent : zc.outline,
+                          width: 0.8,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '${getCategoryLabel(cat)} ($count)',
+                        style: zt.caption.copyWith(
+                          color: selected ? zc.accent : zc.textSecondary,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildTabletViewToggle(
-    BuildContext context, {
-    required bool isPaged,
-  }) {
+  Widget _buildTabletViewToggle(BuildContext context, {required bool isPaged}) {
     final zc = context.zc;
     final l10n = context.l10n;
     return Container(
@@ -2360,9 +2429,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                     icon: const Icon(Icons.chevron_left_rounded, size: 18),
                     onPressed: safePage > 0
                         ? () => _libPageController.previousPage(
-                              duration: ZMotion.fast,
-                              curve: Curves.easeOut,
-                            )
+                            duration: ZMotion.fast,
+                            curve: Curves.easeOut,
+                          )
                         : null,
                   ),
                   Text(
@@ -2375,9 +2444,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                     icon: const Icon(Icons.chevron_right_rounded, size: 18),
                     onPressed: safePage < pageCount - 1
                         ? () => _libPageController.nextPage(
-                              duration: ZMotion.fast,
-                              curve: Curves.easeOut,
-                            )
+                            duration: ZMotion.fast,
+                            curve: Curves.easeOut,
+                          )
                         : null,
                   ),
                 ],
@@ -2400,7 +2469,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final recipe = item.recipe;
 
     return Material(
-      color: selected ? zc.surfaceHigh : zc.surface,
+      color: selected ? zc.accentContainer : zc.surfaceHigh,
       borderRadius: ZRadius.brMd,
       child: InkWell(
         borderRadius: ZRadius.brMd,
@@ -2628,9 +2697,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
     }
 
     if (_isLoadingSlots && _cameraSlots.isEmpty) {
-      return Center(
-        child: CircularProgressIndicator(color: zc.accent),
-      );
+      return Center(child: CircularProgressIndicator(color: zc.accent));
     }
 
     final displaySlots = _cameraSlots.isNotEmpty
@@ -2649,7 +2716,12 @@ class PictureControlScreenState extends State<PictureControlScreen>
       thumbVisibility: true,
       child: ListView.separated(
         controller: _slotScrollController,
-        padding: const EdgeInsets.all(ZSpace.md),
+        padding: EdgeInsets.fromLTRB(
+          ZSpace.md,
+          ZSpace.md,
+          ZSpace.md,
+          ZSpace.md + ZDockInsets.bottomOf(context),
+        ),
         itemCount: displaySlots.length,
         separatorBuilder: (_, __) => const SizedBox(height: ZSpace.sm),
         itemBuilder: (ctx, idx) => _buildCameraSlotCard(ctx, displaySlots[idx]),
@@ -2674,8 +2746,10 @@ class PictureControlScreenState extends State<PictureControlScreen>
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: slot.isActive ? zc.accent : zc.surfaceHigh,
                   borderRadius: ZRadius.brSm,
@@ -2714,10 +2788,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
                       ),
               ),
               if (slot.isActive)
-                ZTag(
-                  text: l10n.pcSlotActiveBadge,
-                  color: zc.success,
-                ),
+                ZTag(text: l10n.pcSlotActiveBadge, color: zc.success),
             ],
           ),
           const SizedBox(height: ZSpace.sm),
@@ -2740,8 +2811,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                   variant: ZButtonVariant.secondary,
                   size: ZButtonSize.sm,
                   onTap: () async {
-                    final ok = await widget.driver
-                        .setActivePictureControl(slot.profileId);
+                    final ok = await widget.driver.setActivePictureControl(
+                      slot.profileId,
+                    );
                     await refreshCameraSlots();
                     if (!context.mounted) return;
                     showZToast(

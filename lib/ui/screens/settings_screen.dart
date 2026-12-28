@@ -208,128 +208,166 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final zc = context.zc;
 
     Color? activeIconColor(_SettingsSectionId id) =>
-        isTwoPane && _selectedSection == id ? zc.accent : null;
+        isTwoPane && _selectedSection == id ? zc.accent : zc.textSecondary;
 
-    return ListView(
-      children: [
-        ZSection(
-          title: l10n.settingsGroupPreferences,
-          children: [
-            ZTile(
-              key: const ValueKey<String>('settings_tile_appearance'),
-              leadingIcon: Icons.palette_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.appearance),
-              title: l10n.settingsAppearanceTitle,
-              subtitle: l10n.settingsAppearanceSub,
-              value: _themeLabel(context, settings.themeMode),
-              isLink: true,
-              onTap: () =>
-                  _openSection(_SettingsSectionId.appearance, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_language'),
-              leadingIcon: Icons.translate_rounded,
-              leadingColor: activeIconColor(_SettingsSectionId.language),
-              title: l10n.settingsLanguageTitle,
-              subtitle: l10n.settingsLanguageSub,
-              value: _languageLabel(context, settings.language),
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.language, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_ai_engine'),
-              leadingIcon: Icons.auto_awesome_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.aiEngine),
-              title: l10n.settingsAiEngineTitle,
-              subtitle: l10n.settingsAiEngineSub,
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.aiEngine, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_camera'),
-              leadingIcon: Icons.wifi_tethering_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.camera),
-              title: l10n.settingsCameraTitle,
-              subtitle: l10n.settingsCameraSub,
-              value: '${settings.cameraIp}:${settings.cameraPort}',
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.camera, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_live_view'),
-              leadingIcon: Icons.videocam_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.liveView),
-              title: l10n.settingsLiveViewTitle,
-              subtitle: l10n.settingsLiveViewSub,
-              value: l10n.settingsLiveViewFpsValue(settings.liveViewFpsCap),
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.liveView, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_gallery'),
-              leadingIcon: Icons.photo_library_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.gallery),
-              title: l10n.galleryPrefs,
-              subtitle: l10n.galleryPrefsSub,
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.gallery, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_wireless'),
-              leadingIcon: Icons.sync_alt_rounded,
-              leadingColor: activeIconColor(_SettingsSectionId.wireless),
-              title: l10n.settingsWirelessTitle,
-              subtitle: l10n.settingsWirelessSub,
-              value:
-                  '${settings.autoKeepAlive ? l10n.settingsKeepAliveOnShort : l10n.settingsKeepAliveOffShort} · RAW ${settings.downloadRaw ? l10n.commonOn : l10n.commonOff}',
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.wireless, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_battery'),
-              leadingIcon: Icons.battery_saver_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.battery),
-              title: l10n.settingsBatteryTitle,
-              subtitle: l10n.settingsBatterySub,
-              value: settings.powerProtectionEnabled
-                  ? l10n.settingsThresholdValue(settings.powerThreshold)
-                  : l10n.commonDisabled,
-              isLink: true,
-              showDivider: false,
-              onTap: () => _openSection(_SettingsSectionId.battery, isTwoPane),
-            ),
-          ],
-        ),
-        ZSection(
-          title: l10n.settingsGroupSystem,
-          children: [
-            ZTile(
-              key: const ValueKey<String>('settings_tile_logs'),
-              leadingIcon: Icons.receipt_long_outlined,
-              leadingColor: activeIconColor(_SettingsSectionId.logs),
-              title: l10n.settingsLogsTitle,
-              subtitle: l10n.settingsLogsSub,
-              value: l10n.settingsLogsCountValue(
-                AppLogManager.instance.logs.length,
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          ZSection(
+            title: l10n.settingsGroupPreferences,
+            children: [
+              ZTile(
+                key: const ValueKey<String>('settings_tile_appearance'),
+                leadingIcon: ZIcons.grade,
+                selected:
+                    isTwoPane &&
+                    _selectedSection == _SettingsSectionId.appearance,
+                leadingColor: activeIconColor(_SettingsSectionId.appearance),
+                title: l10n.settingsAppearanceTitle,
+                subtitle: l10n.settingsAppearanceSub,
+                value: _themeLabel(context, settings.themeMode),
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.appearance, isTwoPane),
               ),
-              isLink: true,
-              onTap: () => _openSection(_SettingsSectionId.logs, isTwoPane),
-            ),
-            ZTile(
-              key: const ValueKey<String>('settings_tile_about'),
-              leadingIcon: Icons.info_outline_rounded,
-              leadingColor: activeIconColor(_SettingsSectionId.about),
-              title: l10n.settingsAboutTitle,
-              subtitle: l10n.settingsAboutSub,
-              value: 'v${AppUpdateManager.currentVersion}',
-              isLink: true,
-              showDivider: false,
-              onTap: () => _openSection(_SettingsSectionId.about, isTwoPane),
-            ),
-          ],
-        ),
-        const SizedBox(height: ZSpace.xxl),
-      ],
+              ZTile(
+                key: const ValueKey<String>('settings_tile_language'),
+                leadingIcon: ZIcons.language,
+                selected:
+                    isTwoPane &&
+                    _selectedSection == _SettingsSectionId.language,
+                leadingColor: activeIconColor(_SettingsSectionId.language),
+                title: l10n.settingsLanguageTitle,
+                subtitle: l10n.settingsLanguageSub,
+                value: _languageLabel(context, settings.language),
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.language, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_ai_engine'),
+                leadingIcon: ZIcons.cpu,
+                selected:
+                    isTwoPane &&
+                    _selectedSection == _SettingsSectionId.aiEngine,
+                leadingColor: activeIconColor(_SettingsSectionId.aiEngine),
+                title: l10n.settingsAiEngineTitle,
+                subtitle: l10n.settingsAiEngineSub,
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.aiEngine, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_gallery'),
+                leadingIcon: ZIcons.gallery,
+                selected:
+                    isTwoPane && _selectedSection == _SettingsSectionId.gallery,
+                leadingColor: activeIconColor(_SettingsSectionId.gallery),
+                title: l10n.galleryPrefs,
+                subtitle: l10n.galleryPrefsSub,
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.gallery, isTwoPane),
+              ),
+            ],
+          ),
+          ZSection(
+            title: l10n.settingsGroupCameraTransfer,
+            children: [
+              ZTile(
+                key: const ValueKey<String>('settings_tile_camera'),
+                leadingIcon: ZIcons.connect,
+                selected:
+                    isTwoPane && _selectedSection == _SettingsSectionId.camera,
+                leadingColor: activeIconColor(_SettingsSectionId.camera),
+                title: l10n.settingsCameraTitle,
+                subtitle: l10n.settingsCameraSub,
+                value: '${settings.cameraIp}:${settings.cameraPort}',
+                isLink: true,
+                onTap: () => _openSection(_SettingsSectionId.camera, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_live_view'),
+                leadingIcon: ZIcons.video,
+                selected:
+                    isTwoPane &&
+                    _selectedSection == _SettingsSectionId.liveView,
+                leadingColor: activeIconColor(_SettingsSectionId.liveView),
+                title: l10n.settingsLiveViewTitle,
+                subtitle: l10n.settingsLiveViewSub,
+                value: l10n.settingsLiveViewFpsValue(settings.liveViewFpsCap),
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.liveView, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_wireless'),
+                leadingIcon: ZIcons.transfer,
+                selected:
+                    isTwoPane &&
+                    _selectedSection == _SettingsSectionId.wireless,
+                leadingColor: activeIconColor(_SettingsSectionId.wireless),
+                title: l10n.settingsWirelessTitle,
+                subtitle: l10n.settingsWirelessSub,
+                value:
+                    '${settings.autoKeepAlive ? l10n.settingsKeepAliveOnShort : l10n.settingsKeepAliveOffShort} · RAW ${settings.downloadRaw ? l10n.commonOn : l10n.commonOff}',
+                isLink: true,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.wireless, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_battery'),
+                leadingIcon: ZIcons.battery,
+                selected:
+                    isTwoPane && _selectedSection == _SettingsSectionId.battery,
+                leadingColor: activeIconColor(_SettingsSectionId.battery),
+                title: l10n.settingsBatteryTitle,
+                subtitle: l10n.settingsBatterySub,
+                value: settings.powerProtectionEnabled
+                    ? l10n.settingsThresholdValue(settings.powerThreshold)
+                    : l10n.commonDisabled,
+                isLink: true,
+                showDivider: false,
+                onTap: () =>
+                    _openSection(_SettingsSectionId.battery, isTwoPane),
+              ),
+            ],
+          ),
+          ZSection(
+            title: l10n.settingsGroupSystem,
+            children: [
+              ZTile(
+                key: const ValueKey<String>('settings_tile_logs'),
+                leadingIcon: ZIcons.logs,
+                selected:
+                    isTwoPane && _selectedSection == _SettingsSectionId.logs,
+                leadingColor: activeIconColor(_SettingsSectionId.logs),
+                title: l10n.settingsLogsTitle,
+                subtitle: l10n.settingsLogsSub,
+                value: l10n.settingsLogsCountValue(
+                  AppLogManager.instance.logs.length,
+                ),
+                isLink: true,
+                onTap: () => _openSection(_SettingsSectionId.logs, isTwoPane),
+              ),
+              ZTile(
+                key: const ValueKey<String>('settings_tile_about'),
+                leadingIcon: ZIcons.info,
+                selected:
+                    isTwoPane && _selectedSection == _SettingsSectionId.about,
+                leadingColor: activeIconColor(_SettingsSectionId.about),
+                title: l10n.settingsAboutTitle,
+                subtitle: l10n.settingsAboutSub,
+                value: 'v${AppUpdateManager.currentVersion}',
+                isLink: true,
+                showDivider: false,
+                onTap: () => _openSection(_SettingsSectionId.about, isTwoPane),
+              ),
+            ],
+          ),
+          SizedBox(height: ZSpace.xxl + ZDockInsets.bottomOf(context)),
+        ],
+      ),
     );
   }
 
@@ -351,7 +389,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 380,
+                      width: 336,
                       child: _buildMasterList(
                         context,
                         settings,
@@ -407,6 +445,15 @@ String _themeDescription(BuildContext context, AppThemeMode mode) {
     AppThemeMode.dark => l10n.themeDarkSub,
   };
 }
+
+String _splashFrequencyLabel(
+  AppLocalizations l10n,
+  SplashAnimationFrequency frequency,
+) => switch (frequency) {
+  SplashAnimationFrequency.everyLaunch => l10n.settingsSplashEveryLaunch,
+  SplashAnimationFrequency.daily => l10n.settingsSplashDaily,
+  SplashAnimationFrequency.off => l10n.settingsSplashOff,
+};
 
 IconData _themeIcon(AppThemeMode mode) => switch (mode) {
   AppThemeMode.system => Icons.brightness_auto_outlined,
@@ -484,7 +531,8 @@ class _AppearanceDetailContent extends StatelessWidget {
         final zc = context.zc;
         final zt = context.zt;
         final l10n = context.l10n;
-        final current = AppSettings.instance.themeMode;
+        final settings = AppSettings.instance;
+        final current = settings.themeMode;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -511,6 +559,62 @@ class _AppearanceDetailContent extends StatelessWidget {
                       );
                     },
                   ),
+              ],
+            ),
+            ZSection(
+              title: l10n.settingsSplashAnimationTitle,
+              children: [
+                for (final frequency in SplashAnimationFrequency.values)
+                  Builder(
+                    builder: (context) {
+                      final selected =
+                          frequency == settings.splashAnimationFrequency;
+                      return Semantics(
+                        selected: selected,
+                        child: ZTile(
+                          title: _splashFrequencyLabel(l10n, frequency),
+                          showDivider:
+                              frequency != SplashAnimationFrequency.off,
+                          trailing: Icon(
+                            selected
+                                ? Icons.check_circle
+                                : Icons.circle_outlined,
+                            color: selected ? zc.accent : zc.textTertiary,
+                            size: 20,
+                          ),
+                          onTap: () =>
+                              settings.setSplashAnimationFrequency(frequency),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+            ZSection(
+              title: l10n.settingsAppearanceGlassSection,
+              children: [
+                ZTile(
+                  leadingIcon: ZIcons.glass,
+                  title: l10n.settingsLiquidGlassTitle,
+                  subtitle: l10n.settingsLiquidGlassSub,
+                  showDivider: false,
+                  trailing: Switch(
+                    key: const ValueKey('settings_liquid_glass'),
+                    value: AppSettings.instance.liquidGlassEnabled,
+                    onChanged: AppSettings.instance.setLiquidGlassEnabled,
+                  ),
+                ),
+                ZTile(
+                  key: const ValueKey('settings_reduce_motion'),
+                  leadingIcon: ZIcons.settings,
+                  title: l10n.settingsReduceMotionTitle,
+                  subtitle: l10n.settingsReduceMotionSub,
+                  showDivider: false,
+                  trailing: Switch(
+                    value: AppSettings.instance.reduceMotion,
+                    onChanged: AppSettings.instance.setReduceMotion,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: ZSpace.sm),
@@ -1340,6 +1444,16 @@ class _OpenSourceCreditsDetail extends StatelessWidget {
               _OpenSourceCreditTile(
                 credit: openSourceRuntimeCredits[i],
                 showDivider: i < openSourceRuntimeCredits.length - 1,
+              ),
+          ],
+        ),
+        ZSection(
+          title: l10n.settingsCreditsDesignGroup,
+          children: [
+            for (var i = 0; i < designReferenceCredits.length; i++)
+              _OpenSourceCreditTile(
+                credit: designReferenceCredits[i],
+                showDivider: i < designReferenceCredits.length - 1,
               ),
           ],
         ),

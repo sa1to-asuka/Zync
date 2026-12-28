@@ -34,11 +34,7 @@ class CollageScreen extends StatefulWidget {
   /// EXIF 缺失时用于回退的拍摄参数（如相机机型）。
   final PhotoMetadata? fallbackMetadata;
 
-  const CollageScreen({
-    super.key,
-    required this.items,
-    this.fallbackMetadata,
-  });
+  const CollageScreen({super.key, required this.items, this.fallbackMetadata});
 
   @override
   State<CollageScreen> createState() => _CollageScreenState();
@@ -85,15 +81,15 @@ class _CollageScreenState extends State<CollageScreen> {
   Offset? _doubleTapPos;
 
   CollageLayout get _layout => CollageLayout(
-        template: _template,
-        aspect: _aspect,
-        border: _border,
-        innerGapRatio: _innerGapRatio,
-        outerMarginRatio: _outerMarginRatio,
-        cornerRadiusRatio: _cornerRadiusRatio,
-        borderColorValue: _borderColorValue,
-        splitRatio: _splitRatio,
-      );
+    template: _template,
+    aspect: _aspect,
+    border: _border,
+    innerGapRatio: _innerGapRatio,
+    outerMarginRatio: _outerMarginRatio,
+    cornerRadiusRatio: _cornerRadiusRatio,
+    borderColorValue: _borderColorValue,
+    splitRatio: _splitRatio,
+  );
 
   @override
   void initState() {
@@ -168,11 +164,7 @@ class _CollageScreenState extends State<CollageScreen> {
       }
       if (mounted) {
         final l10n = context.l10n;
-        showZToast(
-          context,
-          l10n.collageInsufficientPhotos,
-          isError: true,
-        );
+        showZToast(context, l10n.collageInsufficientPhotos, isError: true);
         Navigator.of(context).pop();
       }
       return;
@@ -190,7 +182,9 @@ class _CollageScreenState extends State<CollageScreen> {
     if (firstBytes != null) {
       try {
         meta = _mergeMeta(
-            await ExifHelper.parseBytes(firstBytes), widget.fallbackMetadata);
+          await ExifHelper.parseBytes(firstBytes),
+          widget.fallbackMetadata,
+        );
       } catch (_) {}
     }
     if (firstRawPath != null &&
@@ -208,8 +202,12 @@ class _CollageScreenState extends State<CollageScreen> {
       ..addAll(images);
     _transforms
       ..clear()
-      ..addAll(List<CollageImageTransform>.filled(
-          images.length, CollageImageTransform.identity));
+      ..addAll(
+        List<CollageImageTransform>.filled(
+          images.length,
+          CollageImageTransform.identity,
+        ),
+      );
     setState(() {
       _metadata = meta;
       _template = CollageTemplate.forCount(images.length).first;
@@ -275,10 +273,13 @@ class _CollageScreenState extends State<CollageScreen> {
   /// 布局变化后按新的单元格重新夹取各格变换，避免越界露白。
   void _reclampTransforms() {
     final cells = _layout.imageCells(
-        drawOuterFrame: _wmTemplate == WatermarkTemplate.none);
-    for (var i = 0;
-        i < _transforms.length && i < cells.length && i < _images.length;
-        i++) {
+      drawOuterFrame: _wmTemplate == WatermarkTemplate.none,
+    );
+    for (
+      var i = 0;
+      i < _transforms.length && i < cells.length && i < _images.length;
+      i++
+    ) {
       final img = _images[i];
       _transforms[i] = clampCollageTransform(
         Size(img.width.toDouble(), img.height.toDouble()),
@@ -306,14 +307,17 @@ class _CollageScreenState extends State<CollageScreen> {
       return;
     }
     final cells = _layout.imageCells(
-        drawOuterFrame: _wmTemplate == WatermarkTemplate.none);
+      drawOuterFrame: _wmTemplate == WatermarkTemplate.none,
+    );
     if (idx >= cells.length) return;
     final img = _images[idx];
     setState(() {
       _transforms[idx] = clampCollageTransform(
         Size(img.width.toDouble(), img.height.toDouble()),
         cells[idx],
-        _transforms[idx].copyWith(quarterTurns: _transforms[idx].quarterTurns + 1),
+        _transforms[idx].copyWith(
+          quarterTurns: _transforms[idx].quarterTurns + 1,
+        ),
       );
     });
     _schedulePreview();
@@ -323,8 +327,9 @@ class _CollageScreenState extends State<CollageScreen> {
     final idx = _activeIndex;
     if (idx == null || idx >= _transforms.length) return;
     setState(() {
-      _transforms[idx] =
-          _transforms[idx].copyWith(flipX: !_transforms[idx].flipX);
+      _transforms[idx] = _transforms[idx].copyWith(
+        flipX: !_transforms[idx].flipX,
+      );
     });
     _schedulePreview();
   }
@@ -335,7 +340,8 @@ class _CollageScreenState extends State<CollageScreen> {
       return;
     }
     final cells = _layout.imageCells(
-        drawOuterFrame: _wmTemplate == WatermarkTemplate.none);
+      drawOuterFrame: _wmTemplate == WatermarkTemplate.none,
+    );
     if (idx >= cells.length) return;
     final img = _images[idx];
     setState(() {
@@ -429,9 +435,11 @@ class _CollageScreenState extends State<CollageScreen> {
 
       try {
         final name = result.file.uri.pathSegments.last;
-        final uri =
-            await CameraNativeBridge.saveMediaToGallery(result.file.path, name,
-                subDir: AppSettings.instance.exportFolder);
+        final uri = await CameraNativeBridge.saveMediaToGallery(
+          result.file.path,
+          name,
+          subDir: AppSettings.instance.exportFolder,
+        );
         if (uri == null || uri.isEmpty) {
           throw StateError(
             mounted ? context.l10n.wmSaveAlbumFailed : 'Save failed',
@@ -465,10 +473,12 @@ class _CollageScreenState extends State<CollageScreen> {
     final zc = context.zc;
     final l10n = context.l10n;
     Widget line(String label, String value) => Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text('$label: $value',
-              style: TextStyle(color: zc.textSecondary, fontSize: 13)),
-        );
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        '$label: $value',
+        style: TextStyle(color: zc.textSecondary, fontSize: 13),
+      ),
+    );
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -479,11 +489,14 @@ class _CollageScreenState extends State<CollageScreen> {
             Icon(Icons.check_circle, color: zc.success, size: 22),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(l10n.collageSaveSuccessTitle,
-                  style: TextStyle(
-                      color: zc.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold)),
+              child: Text(
+                l10n.collageSaveSuccessTitle,
+                style: TextStyle(
+                  color: zc.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
@@ -501,8 +514,10 @@ class _CollageScreenState extends State<CollageScreen> {
                   : _wmTemplate.trLabel,
             ),
             line(l10n.collageOutputResolution, '$width × $height'),
-            line(l10n.collageFileSize,
-                '${(byteLength / 1024 / 1024).toStringAsFixed(2)} MB'),
+            line(
+              l10n.collageFileSize,
+              '${(byteLength / 1024 / 1024).toStringAsFixed(2)} MB',
+            ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(8),
@@ -521,9 +536,10 @@ class _CollageScreenState extends State<CollageScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.commonDone,
-                style:
-                    TextStyle(color: zc.accent, fontWeight: FontWeight.bold)),
+            child: Text(
+              l10n.commonDone,
+              style: TextStyle(color: zc.accent, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -544,8 +560,10 @@ class _CollageScreenState extends State<CollageScreen> {
         leadingWidth: 72,
         leading: TextButton(
           onPressed: _isExporting ? null : () => Navigator.pop(context),
-          child: Text(l10n.commonCancel,
-              style: TextStyle(color: zc.textSecondary, fontSize: 14)),
+          child: Text(
+            l10n.commonCancel,
+            style: TextStyle(color: zc.textSecondary, fontSize: 14),
+          ),
         ),
         actions: [
           TextButton(
@@ -555,49 +573,70 @@ class _CollageScreenState extends State<CollageScreen> {
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: zc.accent),
+                      strokeWidth: 2,
+                      color: zc.accent,
+                    ),
                   )
-                : Text(l10n.commonSave,
+                : Text(
+                    l10n.commonSave,
                     style: TextStyle(
-                        color: zc.accent,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold)),
+                      color: zc.accent,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
           ),
         ],
       ),
-      body: LayoutBuilder(builder: (context, constraints) {
-        final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
-        final panel = _tab == 0
-            ? _buildLayoutPanel(wide: wide)
-            : _buildWatermarkPanel(wide: wide);
-        // 宽屏：预览在左，操作面板收进右侧固定宽度侧栏。
-        if (constraints.maxWidth >= kAdaptiveRailBreakpoint) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint;
+          final panel = _tab == 0
+              ? _buildLayoutPanel(wide: wide)
+              : _buildWatermarkPanel(wide: wide);
+          // 宽屏：预览在左，操作面板收进右侧固定宽度侧栏。
+          if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(ZSpace.md),
+                    child: ZPreviewFrame(child: _buildPreview()),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                SizedBox(
+                  key: const ValueKey('adaptiveSidePanel'),
+                  width: adaptiveSidePanelWidth(constraints.maxWidth),
+                  child: ZWorkspaceInspector(
+                    toolbar: _buildBottomTabs(),
+                    body: panel,
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
             children: [
-              Expanded(child: _buildPreview()),
-              const VerticalDivider(width: 1),
-              SizedBox(
-                key: const ValueKey('adaptiveSidePanel'),
-                width: adaptiveSidePanelWidth(constraints.maxWidth),
-                child: Column(
-                    children: [Expanded(child: panel), _buildBottomTabs()]),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(ZSpace.md),
+                  child: ZPreviewFrame(child: _buildPreview()),
+                ),
               ),
+              SizedBox(
+                height: math.min(
+                  216,
+                  math.max(150, MediaQuery.sizeOf(context).height * 0.42),
+                ),
+                child: panel,
+              ),
+              _buildBottomTabs(),
             ],
           );
-        }
-        return Column(
-          children: [
-            Expanded(child: _buildPreview()),
-            SizedBox(
-              height: math.min(
-                  216, math.max(150, MediaQuery.sizeOf(context).height * 0.42)),
-              child: panel,
-            ),
-            _buildBottomTabs(),
-          ],
-        );
-      }),
+        },
+      ),
     );
   }
 
@@ -615,8 +654,10 @@ class _CollageScreenState extends State<CollageScreen> {
                 valueColor: AlwaysStoppedAnimation(zc.accent),
               ),
               const SizedBox(height: 12),
-              Text(l10n.collagePreparingMaterials,
-                  style: TextStyle(color: zc.textSecondary, fontSize: 12)),
+              Text(
+                l10n.collagePreparingMaterials,
+                style: TextStyle(color: zc.textSecondary, fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -663,17 +704,13 @@ class _CollageScreenState extends State<CollageScreen> {
                   child: SizedBox(
                     width: w,
                     height: h,
-                    child: _buildInteractiveCanvas(
-                      size,
-                      wmMetrics: wmMetrics,
-                    ),
+                    child: _buildInteractiveCanvas(size, wmMetrics: wmMetrics),
                   ),
                 );
               },
             ),
           ),
-          if (_activeIndex != null &&
-              _activeIndex! < _transforms.length) ...[
+          if (_activeIndex != null && _activeIndex! < _transforms.length) ...[
             const SizedBox(height: 6),
             _buildCellActionBar(),
           ],
@@ -764,10 +801,7 @@ class _CollageScreenState extends State<CollageScreen> {
 
   /// 拼图画布：无论是否叠加水印外框，始终以 60fps 矢量绘制拼图并保持单指拖动/
   /// 双指焦点缩放/双击重置/分隔线拖拽完全可用。
-  Widget _buildInteractiveCanvas(
-    Size previewSize, {
-    LayoutMetrics? wmMetrics,
-  }) {
+  Widget _buildInteractiveCanvas(Size previewSize, {LayoutMetrics? wmMetrics}) {
     final zc = context.zc;
     final hasWm = wmMetrics != null && _wmTemplate != WatermarkTemplate.none;
     final ws = AppSettings.instance;
@@ -865,10 +899,7 @@ class _CollageScreenState extends State<CollageScreen> {
     );
   }
 
-  double _previewToCollageScale(
-    Size previewSize,
-    LayoutMetrics? wmMetrics,
-  ) {
+  double _previewToCollageScale(Size previewSize, LayoutMetrics? wmMetrics) {
     if (previewSize.width <= 0) return 1.0;
     final full = _layout.canvasSize;
     if (wmMetrics == null || _wmTemplate == WatermarkTemplate.none) {
@@ -881,11 +912,7 @@ class _CollageScreenState extends State<CollageScreen> {
   }
 
   /// 命中测试：返回触点所在的单元格下标。
-  int? _cellIndexAt(
-    Offset local,
-    Size previewSize,
-    LayoutMetrics? wmMetrics,
-  ) {
+  int? _cellIndexAt(Offset local, Size previewSize, LayoutMetrics? wmMetrics) {
     final p = _toCollageCanvas(local, previewSize, wmMetrics);
     if (p == null) return null;
     if (_layout.isDiagonal) {
@@ -902,11 +929,7 @@ class _CollageScreenState extends State<CollageScreen> {
     return null;
   }
 
-  bool _hitsDivider(
-    Offset local,
-    Size previewSize,
-    LayoutMetrics? wmMetrics,
-  ) {
+  bool _hitsDivider(Offset local, Size previewSize, LayoutMetrics? wmMetrics) {
     final divider = _layout.primaryDivider;
     if (divider == null) return false;
     final p = _toCollageCanvas(local, previewSize, wmMetrics);
@@ -916,11 +939,7 @@ class _CollageScreenState extends State<CollageScreen> {
     return (p - divider.handleAnchor).distance <= tolerance;
   }
 
-  void _onCanvasTap(
-    Offset local,
-    Size previewSize,
-    LayoutMetrics? wmMetrics,
-  ) {
+  void _onCanvasTap(Offset local, Size previewSize, LayoutMetrics? wmMetrics) {
     final idx = _cellIndexAt(local, previewSize, wmMetrics);
     final swapSrc = _swapSourceIndex;
     if (swapSrc != null) {
@@ -947,8 +966,7 @@ class _CollageScreenState extends State<CollageScreen> {
     if (_hitsDivider(local, previewSize, wmMetrics)) {
       _draggingDivider = true;
       _gestureIndex = null;
-      _dividerStartRatio =
-          _layout.primaryDivider?.currentRatio ?? 0.5;
+      _dividerStartRatio = _layout.primaryDivider?.currentRatio ?? 0.5;
       _dividerSnappedMid = (_dividerStartRatio - 0.5).abs() < 0.01;
       return;
     }
@@ -977,7 +995,9 @@ class _CollageScreenState extends State<CollageScreen> {
           ? _dividerStartRatio + (p1.dx - p0.dx) / size.width
           : _dividerStartRatio + (p1.dy - p0.dy) / size.height;
       var clamped = rawRatio.clamp(
-          CollageLayout.minSplitRatio, CollageLayout.maxSplitRatio);
+        CollageLayout.minSplitRatio,
+        CollageLayout.maxSplitRatio,
+      );
       final nearMid = (clamped - 0.5).abs() <= 0.015;
       if (nearMid) {
         clamped = 0.5;
@@ -1000,7 +1020,8 @@ class _CollageScreenState extends State<CollageScreen> {
       return;
     }
     final cells = _layout.imageCells(
-        drawOuterFrame: _wmTemplate == WatermarkTemplate.none);
+      drawOuterFrame: _wmTemplate == WatermarkTemplate.none,
+    );
     if (idx >= cells.length) return;
     final cell = cells[idx];
     if (cell.width <= 0 || cell.height <= 0) return;
@@ -1073,8 +1094,10 @@ class _CollageScreenState extends State<CollageScreen> {
                 Expanded(
                   child: SegmentedButton<CollageBorder>(
                     segments: CollageBorder.values
-                        .map((b) =>
-                            ButtonSegment(value: b, label: Text(b.trLabel)))
+                        .map(
+                          (b) =>
+                              ButtonSegment(value: b, label: Text(b.trLabel)),
+                        )
                         .toList(),
                     selected: {_border},
                     onSelectionChanged: (s) => setState(() {
@@ -1113,8 +1136,10 @@ class _CollageScreenState extends State<CollageScreen> {
                     scrollDirection: Axis.horizontal,
                     child: SegmentedButton<CollageAspect>(
                       segments: CollageAspect.values
-                          .map((a) =>
-                              ButtonSegment(value: a, label: Text(a.label)))
+                          .map(
+                            (a) =>
+                                ButtonSegment(value: a, label: Text(a.label)),
+                          )
                           .toList(),
                       selected: {_aspect},
                       onSelectionChanged: (s) => setState(() {
@@ -1129,10 +1154,15 @@ class _CollageScreenState extends State<CollageScreen> {
                 ),
                 TextButton.icon(
                   onPressed: _resetTransforms,
-                  icon: Icon(Icons.restart_alt,
-                      size: 15, color: zc.textSecondary),
-                  label: Text(l10n.commonReset,
-                      style: TextStyle(color: zc.textSecondary, fontSize: 12)),
+                  icon: Icon(
+                    Icons.restart_alt,
+                    size: 15,
+                    color: zc.textSecondary,
+                  ),
+                  label: Text(
+                    l10n.commonReset,
+                    style: TextStyle(color: zc.textSecondary, fontSize: 12),
+                  ),
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1186,8 +1216,10 @@ class _CollageScreenState extends State<CollageScreen> {
           children: [
             SizedBox(
               width: 58,
-              child: Text(label,
-                  style: TextStyle(color: zc.textSecondary, fontSize: 11)),
+              child: Text(
+                label,
+                style: TextStyle(color: zc.textSecondary, fontSize: 11),
+              ),
             ),
             Expanded(
               child: Slider(
@@ -1205,12 +1237,7 @@ class _CollageScreenState extends State<CollageScreen> {
       );
     }
 
-    const colorPresets = <int>[
-      0xFFFFFFFF,
-      0xFF101216,
-      0xFFF5F1E8,
-      0xFF4A4A4A,
-    ];
+    const colorPresets = <int>[0xFFFFFFFF, 0xFF101216, 0xFFF5F1E8, 0xFF4A4A4A];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1236,8 +1263,10 @@ class _CollageScreenState extends State<CollageScreen> {
             children: [
               SizedBox(
                 width: 58,
-                child: Text(l10n.collageBorderColorLabel,
-                    style: TextStyle(color: zc.textSecondary, fontSize: 11)),
+                child: Text(
+                  l10n.collageBorderColorLabel,
+                  style: TextStyle(color: zc.textSecondary, fontSize: 11),
+                ),
               ),
               for (final argb in colorPresets)
                 Padding(
@@ -1272,7 +1301,9 @@ class _CollageScreenState extends State<CollageScreen> {
                     : zc.textSecondary,
                 onPressed: () async {
                   final picked = await showWatermarkColorPicker(
-                      context, _borderColorValue);
+                    context,
+                    _borderColorValue,
+                  );
                   if (picked != null && mounted) {
                     setState(() => _borderColorValue = picked);
                     _schedulePreview();
@@ -1374,21 +1405,32 @@ class _CollageScreenState extends State<CollageScreen> {
         return SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-                18, 16, 18, 18 + MediaQuery.viewInsetsOf(ctx).bottom),
+              18,
+              16,
+              18,
+              18 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10n.wmSettingsSheetTitle,
-                      style: TextStyle(
-                          color: sheetZc.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold)),
+                  Text(
+                    l10n.wmSettingsSheetTitle,
+                    style: TextStyle(
+                      color: sheetZc.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 4),
-                  Text(l10n.collageSharedWatermarkSub,
-                      style: TextStyle(
-                          color: sheetZc.textSecondary, fontSize: 11)),
+                  Text(
+                    l10n.collageSharedWatermarkSub,
+                    style: TextStyle(
+                      color: sheetZc.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Center(
                     child: ConstrainedBox(
@@ -1546,17 +1588,19 @@ class _CollageScreenState extends State<CollageScreen> {
           top: BorderSide(color: zc.outline, width: ZStroke.hairline),
         ),
       ),
-      child: Row(children: [
-        tab(0, l10n.collageTabLayout),
-        tab(1, l10n.collageTabWatermark),
-      ]),
+      child: Row(
+        children: [
+          tab(0, l10n.collageTabLayout),
+          tab(1, l10n.collageTabWatermark),
+        ],
+      ),
     );
   }
 
   Widget _panelLabel(String text) => Text(
-        text,
-        style: TextStyle(color: context.zc.textSecondary, fontSize: 12),
-      );
+    text,
+    style: TextStyle(color: context.zc.textSecondary, fontSize: 12),
+  );
 
   /// 分段选择器样式。
   ButtonStyle _segStyle() {
@@ -1614,9 +1658,12 @@ class _CollageThumbPainter extends CustomPainter {
     final paint = Paint()..color = color;
     const gap = 1.5;
     for (final r in template.cells) {
-      final rect = Rect.fromLTRB(r.left * size.width, r.top * size.height,
-              r.right * size.width, r.bottom * size.height)
-          .deflate(gap / 2);
+      final rect = Rect.fromLTRB(
+        r.left * size.width,
+        r.top * size.height,
+        r.right * size.width,
+        r.bottom * size.height,
+      ).deflate(gap / 2);
       if (rect.width > 0 && rect.height > 0) canvas.drawRect(rect, paint);
     }
   }

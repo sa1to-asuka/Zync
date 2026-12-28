@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
+import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart'
     show
         Drag,
@@ -55,14 +57,17 @@ part 'gallery/full_screen_local_viewer.dart';
 part 'gallery/full_screen_photo_viewer.dart';
 part 'gallery/gallery_cards.dart';
 part 'gallery/gallery_date_sections.dart';
+part 'gallery/gallery_inspector.dart';
 part 'gallery/gallery_modals.dart';
 part 'gallery/gallery_reflow.dart';
 part 'gallery/photo_fetch_helpers.dart';
+part 'gallery/viewer_chrome.dart';
 part 'gallery/zoomable_photo.dart';
 part 'gallery/detail_view.dart';
 
 class GalleryScreen extends StatefulWidget {
   final CameraDriver driver;
+  final ValueChanged<bool>? onSelectionModeChanged;
   final DownloadManager downloadManager;
   final ShootAndTransferController shootAndTransferController;
   final Function(
@@ -79,6 +84,7 @@ class GalleryScreen extends StatefulWidget {
     required this.downloadManager,
     required this.shootAndTransferController,
     this.onOpenWatermark,
+    this.onSelectionModeChanged,
   });
 
   /// 本地拼图过滤：保留所有静态照片（JPG/PNG/NEF/NRW），仅剔除视频。
@@ -110,6 +116,16 @@ class GalleryScreenState extends State<GalleryScreen>
   bool _isLocalSelectionMode = false;
 
   /// 系统返回拦截使用：当前相册是否处于多选模式。
+  bool _reportedSelection = false;
+  String? _inspectedCameraItem;
+  String? _inspectedExport;
+
+  bool get _showsInspector => context.zb.isTwoPane;
+
+  bool get _usesLandscapeInspector =>
+      _showsInspector &&
+      MediaQuery.orientationOf(context) == Orientation.landscape;
+
   bool get hasActiveSelection => _isSelectionMode || _isLocalSelectionMode;
 
   /// 退出多选并清空勾选（相机相册与本地已导出相册一并处理）。
@@ -793,8 +809,7 @@ class GalleryScreenState extends State<GalleryScreen>
 
   _GallerySectionCache<ExportedMediaItem> get _exportedGalleryData =>
       _exportedSectionCache ??= _GallerySectionCache(
-        _historyManager.items.toList()
-          ..sort(ExportedMediaItem.newestFirst),
+        _historyManager.items.toList()..sort(ExportedMediaItem.newestFirst),
         (item) => CalendarDay.fromDateTime(item.galleryTime),
       );
 
@@ -1392,9 +1407,7 @@ class GalleryScreenState extends State<GalleryScreen>
         token == _loadToken &&
         storage == _selectedStorageId &&
         driver.isConnected;
-    final pending = _groups
-        .where((g) => g.captureDate.isEmpty)
-        .toList();
+    final pending = _groups.where((g) => g.captureDate.isEmpty).toList();
     if (pending.isEmpty) return;
     // Let visible thumbnails populate the memory cache first.
     await _cancelableDelay(const Duration(milliseconds: 220));
@@ -1612,13 +1625,21 @@ class GalleryScreenState extends State<GalleryScreen>
   Set<String> _currentSelection() =>
       _activeTab == 0 ? _selectedBaseNames : _selectedLocalFileNames;
 
-  EdgeInsets _gridPaddingFor(GalleryZoomTier tier, {required bool isCamera}) =>
-      EdgeInsets.fromLTRB(
-        tier.horizontalPadding,
-        4,
-        tier.horizontalPadding,
-        isCamera ? 104 : 96,
-      );
+  EdgeInsets _gridPaddingFor(GalleryZoomTier tier, {required bool isCamera}) {
+    final horizontal = _usesLandscapeInspector
+        ? ZSpace.lg
+        : tier.horizontalPadding;
+    return EdgeInsets.fromLTRB(
+      horizontal,
+      4,
+      horizontal,
+      (isCamera ? 104 : 96) +
+          math.max(
+            MediaQuery.paddingOf(context).bottom,
+            ZDockInsets.bottomOf(context),
+          ),
+    );
+  }
 
   _GridGeometry? _activeGridGeometry() {
     if (_activeTab == 0 && _cameraGridKey.currentContext != null) {
@@ -2219,12 +2240,8 @@ class GalleryScreenState extends State<GalleryScreen>
         .toList();
     if (selected.isEmpty) return;
 
-    final scope = await showModalBottomSheet<_DeleteScope>(
+    final scope = await showZSheet<_DeleteScope>(
       context: context,
-      backgroundColor: context.zc.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (ctx) => _buildDeleteScopeSheet(ctx, selected.length),
     );
     if (scope == null || !mounted) return;
@@ -2450,12 +2467,11 @@ class GalleryScreenState extends State<GalleryScreen>
     final isConnected = widget.driver.isConnected;
 
     return Container(
-      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: zc.surfaceHigh,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: zc.outline, width: 0.8),
+        borderRadius: ZRadius.brPill,
       ),
+      padding: const EdgeInsets.all(3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2473,24 +2489,14 @@ class GalleryScreenState extends State<GalleryScreen>
             },
             borderRadius: BorderRadius.circular(16),
             child: AnimatedContainer(
-              duration: ZMotion.fast,
+              duration: ZMotion.of(context, ZMotion.fast),
               curve: ZMotion.standard,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: _activeTab == 0 ? zc.surface : ZSwatch.transparent,
+                color: _activeTab == 0
+                    ? zc.accentContainer
+                    : ZSwatch.transparent,
                 borderRadius: BorderRadius.circular(16),
-                border: _activeTab == 0
-                    ? Border.all(color: zc.outlineStrong, width: 0.8)
-                    : null,
-                boxShadow: _activeTab == 0
-                    ? [
-                        BoxShadow(
-                          color: zc.scrim,
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ]
-                    : null,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2528,24 +2534,14 @@ class GalleryScreenState extends State<GalleryScreen>
             },
             borderRadius: BorderRadius.circular(16),
             child: AnimatedContainer(
-              duration: ZMotion.fast,
+              duration: ZMotion.of(context, ZMotion.fast),
               curve: ZMotion.standard,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: _activeTab == 1 ? zc.surface : ZSwatch.transparent,
+                color: _activeTab == 1
+                    ? zc.accentContainer
+                    : ZSwatch.transparent,
                 borderRadius: BorderRadius.circular(16),
-                border: _activeTab == 1
-                    ? Border.all(color: zc.outlineStrong, width: 0.8)
-                    : null,
-                boxShadow: _activeTab == 1
-                    ? [
-                        BoxShadow(
-                          color: zc.scrim,
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ]
-                    : null,
               ),
               child: Text(
                 _historyManager.count > 0
@@ -2568,6 +2564,17 @@ class GalleryScreenState extends State<GalleryScreen>
 
   @override
   Widget build(BuildContext context) {
+    final selecting = _activeTab == 0
+        ? _isSelectionMode
+        : _isLocalSelectionMode;
+    if (selecting != _reportedSelection) {
+      _reportedSelection = selecting;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && selecting == _reportedSelection) {
+          widget.onSelectionModeChanged?.call(selecting);
+        }
+      });
+    }
     final zc = context.zc;
     final l10n = context.l10n;
     final isConnected = widget.driver.isConnected;
@@ -2576,7 +2583,22 @@ class GalleryScreenState extends State<GalleryScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: _buildSegmentedTabCapsule(),
+        title: Text(l10n.navGallery),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                ZSpace.lg,
+                0,
+                ZSpace.lg,
+                ZSpace.sm,
+              ),
+              child: _buildSegmentedTabCapsule(),
+            ),
+          ),
+        ),
         actions: [
           _buildTransferEntry(),
           if (isConnected && _activeTab == 0) ...[
@@ -2659,133 +2681,164 @@ class GalleryScreenState extends State<GalleryScreen>
           ],
         ],
       ),
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              if (isConnected && _activeTab == 0) _buildCameraInfoBar(),
-              if (isConnected && _activeTab == 0) _buildFilterBar(),
-              if (isConnected &&
-                  _activeTab == 0 &&
-                  widget.shootAndTransferController.isEnabled)
-                Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 4,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: zc.accentMuted,
-                    borderRadius: BorderRadius.circular(ZRadius.sm),
-                    border: Border.all(
-                      color: zc.success.withAlpha(100),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
+      body: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Column(
                     children: [
-                      Icon(Icons.sync_alt, color: zc.success, size: 14),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.galleryShootAndTransferBanner,
-                          style: TextStyle(
-                            color: zc.textPrimary,
-                            fontSize: 10.5,
+                      if (isConnected && _activeTab == 0) _buildCameraInfoBar(),
+                      if (isConnected && _activeTab == 0) _buildFilterBar(),
+                      if (isConnected &&
+                          _activeTab == 0 &&
+                          widget.shootAndTransferController.isEnabled)
+                        Container(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
                           ),
-                        ),
-                      ),
-                      Switch(
-                        value: true,
-                        activeThumbColor: zc.success,
-                        onChanged: (val) {
-                          setState(() {
-                            widget.shootAndTransferController.setEnabled(val);
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: (!isConnected || _activeTab == 1)
-                    ? _buildHistoryExportView()
-                    : _isLoading
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(
-                              valueColor: AlwaysStoppedAnimation(zc.accent),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: zc.accentMuted,
+                            borderRadius: BorderRadius.circular(ZRadius.sm),
+                            border: Border.all(
+                              color: zc.success.withAlpha(100),
+                              width: 0.8,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              l10n.galleryEnumeratingStorage,
-                              style: TextStyle(
-                                color: zc.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : displayGroups.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                          ),
+                          child: Row(
                             children: [
-                              Icon(
-                                Icons.photo_library_outlined,
-                                size: 48,
-                                color: zc.textSecondary,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _groups.isEmpty
-                                    ? l10n.galleryEmptyCameraPhotos
-                                    : l10n.galleryEmptyFilterPhotos(
-                                        _filterLabel(context, _activeFilter),
-                                      ),
-                                style: TextStyle(
-                                  color: zc.textSecondary,
-                                  fontSize: 13,
+                              Icon(Icons.sync_alt, color: zc.success, size: 14),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.galleryShootAndTransferBanner,
+                                  style: TextStyle(
+                                    color: zc.textPrimary,
+                                    fontSize: 10.5,
+                                  ),
                                 ),
+                              ),
+                              Switch(
+                                value: true,
+                                activeThumbColor: zc.success,
+                                onChanged: (val) {
+                                  setState(() {
+                                    widget.shootAndTransferController
+                                        .setEnabled(val);
+                                  });
+                                },
                               ),
                             ],
                           ),
                         ),
-                      )
-                    : _buildPinchableCameraGallery(
-                        cameraSections,
-                        displayGroups,
+                      Expanded(
+                        child: (!isConnected || _activeTab == 1)
+                            ? _buildHistoryExportView()
+                            : _isLoading
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(
+                                      valueColor: AlwaysStoppedAnimation(
+                                        zc.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      l10n.galleryEnumeratingStorage,
+                                      style: TextStyle(
+                                        color: zc.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : displayGroups.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.photo_library_outlined,
+                                        size: 48,
+                                        color: zc.textSecondary,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        _groups.isEmpty
+                                            ? l10n.galleryEmptyCameraPhotos
+                                            : l10n.galleryEmptyFilterPhotos(
+                                                _filterLabel(
+                                                  context,
+                                                  _activeFilter,
+                                                ),
+                                              ),
+                                        style: TextStyle(
+                                          color: zc.textSecondary,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : _buildPinchableCameraGallery(
+                                cameraSections,
+                                displayGroups,
+                              ),
                       ),
+                    ],
+                  ),
+
+                  // 5. 底部悬浮操作岛 Floating Action Dock
+                  if (isConnected && _activeTab == 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: math.max(
+                        MediaQuery.paddingOf(context).bottom,
+                        ZDockInsets.bottomOf(context),
+                      ),
+                      child: _buildFloatingActionDock(),
+                    ),
+
+                  // 6. 本地「已导出」多选操作岛 (删除 + 拼图)
+                  if (_activeTab == 1 && _isLocalSelectionMode)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                      child: _buildLocalActionDock(),
+                    ),
+                ],
+              ),
+            ),
+            if (_showsInspector && !selecting) ...[
+              VerticalDivider(width: 1, color: zc.outlineVariant),
+              SizedBox(
+                key: const ValueKey('gallery_media_inspector'),
+                width: _usesLandscapeInspector
+                    ? (constraints.maxWidth * .40).clamp(320.0, 620.0)
+                    : (constraints.maxWidth * .35).clamp(296.0, 440.0),
+                child: ColoredBox(
+                  color: zc.bg,
+                  child: _buildMediaInspector(displayGroups),
+                ),
               ),
             ],
-          ),
-
-          // 5. 底部悬浮操作岛 Floating Action Dock
-          if (isConnected && _activeTab == 0)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _buildFloatingActionDock(),
-            ),
-
-          // 6. 本地「已导出」多选操作岛 (删除 + 拼图)
-          if (_activeTab == 1 && _isLocalSelectionMode)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _buildLocalActionDock(),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

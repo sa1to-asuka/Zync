@@ -13,7 +13,7 @@ import 'package:zync/engine/transfer/download_manager.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
 import 'package:zync/engine/transfer/shoot_and_transfer.dart';
 import 'package:zync/protocol/camera_driver.dart';
-import 'package:zync/ui/design/theme.dart';
+import 'package:zync/ui/design/design.dart';
 import 'package:zync/ui/screens/gallery_screen.dart';
 
 import 'download_integrity_test.dart' show FakeDriver;
@@ -249,18 +249,46 @@ void main() {
         0,
         ...tiff,
         0xff,
+        0xc0,
+        0,
+        8,
+        8,
+        0,
+        20,
+        0,
+        30,
+        0,
+        0xff,
         0xd9,
       ]);
       final data = await CameraExif.fromBytes(jpeg);
       expect(data?.date, '2026:12:24 19:52:24');
       expect(data?.metadata.iso, 'ISO 200');
       expect(data?.metadata.shutterSpeed, '1/20s');
+      final inspector = await CameraExif.fromBytes(
+        jpeg,
+        includeDimensions: true,
+      );
+      expect(inspector?.metadata.width, 30);
+      expect(inspector?.metadata.height, 20);
+      expect(inspector?.metadata.shutterSpeed, '1/20s');
       tiff.fillRange(30, 34, 255);
       expect((await CameraExif.fromBytes(tiff))?.date, '2025:01:01 00:00:00');
       expect(
         await CameraExif.fromBytes(Uint8List.sublistView(jpeg, 0, 20)),
         isNull,
       );
+    }
+  });
+
+  test('inspector reads JPEG and PNG dimensions without EXIF', () async {
+    final image = img.Image(width: 32, height: 19);
+    for (final bytes in [img.encodeJpg(image), img.encodePng(image)]) {
+      final data = await CameraExif.fromBytes(bytes, includeDimensions: true);
+      expect(data?.metadata.width, 32);
+      expect(data?.metadata.height, 19);
+      expect(data?.metadata.capturedDate, isEmpty);
+      expect(await CameraExif.fromBytes(bytes), isNull);
     }
   });
 
@@ -297,7 +325,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byIcon(Icons.center_focus_strong_outlined), findsNothing);
-    await tester.tap(find.byIcon(Icons.info_outline).first);
+    expect(find.byIcon(ZIcons.info).hitTestable(), findsNothing);
+    await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(ZIcons.info).hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     gate.complete();
@@ -313,7 +345,7 @@ void main() {
     await _openGallery(tester, _MetadataCamera());
     await tester.longPress(find.byKey(const ValueKey('DSC_0669')));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byType(ElevatedButton).first);
+    await tester.tap(find.widgetWithText(ZButton, '同步到手机'));
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -622,7 +654,10 @@ void main() {
     expect(copies, greaterThan(0));
     copy.deleteSync();
     PaintingBinding.instance.imageCache.clear();
-    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(ZIcons.back).hitTestable());
     await _flushTimers(tester);
     expect(card, findsOneWidget);
     expect(find.byIcon(Icons.broken_image), findsNothing);

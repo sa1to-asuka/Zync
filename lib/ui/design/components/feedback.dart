@@ -1,9 +1,13 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+import '../icons.dart';
 import '../palette.dart';
 import '../tokens.dart';
 import 'buttons.dart';
 import 'controls.dart';
+import 'glass.dart';
 
 /// 提示条在大屏上的最大宽度（与底部 Sheet 的 560 保持一致）。
 const double _kZToastMaxWidth = 560;
@@ -17,65 +21,67 @@ Future<T?> showZSheet<T>({
   bool isScrollControlled = true,
   bool useSafeArea = true,
   double maxWidth = 560,
+  bool dark = false,
 }) {
   final zc = context.zc;
   final zt = context.zt;
 
   return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: ZMotion.isDisabled(context)
+        ? AnimationStyle.noAnimation
+        : null,
     isScrollControlled: isScrollControlled,
     useSafeArea: useSafeArea,
-    backgroundColor: zc.surface,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     barrierColor: zc.overlayScrim,
     constraints: BoxConstraints(maxWidth: maxWidth),
-    shape: RoundedRectangleBorder(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(ZRadius.xl),
-      ),
-      side: BorderSide(color: zc.outline, width: 0.8),
-    ),
     builder: (sheetCtx) {
-      return SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: ZSpace.sm),
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: zc.outline,
-                  borderRadius: ZRadius.brPill,
+      return ZGlass(
+        dark: dark,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        sigma: 18,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: ZSpace.sm),
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: zc.textTertiary.withAlpha(110),
+                    borderRadius: ZRadius.brPill,
+                  ),
                 ),
               ),
-            ),
-            if (title != null || trailing != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  ZSpace.lg,
-                  ZSpace.md,
-                  ZSpace.lg,
-                  ZSpace.sm,
-                ),
-                child: Row(
-                  children: [
-                    if (title != null)
-                      Expanded(
-                        child: Text(title, style: zt.headline),
-                      )
-                    else
-                      const Spacer(),
-                    if (trailing != null) trailing,
-                  ],
-                ),
-              )
-            else
-              const SizedBox(height: ZSpace.sm),
-            Flexible(child: builder(sheetCtx)),
-          ],
+              if (title != null || trailing != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ZSpace.lg,
+                    ZSpace.md,
+                    ZSpace.lg,
+                    ZSpace.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      if (title != null)
+                        Expanded(child: Text(title, style: zt.headline))
+                      else
+                        const Spacer(),
+                      if (trailing != null) trailing,
+                    ],
+                  ),
+                )
+              else
+                const SizedBox(height: ZSpace.sm),
+              Flexible(child: builder(sheetCtx)),
+            ],
+          ),
         ),
       );
     },
@@ -93,6 +99,9 @@ Future<T?> showZDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     barrierColor: zc.overlayScrim,
+    animationStyle: ZMotion.isDisabled(context)
+        ? AnimationStyle.noAnimation
+        : null,
     builder: builder,
   );
 }
@@ -124,23 +133,21 @@ class ZDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zc = context.zc;
     final zt = context.zt;
 
     return Dialog(
-      backgroundColor: zc.surface,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(
         horizontal: ZSpace.xl,
         vertical: ZSpace.xl,
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: ZRadius.brXl,
-        side: BorderSide(color: zc.outline, width: 0.8),
-      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
+        child: ZGlass(
+          radius: 26,
+          sigma: 18,
           padding: const EdgeInsets.all(ZSpace.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -156,16 +163,18 @@ class ZDialog extends StatelessWidget {
                 Flexible(child: content!),
               ],
               const SizedBox(height: ZSpace.xl),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: actions ??
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                children:
+                    actions ??
                     [
                       if (cancelLabel != null) ...[
                         ZButton(
                           label: cancelLabel!,
                           variant: ZButtonVariant.ghost,
                           size: ZButtonSize.sm,
-                          onTap: onCancel ??
+                          onTap:
+                              onCancel ??
                               () => Navigator.of(context).pop(false),
                         ),
                         const SizedBox(width: ZSpace.sm),
@@ -177,7 +186,8 @@ class ZDialog extends StatelessWidget {
                               ? ZButtonVariant.danger
                               : ZButtonVariant.filled,
                           size: ZButtonSize.sm,
-                          onTap: onConfirm ??
+                          onTap:
+                              onConfirm ??
                               () => Navigator.of(context).pop(true),
                         ),
                     ],
@@ -226,7 +236,9 @@ void showZToast(
     ..showSnackBar(
       SnackBar(
         duration: duration,
-        backgroundColor: zc.surfaceElevated,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        padding: EdgeInsets.zero,
         behavior: SnackBarBehavior.floating,
         margin: EdgeInsets.only(
           left: horizontal,
@@ -234,49 +246,42 @@ void showZToast(
           bottom: bottomGap,
         ),
         dismissDirection: DismissDirection.horizontal,
-        shape: RoundedRectangleBorder(
-          borderRadius: ZRadius.brMd,
-          side: BorderSide(
-            color: borderColor.withAlpha(180),
-            width: 0.9,
-          ),
-        ),
-        content: InkWell(
-          onTap: () => messenger.hideCurrentSnackBar(),
-          child: Row(
-            children: [
-              if (effectiveError) ...[
-                Icon(Icons.error_outline_rounded, size: 18, color: zc.danger),
-                const SizedBox(width: ZSpace.sm),
-              ] else if (tone == ZStatusTone.success) ...[
-                Icon(Icons.check_circle_outline_rounded,
-                    size: 18, color: zc.success),
-                const SizedBox(width: ZSpace.sm),
+        content: ZGlass(
+          radius: 18,
+          sigma: 14,
+          borderColor: borderColor.withAlpha(170),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: InkWell(
+            onTap: () => messenger.hideCurrentSnackBar(),
+            child: Row(
+              children: [
+                if (effectiveError) ...[
+                  Icon(ZIcons.alertCircle, size: 17, color: zc.danger),
+                  const SizedBox(width: ZSpace.sm),
+                ] else if (tone == ZStatusTone.success) ...[
+                  Icon(ZIcons.checkCircle, size: 17, color: zc.success),
+                  const SizedBox(width: ZSpace.sm),
+                ],
+                Expanded(
+                  child: Text(
+                    message,
+                    style: zt.bodySmall.copyWith(
+                      color: zc.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: ZSpace.xs),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => messenger.hideCurrentSnackBar(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(ZIcons.close, size: 15, color: zc.textTertiary),
+                  ),
+                ),
               ],
-              Expanded(
-                child: Text(
-                  message,
-                  style: zt.bodySmall.copyWith(
-                    color: zc.textPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              const SizedBox(width: ZSpace.xs),
-              // 小小的关闭按钮，点按立即消失
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => messenger.hideCurrentSnackBar(),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: zc.textTertiary,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         action: action,
@@ -324,11 +329,7 @@ class ZEmptyState extends StatelessWidget {
                 child: Icon(icon, size: 28, color: zc.textSecondary),
               ),
               const SizedBox(height: ZSpace.lg),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: zt.headline,
-              ),
+              Text(title, textAlign: TextAlign.center, style: zt.headline),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
                 const SizedBox(height: ZSpace.sm),
                 Text(

@@ -67,13 +67,8 @@ extension _GalleryModals on GalleryScreenState {
     late SyncFormat selectedFormat;
 
     if (prefs.askFormat) {
-      final choice = await showModalBottomSheet<_DownloadChoice>(
+      final choice = await showZSheet<_DownloadChoice>(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: context.zc.surfaceElevated,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (context, setSheetState) {
@@ -149,17 +144,6 @@ extension _GalleryModals on GalleryScreenState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: zc.outlineStrong,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
             Text(l10n.galleryExportFormatTitle, style: zt.titleMedium),
             const SizedBox(height: 6),
             Text(
@@ -586,13 +570,8 @@ extension _GalleryModals on GalleryScreenState {
         final zc = context.zc;
         final zt = context.zt;
         final l10n = context.l10n;
-        return AlertDialog(
-          backgroundColor: zc.surfaceElevated,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(ZRadius.lg),
-            side: BorderSide(color: zc.outline, width: 0.8),
-          ),
-          title: Text(l10n.galleryConfirmDeleteTitle, style: zt.titleMedium),
+        return ZDialog(
+          title: l10n.galleryConfirmDeleteTitle,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,19 +611,14 @@ extension _GalleryModals on GalleryScreenState {
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l10n.commonNo),
-            ),
-            TextButton(
-              onPressed: () {
-                if (dontAskAgain) AppSettings.instance.setConfirmDelete(false);
-                Navigator.pop(context, true);
-              },
-              child: Text(l10n.commonYes, style: TextStyle(color: zc.danger)),
-            ),
-          ],
+          cancelLabel: l10n.commonNo,
+          confirmLabel: l10n.commonYes,
+          isDanger: true,
+          onCancel: () => Navigator.pop(context, false),
+          onConfirm: () {
+            if (dontAskAgain) AppSettings.instance.setConfirmDelete(false);
+            Navigator.pop(context, true);
+          },
         );
       },
     );

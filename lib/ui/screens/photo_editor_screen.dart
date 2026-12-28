@@ -42,11 +42,7 @@ class PhotoEditorScreen extends StatefulWidget {
   final ExportedMediaItem item;
   final Uint8List bytes;
 
-  const PhotoEditorScreen({
-    super.key,
-    required this.item,
-    required this.bytes,
-  });
+  const PhotoEditorScreen({super.key, required this.item, required this.bytes});
 
   @override
   State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
@@ -98,14 +94,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Future<void> _handleSave() async {
     if (_controller.loading || _isSaving) return;
 
-    final mode = _controller.denoiseEnabled ? PhotoEditSaveMode.saveAsCopy : await showModalBottomSheet<PhotoEditSaveMode>(
-      context: context,
-      backgroundColor: context.zc.surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-      ),
-      builder: (ctx) => _buildSaveSheet(ctx),
-    );
+    final mode = _controller.denoiseEnabled
+        ? PhotoEditSaveMode.saveAsCopy
+        : await showZSheet<PhotoEditSaveMode>(
+            dark: context.zc.isDark,
+            context: context,
+            builder: (ctx) => _buildSaveSheet(ctx),
+          );
     if (mode == null || !mounted) return;
 
     setState(() => _isSaving = true);
@@ -184,8 +179,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }) {
     final zc = ctx.zc;
     final zt = ctx.zt;
-    final accent =
-        mode == PhotoEditSaveMode.overwrite ? zc.info : zc.warning;
+    final accent = mode == PhotoEditSaveMode.overwrite ? zc.info : zc.warning;
     return InkWell(
       borderRadius: BorderRadius.circular(ZRadius.md),
       onTap: () => Navigator.pop(ctx, mode),
@@ -222,12 +216,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
 
   Future<PhotoEditResult> _renderAndSave(PhotoEditSaveMode mode) async {
     final denoise = _controller.value.hasDenoise;
-    final isPng = !denoise && widget.item.fileName.toLowerCase().endsWith('.png');
+    final isPng =
+        !denoise && widget.item.fileName.toLowerCase().endsWith('.png');
     final ext = isPng
         ? 'png'
         : widget.item.fileName.toLowerCase().endsWith('.jpeg')
-            ? 'jpeg'
-            : 'jpg';
+        ? 'jpeg'
+        : 'jpg';
     final encoded = await _controller.renderFull(format: isPng ? 'png' : 'jpg');
 
     final tempDir = await getTemporaryDirectory();
@@ -245,11 +240,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           ok = await CameraNativeBridge.overwriteMedia(uri, tempFile.path);
         }
         if (ok) {
-          await history.markOverwritten(
-            widget.item.fileName,
-            tempFile,
-            uri,
-          );
+          await history.markOverwritten(widget.item.fileName, tempFile, uri);
           return PhotoEditResult(
             mode: PhotoEditSaveMode.overwrite,
             fileName: widget.item.fileName,
@@ -277,8 +268,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     bool fallbackNote = false,
   }) async {
     final base = widget.item.fileName.contains('.')
-        ? widget.item.fileName
-            .substring(0, widget.item.fileName.lastIndexOf('.'))
+        ? widget.item.fileName.substring(
+            0,
+            widget.item.fileName.lastIndexOf('.'),
+          )
         : widget.item.fileName;
     final newName =
         '${base}_${_controller.denoiseEnabled ? 'denoise_' : ''}edit_${DateTime.now().millisecondsSinceEpoch}.$ext';
@@ -306,8 +299,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         mode: PhotoEditSaveMode.saveAsCopy,
         fileName: newName,
         mediaUri: saved,
-        file: await history
-            .ensureLocalFile(history.findExportedItemByExactName(newName)!),
+        file: await history.ensureLocalFile(
+          history.findExportedItemByExactName(newName)!,
+        ),
         overwriteFallback: fallbackNote,
       );
     } finally {
@@ -335,16 +329,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     final preview = _error != null
                         ? _buildError()
                         : _isLoading
-                            ? Center(
-                                child: CircularProgressIndicator(
-                                  color: zc.accent,
-                                ),
-                              )
-                            : _buildPreviewArea();
+                        ? Center(
+                            child: CircularProgressIndicator(color: zc.accent),
+                          )
+                        : _buildPreviewArea();
                     // 宽屏：预览在左，操作面板收进右侧固定宽度侧栏。
-                    if (constraints.maxWidth >= kAdaptiveRailBreakpoint) {
-                      final panelWidth =
-                          adaptiveSidePanelWidth(constraints.maxWidth);
+                    if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+                      final panelWidth = adaptiveSidePanelWidth(
+                        constraints.maxWidth,
+                      );
                       return Row(
                         children: [
                           Expanded(child: preview),
@@ -375,26 +368,26 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   PhotoEditToolsPanel _buildToolsPanel() => PhotoEditToolsPanel(
-        controller: _controller,
-        activeTool: _activeTool,
-        docked: isAdaptiveWide(context),
-        onToolChanged: (t) {
-          setState(() => _activeTool = t);
-          if (t == PhotoEditTool.denoise) {
-            _controller.analyzeDenoise(
-              widget.bytes,
-              inputType: widget.item.fileName.toLowerCase().endsWith('.png')
-                  ? 'png'
-                  : 'jpeg',
-            );
-          }
-          _controller.setCropOverlay(
-            t == PhotoEditTool.crop || t == PhotoEditTool.distort,
-          );
-        },
-        cropAspect: _cropAspect,
-        onCropAspectSelected: (v) => applyCropAspect(_controller, v),
+    controller: _controller,
+    activeTool: _activeTool,
+    docked: isAdaptiveTwoPane(context),
+    onToolChanged: (t) {
+      setState(() => _activeTool = t);
+      if (t == PhotoEditTool.denoise) {
+        _controller.analyzeDenoise(
+          widget.bytes,
+          inputType: widget.item.fileName.toLowerCase().endsWith('.png')
+              ? 'png'
+              : 'jpeg',
+        );
+      }
+      _controller.setCropOverlay(
+        t == PhotoEditTool.crop || t == PhotoEditTool.distort,
       );
+    },
+    cropAspect: _cropAspect,
+    onCropAspectSelected: (v) => applyCropAspect(_controller, v),
+  );
 
   Widget _buildError() {
     final zc = context.zc;
@@ -484,10 +477,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   Widget _buildPreviewArea() {
-    final zc = context.zc;
-    return Container(
+    return ZPreviewFrame(
       key: _previewKey,
-      color: zc.canvas,
       child: PhotoEditPreview(
         controller: _controller,
         previewImage: _controller.previewImage,

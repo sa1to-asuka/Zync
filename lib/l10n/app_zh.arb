@@ -11,6 +11,9 @@
   "navWatermark": "水印工坊",
   "navSettings": "设置",
   "exitConfirmHint": "再按一次返回退出 Zync",
+  "workspaceCollapseTools": "收起工具面板",
+  "workspaceExpandTools": "展开工具面板",
+  "galleryInspectorPrompt": "选择照片以预览",
   "sidebarCollapse": "收起侧栏",
   "sidebarExpand": "展开侧栏",
   "commonCancel": "取消",
@@ -651,6 +654,7 @@
   "collageSharedWatermarkSub": "与水印工坊共用同一套颜色、字号和排版设置",
   "settingsTitle": "系统设置",
   "settingsGroupPreferences": "偏好设置",
+  "settingsGroupCameraTransfer": "相机与传输",
   "settingsGroupSystem": "系统",
   "settingsAppearanceTitle": "外观与显示",
   "settingsAppearanceSub": "跟随系统、浅色或深色",
@@ -738,6 +742,7 @@
   "settingsLicenseDisclaimerTitle": "许可说明",
   "settingsLicenseDisclaimerBody": "各项目的版权与许可证归原作者所有。未声明许可证的项目仅作兼容性参考。",
   "settingsCreditsCoreGroup": "核心项目与协议参考",
+  "settingsCreditsDesignGroup": "界面设计参考",
   "settingsCreditsRuntimeGroup": "运行时与基础依赖",
   "settingsAppLicenseTile": "应用许可证",
   "settingsCannotOpenUrlToast": "无法打开项目地址",
@@ -825,6 +830,8 @@
   "wmTabletPageIndicator": "第 {current} / {total} 页",
   "wmTabletPureGradeHint": "当前为纯滤镜调色模式，未启用画框水印",
   "wmTabletPureGradeAction": "选择水印版式",
+  "navColorShort": "色彩优化",
+  "navStudioShort": "水印工坊",
   "navPictureControl": "色彩优化",
   "pcStudioTitle": "色彩优化",
   "pcImportFilesAction": "导入配方",
@@ -1200,25 +1207,67 @@
   "aiCoachSceneNight": "夜景",
   "aiCoachSceneFood": "静物",
   "aiCoachCompScore": "构图 {score} 分",
-  "@aiCoachCompScore": { "placeholders": { "score": { "type": "int" } } },
+  "@aiCoachCompScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachExpScore": "曝光 {score} 分",
-  "@aiCoachExpScore": { "placeholders": { "score": { "type": "int" } } },
+  "@aiCoachExpScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachCompositionSection": "构图建议",
   "aiCoachToneSection": "影调与色调诊断",
   "aiCoachExposureSyncSection": "建议曝光参数",
   "aiCoachApplyExposure": "一键同步到相机",
   "aiCoachExposureApplied": "已同步 {count} 项参数到相机",
-  "@aiCoachExposureApplied": { "placeholders": { "count": { "type": "int" } } },
+  "@aiCoachExposureApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachExposureNoneWritable": "当前无匹配的机内可写参数或机内为全自动模式",
   "aiCoachNp3Section": "匹配现有机内配方 (.NP3)",
   "aiCoachNp3WriteSlot": "写入机内",
   "aiCoachNp3SelectSlotTitle": "选择目标自定义优化校准槽位",
   "aiCoachNp3SlotLabel": "C{slot}",
-  "@aiCoachNp3SlotLabel": { "placeholders": { "slot": { "type": "int" } } },
+  "@aiCoachNp3SlotLabel": {
+    "placeholders": {
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3WriteSuccess": "已将「{name}」写入机内 C{slot} 并激活",
-  "@aiCoachNp3WriteSuccess": { "placeholders": { "name": { "type": "String" }, "slot": { "type": "int" } } },
+  "@aiCoachNp3WriteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3WriteFailed": "写入 C{slot} 失败：{err}",
-  "@aiCoachNp3WriteFailed": { "placeholders": { "err": { "type": "String" }, "slot": { "type": "int" } } },
+  "@aiCoachNp3WriteFailed": {
+    "placeholders": {
+      "err": {
+        "type": "String"
+      },
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3RequiresNikon": "仅支持已连接的尼康相机写入机内自定义配方",
   "aiCoachClearOverlay": "清除叠加",
   "aiCoachSetupAiFirst": "当前未配置 AI API Key 或未指定模型，暂无法调用云端 AI。请前往「设置 → AI 视觉引擎与密钥」配置（支持 DeepSeek、Qwen-VL、GLM-4V、OpenAI、Claude 等），或先使用本地直方图估算。",
@@ -1230,15 +1279,33 @@
   "aiGradeGenerateBtn": "生成调色方案",
   "aiGradeRegenerateBtn": "重新识图",
   "aiGradeIntensity": "方案强度 {pct}%",
-  "@aiGradeIntensity": { "placeholders": { "pct": { "type": "int" } } },
+  "@aiGradeIntensity": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
   "aiGradeRefineHint": "对话微调（如：肤色再透亮一点、暗部保留细节）",
   "aiGradeRefineSend": "微调",
   "aiGradeApplyToCanvas": "应用到画布",
   "aiGradeSavePreset": "存为预设",
   "aiGradeAppliedToast": "已应用 AI 调色方案「{name}」",
-  "@aiGradeAppliedToast": { "placeholders": { "name": { "type": "String" } } },
+  "@aiGradeAppliedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aiGradeSavedToast": "已保存预设「{name}」到我的预设",
-  "@aiGradeSavedToast": { "placeholders": { "name": { "type": "String" } } },
+  "@aiGradeSavedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aiGradeNoImage": "请先加载一张照片后再使用 AI 调色",
   "aiGradeOfflineTag": "本地直方图智能方案",
   "aiOpenSettingsBtn": "前往 AI 设置",
@@ -1465,9 +1532,15 @@
   "downloadPlanStats": "{count} 个文件 · {size} · 跳过 {skipped} 个",
   "@downloadPlanStats": {
     "placeholders": {
-      "count": {"type": "int"},
-      "size": {"type": "String"},
-      "skipped": {"type": "int"}
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      },
+      "skipped": {
+        "type": "int"
+      }
     }
   },
   "downloadPlanEmpty": "没有符合当前方式的可下载文件",
@@ -1477,5 +1550,18 @@
   "saveIssue": "无法验证已保存的文件，请检查存储权限和可用空间",
   "sourceIssue": "请检查相机中的原文件，刷新相册后重试",
   "transferFinished": "下载完成，点击查看已导出相册",
-  "transferCompleteTitle": "Zync 传输完成"
+  "transferCompleteTitle": "Zync 传输完成",
+  "settingsAppearanceGlassSection": "材质与动效",
+  "settingsLiquidGlassTitle": "液态玻璃效果",
+  "settingsLiquidGlassSub": "为底部导航、悬浮工具栏与浮层启用半透磨砂折射。关闭可提升旧设备帧率并降低功耗。",
+  "settingsReduceMotionTitle": "减少动态效果",
+  "settingsReduceMotionSub": "减少转场与装饰动画，同时保留必要的状态反馈。",
+  "settingsSplashAnimationTitle": "开屏动画",
+  "settingsSplashEveryLaunch": "每次启动",
+  "settingsSplashDaily": "每天一次",
+  "settingsSplashOff": "关闭",
+  "galleryToggleLandscape": "切换横屏显示",
+  "galleryShareFailed": "无法分享照片",
+  "galleryFavoritePhoto": "收藏",
+  "galleryUnfavoritePhoto": "取消收藏"
 }

@@ -1,7 +1,7 @@
 name: zync
 description: "Zync - Pro Nikon Z-Series Wireless Tethering, Transfer & Watermark Studio"
 publish_to: 'none'
-version: 3.6.0+32
+version: 4.0.0+33
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -19,6 +19,7 @@ dependencies:
   exif: ^3.3.0
   crypto: ^3.0.3
   intl: ^0.20.3
+  lucide_icons_flutter: ^4.0.5
   path_provider: ^2.1.2
   video_player: ^2.9.5
 
@@ -46,6 +47,8 @@ flutter:
     - third_party/spektrafilm_native/data/output_gamut_srgb.bin
     - third_party/spektrafilm_native/data/output_gamut_srgb.json
     - third_party/spektrafilm_native/data/raw_luts/
+  shaders:
+    - shaders/liquid_edge.frag
   fonts:
     - family: ZyncPlayfair
       fonts:

@@ -553,6 +553,11 @@ abstract final class EngineL10n {
       en: 'Nikon device connection flow and UX reference',
       ja: 'ニコン機材接続フローとUIのリファレンス',
     ),
+    '液态玻璃、内容层与控制层的视觉区分': (en: 'Liquid Glass and visual separation between content and controls', ja: 'Liquid Glass とコンテンツ・操作レイヤーの視覚的な分離'),
+    '手机底部居中的悬浮页签与滚动内容': (en: 'Centered floating phone tabs above scrolling content', ja: 'スクロールするコンテンツ上の中央に浮かぶスマートフォンのタブ'),
+    '平板右侧纵向导航与独立控制区': (en: 'Right-side vertical tablet navigation and dedicated control space', ja: 'タブレット右側の縦型ナビゲーションと独立した操作領域'),
+    '大屏相册列表与详情、编辑器画布与工具双栏': (en: 'Adaptive gallery list-detail and editor supporting panes', ja: 'ギャラリーのリスト詳細と編集画面の補助ペインの適応レイアウト'),
+    '设计参考': (en: 'Design reference', ja: 'デザイン参考資料'),
     '未声明许可证': (en: 'No license declared', ja: 'ライセンス未記載'),
     '尼康协议与设备能力参考': (
       en: 'Nikon protocol and device capability reference',

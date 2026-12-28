@@ -43,6 +43,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get exitConfirmHint => 'もう一度戻るを押すと Zync を終了します';
 
   @override
+  String get workspaceCollapseTools => 'ツールを折りたたむ';
+
+  @override
+  String get workspaceExpandTools => 'ツールを展開';
+
+  @override
+  String get galleryInspectorPrompt => 'プレビューする写真を選択';
+
+  @override
   String get sidebarCollapse => 'サイドバーを折りたたむ';
 
   @override
@@ -2140,6 +2149,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsGroupPreferences => '環境設定';
 
   @override
+  String get settingsGroupCameraTransfer => 'カメラと転送';
+
+  @override
   String get settingsGroupSystem => 'システムと情報';
 
   @override
@@ -2386,6 +2398,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsCreditsCoreGroup => '主要プロジェクトとプロトコル参考';
+
+  @override
+  String get settingsCreditsDesignGroup => 'UI デザイン参考資料';
 
   @override
   String get settingsCreditsRuntimeGroup => 'ランタイムと基盤ライブラリ';
@@ -2666,6 +2681,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get wmTabletPureGradeAction => '透かし形式を選択';
+
+  @override
+  String get navColorShort => 'カラー';
+
+  @override
+  String get navStudioShort => '工房';
 
   @override
   String get navPictureControl => 'ピクチャーコントロール';
@@ -4614,4 +4635,44 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get transferCompleteTitle => 'Zync の転送が完了しました';
+
+  @override
+  String get settingsAppearanceGlassSection => 'マテリアルとモーション';
+
+  @override
+  String get settingsLiquidGlassTitle => 'リキッドグラス効果';
+
+  @override
+  String get settingsLiquidGlassSub =>
+      'フローティングバーやシートに半透明のすりガラス効果を適用します。オフにすると旧機種での描画負荷を抑えられます。';
+
+  @override
+  String get settingsReduceMotionTitle => '視差効果を減らす';
+
+  @override
+  String get settingsReduceMotionSub => '画面遷移や装飾的なアニメーションを抑え、必要な状態表示は維持します。';
+
+  @override
+  String get settingsSplashAnimationTitle => '起動アニメーション';
+
+  @override
+  String get settingsSplashEveryLaunch => '起動するたび';
+
+  @override
+  String get settingsSplashDaily => '1日1回';
+
+  @override
+  String get settingsSplashOff => 'オフ';
+
+  @override
+  String get galleryToggleLandscape => '横向き表示を切り替え';
+
+  @override
+  String get galleryShareFailed => '写真を共有できませんでした';
+
+  @override
+  String get galleryFavoritePhoto => 'お気に入りに追加';
+
+  @override
+  String get galleryUnfavoritePhoto => 'お気に入りから削除';
 }

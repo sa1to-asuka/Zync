@@ -28,7 +28,9 @@ class _PhotoDetailLayer extends StatefulWidget {
 
 class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
   late final PhotoDetailController _controller;
-  final Map<PhotoTile, ImageProvider> _providers = <PhotoTile, ImageProvider>{};
+  Map<PhotoTile, ui.Image> _displayedTiles = {};
+  List<PhotoTile> _requestedTiles = const [];
+  int _tileGeneration = 0;
   Timer? _settle;
   bool _pixelMode = false;
   Offset? _pendingFocal;
@@ -62,7 +64,6 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
       _pendingFocal = null;
       _controller.onFitToPixels = _fitToPixels;
       _controller.reset(widget.photo.identity);
-      _evictUnusedTiles();
     }
   }
 
@@ -127,18 +128,44 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
 
   void _onDetailChanged() {
     if (!mounted) return;
-    _evictUnusedTiles();
+    final tiles = _controller.tiles;
+    if (!listEquals(tiles, _requestedTiles)) {
+      _requestedTiles = tiles;
+      final generation = ++_tileGeneration;
+      if (tiles.isEmpty) {
+        _replaceTiles({});
+      } else {
+        unawaited(_decodeTiles(tiles, generation));
+      }
+    }
     setState(() {});
-    _onTransformChanged();
   }
 
-  void _evictUnusedTiles() {
-    final live = _controller.tiles.toSet();
-    _providers.removeWhere((tile, provider) {
-      if (live.contains(tile)) return false;
-      unawaited(provider.evict());
-      return true;
-    });
+  Future<void> _decodeTiles(List<PhotoTile> tiles, int generation) async {
+    final decoded = <PhotoTile, ui.Image>{};
+    try {
+      for (final tile in tiles) {
+        decoded[tile] =
+            _displayedTiles[tile]?.clone() ??
+            await decodeImageFromList(tile.bytes);
+        if (!mounted || generation != _tileGeneration) return;
+      }
+      setState(() => _replaceTiles(Map.of(decoded)));
+      decoded.clear();
+    } catch (_) {
+      // Keep the previous complete layer if a region fails to decode.
+    } finally {
+      for (final image in decoded.values) {
+        image.dispose();
+      }
+    }
+  }
+
+  void _replaceTiles(Map<PhotoTile, ui.Image> next) {
+    for (final image in _displayedTiles.values) {
+      image.dispose();
+    }
+    _displayedTiles = next;
   }
 
   void _fitToPixels(Size size) {
@@ -229,9 +256,7 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
     _controller
       ..removeListener(_onDetailChanged)
       ..dispose();
-    for (final provider in _providers.values) {
-      unawaited(provider.evict());
-    }
+    _replaceTiles({});
     super.dispose();
   }
 
@@ -242,7 +267,7 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (_controller.tiles.isNotEmpty && widget.showTiles)
+        if (_displayedTiles.isNotEmpty && widget.showTiles)
           IgnorePointer(
             child: Transform.translate(
               offset: Offset(0, widget.dragOffset),
@@ -264,22 +289,20 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: <Widget>[
-                        for (final tile in _controller.tiles)
+                        for (final MapEntry(key: tile, value: frame)
+                            in _displayedTiles.entries)
                           Positioned.fromRect(
+                            key: ObjectKey(tile),
                             rect: Rect.fromLTRB(
                               fitted.left + tile.rect.left * scale,
                               fitted.top + tile.rect.top * scale,
                               fitted.left + tile.rect.right * scale,
                               fitted.top + tile.rect.bottom * scale,
                             ),
-                            child: Image(
-                              image: _providers.putIfAbsent(
-                                tile,
-                                () => MemoryImage(tile.bytes),
-                              ),
+                            child: RawImage(
+                              image: frame,
                               fit: BoxFit.fill,
                               filterQuality: FilterQuality.medium,
-                              gaplessPlayback: true,
                             ),
                           ),
                       ],
@@ -287,7 +310,11 @@ class _PhotoDetailLayerState extends State<_PhotoDetailLayer> {
                     builder: (context, matrix, child) => Transform(
                       key: const ValueKey<String>('photo-detail-tile-layer'),
                       transform: matrix,
-                      child: child,
+                      child: Offstage(
+                        offstage:
+                            !_pixelMode && matrix.getMaxScaleOnAxis() <= 1.01,
+                        child: child,
+                      ),
                     ),
                   );
                 },

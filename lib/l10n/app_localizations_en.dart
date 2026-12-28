@@ -45,6 +45,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exitConfirmHint => 'Press back again to exit Zync';
 
   @override
+  String get workspaceCollapseTools => 'Collapse tools';
+
+  @override
+  String get workspaceExpandTools => 'Expand tools';
+
+  @override
+  String get galleryInspectorPrompt => 'Select a photo to preview';
+
+  @override
   String get sidebarCollapse => 'Collapse sidebar';
 
   @override
@@ -2210,6 +2219,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGroupPreferences => 'Preferences';
 
   @override
+  String get settingsGroupCameraTransfer => 'Camera and Transfer';
+
+  @override
   String get settingsGroupSystem => 'System & About';
 
   @override
@@ -2470,6 +2482,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCreditsCoreGroup => 'Core Projects & Protocol References';
+
+  @override
+  String get settingsCreditsDesignGroup => 'Design references';
 
   @override
   String get settingsCreditsRuntimeGroup => 'Runtime & Foundation Libraries';
@@ -2752,6 +2767,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wmTabletPureGradeAction => 'Choose Template';
+
+  @override
+  String get navColorShort => 'Color';
+
+  @override
+  String get navStudioShort => 'Studio';
 
   @override
   String get navPictureControl => 'Color Recipes';
@@ -4755,4 +4776,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transferCompleteTitle => 'Zync transfer complete';
+
+  @override
+  String get settingsAppearanceGlassSection => 'Materials & Motion';
+
+  @override
+  String get settingsLiquidGlassTitle => 'Liquid Glass Effects';
+
+  @override
+  String get settingsLiquidGlassSub =>
+      'Use frosted translucent glass for floating bars and sheets. Turn off for higher frame rates on older devices.';
+
+  @override
+  String get settingsReduceMotionTitle => 'Reduce Motion';
+
+  @override
+  String get settingsReduceMotionSub =>
+      'Reduce transitions and decorative animation while keeping essential state feedback.';
+
+  @override
+  String get settingsSplashAnimationTitle => 'Launch Animation';
+
+  @override
+  String get settingsSplashEveryLaunch => 'Every launch';
+
+  @override
+  String get settingsSplashDaily => 'Once a day';
+
+  @override
+  String get settingsSplashOff => 'Off';
+
+  @override
+  String get galleryToggleLandscape => 'Toggle landscape';
+
+  @override
+  String get galleryShareFailed => 'Could not share the photo';
+
+  @override
+  String get galleryFavoritePhoto => 'Favorite';
+
+  @override
+  String get galleryUnfavoritePhoto => 'Remove from favorites';
 }

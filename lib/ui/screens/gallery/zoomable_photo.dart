@@ -105,11 +105,8 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto>
       _pixelZoom = 1;
       _imageSize = null;
       _cancelPendingDoubleTap();
-      _pointers.clear();
-      _multiTouch = false;
-      _stopTrackingPageSettle();
-      _pageSettling = false;
-      _mode = _PhotoDrag.undecided;
+      // PageView reports the next photo at the midpoint of an active drag.
+      // Keep the pointer sequence so its release can settle or cancel the page.
     }
   }
 

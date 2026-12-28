@@ -61,8 +61,7 @@ void main() {
         });
     final controller = PhotoDetailController(
       identity: 'photo',
-      loadBytes: (onProgress, isActive) async =>
-          Uint8List.fromList(<int>[1]),
+      loadBytes: (onProgress, isActive) async => Uint8List.fromList(<int>[1]),
       tempDirectoryProvider: () async => root,
     );
     addTearDown(controller.dispose);
@@ -112,8 +111,7 @@ void main() {
     Future<int> sampleFor(double physicalPixelsPerSourcePixel) async {
       final controller = PhotoDetailController(
         identity: 'sample-${samples.length}',
-        loadBytes: (onProgress, isActive) async =>
-            Uint8List.fromList(<int>[1]),
+        loadBytes: (onProgress, isActive) async => Uint8List.fromList(<int>[1]),
         tempDirectoryProvider: () async => root,
       );
       expect(await controller.inspect(), isTrue);
@@ -130,6 +128,70 @@ void main() {
 
     expect(await sampleFor(3), 1);
     expect(await sampleFor(0.2), 8);
+  });
+
+  test('高清分块整批替换，平移和缩放切换时保留上一批画面', () async {
+    final root = await Directory.systemTemp.createTemp('zync_detail_batch_');
+    addTearDown(() async {
+      try {
+        await root.delete(recursive: true);
+      } on FileSystemException {
+        // The controller also removes its workspace when disposed.
+      }
+    });
+    final loads = <Completer<Uint8List>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+          switch (call.method) {
+            case 'photoSize':
+              return <int>[2048, 1024];
+            case 'photoMemory':
+              return 128;
+            case 'photoRegion':
+              final load = Completer<Uint8List>();
+              loads.add(load);
+              return load.future;
+          }
+          return null;
+        });
+    final controller = PhotoDetailController(
+      identity: 'photo',
+      loadBytes: (onProgress, isActive) async => Uint8List.fromList([1]),
+      tempDirectoryProvider: () async => root,
+    );
+    addTearDown(controller.dispose);
+
+    expect(await controller.inspect(), isTrue);
+    final bytes = Uint8List.fromList([1]);
+    const firstViewport = Rect.fromLTWH(400, 20, 300, 80);
+    controller.ensureVisible(firstViewport, 1.2);
+    await _until(() => loads.length == 1);
+    loads[0].complete(bytes);
+    await _until(() => loads.length == 2);
+    expect(controller.tiles, isEmpty);
+    loads[1].complete(bytes);
+    await _until(() => controller.tiles.length == 2);
+    final firstBatch = controller.tiles;
+
+    const pannedViewport = Rect.fromLTWH(700, 20, 400, 80);
+    controller.ensureVisible(pannedViewport, 1.2);
+    await _until(() => loads.length == 3);
+    expect(controller.tiles, orderedEquals(firstBatch));
+    loads[2].complete(bytes);
+    await _until(() => controller.tiles.any((tile) => tile.rect.left == 1024));
+    final pannedBatch = controller.tiles;
+
+    controller.ensureVisible(pannedViewport, 0.97);
+    await pumpEventQueue();
+    expect(loads, hasLength(3), reason: '采样阈值附近的小幅手势不应重新解码');
+    controller.ensureVisible(pannedViewport, 0.75);
+    await _until(() => loads.length == 4);
+    loads[3].complete(bytes);
+    await _until(() => loads.length == 5);
+    expect(controller.tiles, orderedEquals(pannedBatch));
+    loads[4].complete(bytes);
+    await _until(() => controller.tiles.every((tile) => tile.sample == 2));
+    expect(controller.tiles, hasLength(2));
   });
 
   test('原图下载失败时结束加载状态，允许界面显示重试', () async {

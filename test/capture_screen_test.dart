@@ -1,3 +1,4 @@
+import 'package:zync/ui/design/icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zync/engine/capture/capture_controller.dart';
@@ -66,6 +67,7 @@ class _NoopHdrDriver extends HdrDriver {
   @override
   Future<void> writeUintProperty(int propertyId, int value) async {}
 }
+
 class _NoopMovieDriver extends MovieRecordingDriver {
   @override
   bool get isConnected => true;
@@ -85,10 +87,7 @@ class _NoopMovieDriver extends MovieRecordingDriver {
   Future<void> stopMovieRecording() async {}
 }
 
-Widget _build(
-  FakeCaptureDriver driver, {
-  VoidCallback? onNavigateToConnect,
-}) {
+Widget _build(FakeCaptureDriver driver, {VoidCallback? onNavigateToConnect}) {
   final liveView = LiveViewController(driver: driver, sleep: _frameSleep);
   return CaptureScreen(
     driver: driver,
@@ -162,7 +161,7 @@ void main() {
     expect(find.text('光圈'), findsOneWidget);
     expect(find.text('快门速度'), findsOneWidget);
     expect(find.text('ISO'), findsOneWidget);
-    expect(find.byIcon(Icons.camera), findsOneWidget);
+    expect(find.byIcon(ZIcons.capture), findsOneWidget);
   });
 
   testWidgets('点击快门会释放快门并提示已拍摄', (tester) async {
@@ -176,7 +175,7 @@ void main() {
     await tester.pump();
 
     await tester.runAsync(() async {
-      await tester.tap(find.byIcon(Icons.camera));
+      await tester.tap(find.byIcon(ZIcons.capture));
       await Future<void>.delayed(const Duration(milliseconds: 120));
     });
     await tester.pump();
@@ -197,7 +196,7 @@ void main() {
     await tester.pump();
 
     await tester.runAsync(() async {
-      await tester.tap(find.byIcon(Icons.camera));
+      await tester.tap(find.byIcon(ZIcons.capture));
       await Future<void>.delayed(const Duration(milliseconds: 120));
     });
     await tester.pump();
@@ -231,6 +230,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('NIKON Z 30'), findsOneWidget);
-    expect(find.byIcon(Icons.camera), findsOneWidget);
+    expect(find.byIcon(ZIcons.capture), findsOneWidget);
   });
 }

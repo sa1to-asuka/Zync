@@ -22,13 +22,9 @@ extension _WatermarkScreenSheets on WatermarkScreenState {
           : '',
     );
 
-    showModalBottomSheet(
+    showZSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.zc.surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-      ),
       builder: (ctx) {
         final zc = ctx.zc;
         final l10n = ctx.l10n;

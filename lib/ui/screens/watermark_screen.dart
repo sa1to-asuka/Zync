@@ -78,6 +78,8 @@ class WatermarkScreenState extends State<WatermarkScreen>
     if (mounted) setState(fn);
   }
 
+  bool _inspectorExpanded = true;
+
   double _panelHeight(BuildContext context) => math.min(
     MediaQuery.orientationOf(context) == Orientation.landscape
         ? (_tabController.index >= 2 ? 204.0 : 210.0)
@@ -678,7 +680,8 @@ class WatermarkScreenState extends State<WatermarkScreen>
     // Reversal stocks have no target paper. Do not carry a previous
     // negative's print profile across a stock change.
     final target = stock.firstOrNull?.targetPrint;
-    final paperId = target != null &&
+    final paperId =
+        target != null &&
             target.isNotEmpty &&
             _spektraPapers.any((paper) => paper.id == target)
         ? target
@@ -1273,7 +1276,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.tune_rounded, size: 14, color: zc.accent),
+                          Icon(ZIcons.edit, size: 14, color: zc.accent),
                           const SizedBox(width: 5),
                           Text(
                             l10n.wmDetailedParamsPill,
@@ -1295,13 +1298,13 @@ class WatermarkScreenState extends State<WatermarkScreen>
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_photo_alternate_outlined),
+            icon: const Icon(ZIcons.image),
             tooltip: l10n.wmPickFromAlbumTooltip,
             onPressed: _pickImageFromGallery,
           ),
           // 组合式导出胶囊主按钮 [导出 | 原画 ▾]
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+            margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
             decoration: BoxDecoration(
               color: zc.accent,
               borderRadius: BorderRadius.circular(ZRadius.pill),
@@ -1334,7 +1337,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                               ),
                             )
                           else
-                            Icon(Icons.download, size: 16, color: zc.onAccent),
+                            Icon(ZIcons.export, size: 16, color: zc.onAccent),
                           const SizedBox(width: 4),
                           Text(
                             l10n.commonExport,
@@ -1425,651 +1428,522 @@ class WatermarkScreenState extends State<WatermarkScreen>
         absorbing: _isExporting,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final narrow = <Widget>[
-              // 1. 顶部所见即所得 (WYSIWYG) 实时画布预览区
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  decoration: BoxDecoration(
-                    color: zc.canvas,
-                    borderRadius: BorderRadius.circular(ZRadius.md),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(ZRadius.md),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            if (_tabController.index == 4) {
-                              return DenoiseCompareView(
-                                key: ValueKey(
-                                  'denoise-preview-$_imageLoadRevision',
+            final preview = Padding(
+              padding: const EdgeInsets.fromLTRB(
+                ZSpace.lg,
+                ZSpace.sm,
+                ZSpace.lg,
+                ZSpace.md,
+              ),
+              child: ZPreviewFrame(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (_tabController.index == 4) {
+                          return DenoiseCompareView(
+                            key: ValueKey(
+                              'denoise-preview-$_imageLoadRevision',
+                            ),
+                            controller: _editController,
+                            prepareSource: _ensureFullDenoiseSource,
+                            preparingSource: _isAnalyzingDenoise,
+                            prepareComparison: _prepareDenoiseComparison,
+                            effectsKey:
+                                '${_retouchState.toJsonString()}|${_spektrafilm.toJson()}',
+                            colorMatrix: _isFilmActive
+                                ? PhotoFilterEngine.identityMatrix
+                                : PhotoFilterEngine.getCompositeMatrix(
+                                    filterType: _selectedFilter,
+                                    filterIntensity: _filterIntensity,
+                                    adjustments: _adjustments,
+                                  ),
+                          );
+                        }
+                        if (_tabController.index == 5) {
+                          return PhotoEditPreview(
+                            controller: _editController,
+                            activeTool: _editTool,
+                            cropAspect: _editCropAspect,
+                          );
+                        }
+                        var canvasSize = Size(
+                          constraints.maxWidth,
+                          constraints.maxHeight,
+                        );
+                        var logicalSize = const Size(1200, 800);
+                        var imageDisplayRect = Rect.fromLTWH(
+                          0,
+                          0,
+                          canvasSize.width,
+                          canvasSize.height,
+                        );
+                        if (_decodedImage != null) {
+                          final srcW = _decodedImage!.width.toDouble();
+                          final srcH = _decodedImage!.height.toDouble();
+                          final layout = WatermarkCanvasPainter.computeLayout(
+                            srcW,
+                            srcH,
+                            _selectedTemplate,
+                            _spacingScale,
+                          );
+                          logicalSize = Size(
+                            layout.totalWidth,
+                            layout.totalHeight,
+                          );
+                          final aspect = layout.totalWidth / layout.totalHeight;
+                          var w = constraints.maxWidth;
+                          var h = w / aspect;
+                          if (h > constraints.maxHeight) {
+                            h = constraints.maxHeight;
+                            w = h * aspect;
+                          }
+                          canvasSize = Size(w, h);
+                          final sx = w / layout.totalWidth;
+                          final sy = h / layout.totalHeight;
+                          imageDisplayRect = Rect.fromLTRB(
+                            layout.imageRect.left * sx,
+                            layout.imageRect.top * sy,
+                            layout.imageRect.right * sx,
+                            layout.imageRect.bottom * sy,
+                          );
+                        }
+                        final inRetouchTab =
+                            _tabController.index == 3 && _decodedImage != null;
+                        final interactiveRetouchCanvas =
+                            inRetouchTab &&
+                            (_retouchSubTool == RetouchSubTool.erase ||
+                                _retouchSubTool == RetouchSubTool.liquify);
+                        final canvasCenter = Offset(
+                          canvasSize.width * 0.5,
+                          canvasSize.height * 0.5,
+                        );
+                        Offset toCanvasLocal(Offset boxLocal) {
+                          if (!inRetouchTab ||
+                              (_retouchScale == 1.0 &&
+                                  _retouchPan == Offset.zero)) {
+                            return boxLocal;
+                          }
+                          return canvasCenter +
+                              (boxLocal - canvasCenter - _retouchPan) /
+                                  _retouchScale;
+                        }
+
+                        Offset normalizePoint(Offset boxLocal) {
+                          final local = toCanvasLocal(boxLocal);
+                          return Offset(
+                            ((local.dx - imageDisplayRect.left) /
+                                    math.max(1.0, imageDisplayRect.width))
+                                .clamp(0.0, 1.0),
+                            ((local.dy - imageDisplayRect.top) /
+                                    math.max(1.0, imageDisplayRect.height))
+                                .clamp(0.0, 1.0),
+                          );
+                        }
+
+                        Offset clampRetouchPan(Offset pan, double scale) {
+                          if (scale <= 1.001) return Offset.zero;
+                          final maxDx = canvasSize.width * (scale - 1.0) * 0.5;
+                          final maxDy = canvasSize.height * (scale - 1.0) * 0.5;
+                          return Offset(
+                            pan.dx.clamp(-maxDx, maxDx),
+                            pan.dy.clamp(-maxDy, maxDy),
+                          );
+                        }
+
+                        final canvasStack = Stack(
+                          children: [
+                            CustomPaint(
+                              size: canvasSize,
+                              painter: WatermarkCanvasPainter(
+                                image: _previewDisplayImage,
+                                metadata: _metadata,
+                                template: _selectedTemplate,
+                                filmStockName: _activeFilmStockName,
+                                filterType:
+                                    (_filmPreviewActive || _isComparingOriginal)
+                                    ? PhotoFilterType.original
+                                    : _selectedFilter,
+                                filterIntensity:
+                                    (_filmPreviewActive || _isComparingOriginal)
+                                    ? 0.0
+                                    : _filterIntensity,
+                                adjustments:
+                                    (_filmPreviewActive || _isComparingOriginal)
+                                    ? const PhotoEditAdjustments()
+                                    : _adjustments,
+                                spacingScale: _spacingScale,
+                                showDetails: _showDetails,
+                                cardDark: _cardDark,
+                                textDark: _textDark,
+                                cardColorOverride: _cardColorOverride,
+                                textColorOverride: _textColorOverride,
+                                titleTextScale: AppSettings
+                                    .instance
+                                    .watermarkTitleTextScale,
+                                metaTextScale:
+                                    AppSettings.instance.watermarkMetaTextScale,
+                                letterSpacingScale: AppSettings
+                                    .instance
+                                    .watermarkLetterSpacingScale,
+                                lineSpacingScale: AppSettings
+                                    .instance
+                                    .watermarkLineSpacingScale,
+                                fontWeight:
+                                    WatermarkFontWeight.values[AppSettings
+                                        .instance
+                                        .watermarkFontWeightIndex],
+                                borderThicknessScale: AppSettings
+                                    .instance
+                                    .watermarkBorderThicknessScale,
+                                fontFamily: _watermarkFontFamily,
+                                customLines: _customLines,
+                                customTextScale: AppSettings
+                                    .instance
+                                    .watermarkCustomTextScale,
+                                logoImage: _logoImage,
+                                logoScale: _logoScales[_logoScaleIndex],
+                                logoOpacity: _logoOpacities[_logoOpacityIndex],
+                                accentColor: _accentColor,
+                                cardTone: WatermarkCardTone.auto,
+                                cornerRadiusFactor: _cornerRadiusFactor,
+                                showModel: _showModel,
+                                showLens: _showLens,
+                                showExposure: _showExposure,
+                                showDate: _showDate,
+                                showBrandLogo: _showBrandLogo,
+                                showGps: _showGps,
+                                watermarkOpacity: _watermarkOpacity,
+                                customTextAlign: _customTextAlign,
+                                logoCorner: _logoCorner,
+                                textLayers: _textLayers,
+                              ),
+                            ),
+                            if (_textLayers.isNotEmpty &&
+                                !interactiveRetouchCanvas)
+                              WatermarkLayerEditorOverlay(
+                                previewSize: canvasSize,
+                                logicalCanvasSize: logicalSize,
+                                metadata: _metadata,
+                                layers: _textLayers,
+                                selectedLayerId: _selectedTextLayerId,
+                                globalFontFamily: _watermarkFontFamily,
+                                onSelectLayer: (id) =>
+                                    setState(() => _selectedTextLayerId = id),
+                                onUpdateLayer: _updateArtTextLayer,
+                                onDeleteLayer: _deleteArtTextLayer,
+                                onEditLayerText: _editArtTextLayerDialog,
+                              ),
+                            if (interactiveRetouchCanvas ||
+                                _pendingAiEraseOps.isNotEmpty)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    size: canvasSize,
+                                    painter: _RetouchStrokeOverlayPainter(
+                                      imageRect: imageDisplayRect,
+                                      activeEraseStroke: _activeEraseStroke,
+                                      activeIsLasso:
+                                          _eraseSelectionMode ==
+                                          EraseSelectionMode.lasso,
+                                      eraseRadiusNorm: _retouchEraseBrushNorm,
+                                      pendingAiEraseOps: _pendingAiEraseOps,
+                                      liquifyStart: _liquifyDragStart,
+                                      liquifyCurrent: _liquifyDragCurrent,
+                                      liquifyRadiusNorm:
+                                          _retouchLiquifyRadiusNorm,
+                                    ),
+                                  ),
                                 ),
-                                controller: _editController,
-                                prepareSource: _ensureFullDenoiseSource,
-                                preparingSource: _isAnalyzingDenoise,
-                                prepareComparison: _prepareDenoiseComparison,
-                                effectsKey:
-                                    '${_retouchState.toJsonString()}|${_spektrafilm.toJson()}',
-                                colorMatrix: _isFilmActive
-                                    ? PhotoFilterEngine.identityMatrix
-                                    : PhotoFilterEngine.getCompositeMatrix(
-                                        filterType: _selectedFilter,
-                                        filterIntensity: _filterIntensity,
-                                        adjustments: _adjustments,
-                                      ),
-                              );
-                            }
-                            if (_tabController.index == 5) {
-                              return PhotoEditPreview(
-                                controller: _editController,
-                                activeTool: _editTool,
-                                cropAspect: _editCropAspect,
-                              );
-                            }
-                            var canvasSize = Size(
-                              constraints.maxWidth,
-                              constraints.maxHeight,
-                            );
-                            var logicalSize = const Size(1200, 800);
-                            var imageDisplayRect = Rect.fromLTWH(
-                              0,
-                              0,
-                              canvasSize.width,
-                              canvasSize.height,
-                            );
-                            if (_decodedImage != null) {
-                              final srcW = _decodedImage!.width.toDouble();
-                              final srcH = _decodedImage!.height.toDouble();
-                              final layout =
-                                  WatermarkCanvasPainter.computeLayout(
-                                    srcW,
-                                    srcH,
-                                    _selectedTemplate,
-                                    _spacingScale,
+                              ),
+                          ],
+                        );
+
+                        Widget canvasSurface = SizedBox(
+                          width: canvasSize.width,
+                          height: canvasSize.height,
+                          child: canvasStack,
+                        );
+
+                        if (inRetouchTab) {
+                          canvasSurface = SizedBox(
+                            width: canvasSize.width,
+                            height: canvasSize.height,
+                            child: Listener(
+                              behavior: HitTestBehavior.translucent,
+                              onPointerDown: (_) => _retouchPointerCount++,
+                              onPointerUp: (_) => _retouchPointerCount = math
+                                  .max(0, _retouchPointerCount - 1),
+                              onPointerCancel: (_) => _retouchPointerCount =
+                                  math.max(0, _retouchPointerCount - 1),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onScaleStart: (d) {
+                                  _scaleGestureStartScale = _retouchScale;
+                                  _scaleBaseAtPinchStart = 1.0;
+                                  _scaleGestureStartPan = _retouchPan;
+                                  _scaleGestureStartFocal = d.localFocalPoint;
+                                  if (_retouchPointerCount >= 2 ||
+                                      d.pointerCount >= 2) {
+                                    setState(() {
+                                      _isPinchingRetouch = true;
+                                      _activeEraseStroke = const [];
+                                      _liquifyDragStart = null;
+                                      _liquifyDragCurrent = null;
+                                      _retouchActivePointerNorm = null;
+                                    });
+                                    return;
+                                  }
+                                  _isPinchingRetouch = false;
+                                  if (!interactiveRetouchCanvas) return;
+                                  final canvasLocal = toCanvasLocal(
+                                    d.localFocalPoint,
                                   );
-                              logicalSize = Size(
-                                layout.totalWidth,
-                                layout.totalHeight,
-                              );
-                              final aspect =
-                                  layout.totalWidth / layout.totalHeight;
-                              var w = constraints.maxWidth;
-                              var h = w / aspect;
-                              if (h > constraints.maxHeight) {
-                                h = constraints.maxHeight;
-                                w = h * aspect;
-                              }
-                              canvasSize = Size(w, h);
-                              final sx = w / layout.totalWidth;
-                              final sy = h / layout.totalHeight;
-                              imageDisplayRect = Rect.fromLTRB(
-                                layout.imageRect.left * sx,
-                                layout.imageRect.top * sy,
-                                layout.imageRect.right * sx,
-                                layout.imageRect.bottom * sy,
-                              );
-                            }
-                            final inRetouchTab =
-                                _tabController.index == 3 &&
-                                _decodedImage != null;
-                            final interactiveRetouchCanvas =
-                                inRetouchTab &&
-                                (_retouchSubTool == RetouchSubTool.erase ||
-                                    _retouchSubTool == RetouchSubTool.liquify);
-                            final canvasCenter = Offset(
-                              canvasSize.width * 0.5,
-                              canvasSize.height * 0.5,
-                            );
-                            Offset toCanvasLocal(Offset boxLocal) {
-                              if (!inRetouchTab ||
-                                  (_retouchScale == 1.0 &&
-                                      _retouchPan == Offset.zero)) {
-                                return boxLocal;
-                              }
-                              return canvasCenter +
-                                  (boxLocal - canvasCenter - _retouchPan) /
-                                      _retouchScale;
-                            }
-
-                            Offset normalizePoint(Offset boxLocal) {
-                              final local = toCanvasLocal(boxLocal);
-                              return Offset(
-                                ((local.dx - imageDisplayRect.left) /
-                                        math.max(1.0, imageDisplayRect.width))
-                                    .clamp(0.0, 1.0),
-                                ((local.dy - imageDisplayRect.top) /
-                                        math.max(1.0, imageDisplayRect.height))
-                                    .clamp(0.0, 1.0),
-                              );
-                            }
-
-                            Offset clampRetouchPan(Offset pan, double scale) {
-                              if (scale <= 1.001) return Offset.zero;
-                              final maxDx =
-                                  canvasSize.width * (scale - 1.0) * 0.5;
-                              final maxDy =
-                                  canvasSize.height * (scale - 1.0) * 0.5;
-                              return Offset(
-                                pan.dx.clamp(-maxDx, maxDx),
-                                pan.dy.clamp(-maxDy, maxDy),
-                              );
-                            }
-
-                            final canvasStack = Stack(
-                              children: [
-                                CustomPaint(
-                                  size: canvasSize,
-                                  painter: WatermarkCanvasPainter(
-                                    image: _previewDisplayImage,
-                                    metadata: _metadata,
-                                    template: _selectedTemplate,
-                                    filmStockName: _activeFilmStockName,
-                                    filterType:
-                                        (_filmPreviewActive ||
-                                            _isComparingOriginal)
-                                        ? PhotoFilterType.original
-                                        : _selectedFilter,
-                                    filterIntensity:
-                                        (_filmPreviewActive ||
-                                            _isComparingOriginal)
-                                        ? 0.0
-                                        : _filterIntensity,
-                                    adjustments:
-                                        (_filmPreviewActive ||
-                                            _isComparingOriginal)
-                                        ? const PhotoEditAdjustments()
-                                        : _adjustments,
-                                    spacingScale: _spacingScale,
-                                    showDetails: _showDetails,
-                                    cardDark: _cardDark,
-                                    textDark: _textDark,
-                                    cardColorOverride: _cardColorOverride,
-                                    textColorOverride: _textColorOverride,
-                                    titleTextScale: AppSettings
-                                        .instance
-                                        .watermarkTitleTextScale,
-                                    metaTextScale: AppSettings
-                                        .instance
-                                        .watermarkMetaTextScale,
-                                    letterSpacingScale: AppSettings
-                                        .instance
-                                        .watermarkLetterSpacingScale,
-                                    lineSpacingScale: AppSettings
-                                        .instance
-                                        .watermarkLineSpacingScale,
-                                    fontWeight:
-                                        WatermarkFontWeight.values[AppSettings
-                                            .instance
-                                            .watermarkFontWeightIndex],
-                                    borderThicknessScale: AppSettings
-                                        .instance
-                                        .watermarkBorderThicknessScale,
-                                    fontFamily: _watermarkFontFamily,
-                                    customLines: _customLines,
-                                    customTextScale: AppSettings
-                                        .instance
-                                        .watermarkCustomTextScale,
-                                    logoImage: _logoImage,
-                                    logoScale: _logoScales[_logoScaleIndex],
-                                    logoOpacity:
-                                        _logoOpacities[_logoOpacityIndex],
-                                    accentColor: _accentColor,
-                                    cardTone: WatermarkCardTone.auto,
-                                    cornerRadiusFactor: _cornerRadiusFactor,
-                                    showModel: _showModel,
-                                    showLens: _showLens,
-                                    showExposure: _showExposure,
-                                    showDate: _showDate,
-                                    showBrandLogo: _showBrandLogo,
-                                    showGps: _showGps,
-                                    watermarkOpacity: _watermarkOpacity,
-                                    customTextAlign: _customTextAlign,
-                                    logoCorner: _logoCorner,
-                                    textLayers: _textLayers,
-                                  ),
-                                ),
-                                if (_textLayers.isNotEmpty &&
-                                    !interactiveRetouchCanvas)
-                                  WatermarkLayerEditorOverlay(
-                                    previewSize: canvasSize,
-                                    logicalCanvasSize: logicalSize,
-                                    metadata: _metadata,
-                                    layers: _textLayers,
-                                    selectedLayerId: _selectedTextLayerId,
-                                    globalFontFamily: _watermarkFontFamily,
-                                    onSelectLayer: (id) => setState(
-                                      () => _selectedTextLayerId = id,
-                                    ),
-                                    onUpdateLayer: _updateArtTextLayer,
-                                    onDeleteLayer: _deleteArtTextLayer,
-                                    onEditLayerText: _editArtTextLayerDialog,
-                                  ),
-                                if (interactiveRetouchCanvas ||
-                                    _pendingAiEraseOps.isNotEmpty)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: CustomPaint(
-                                        size: canvasSize,
-                                        painter: _RetouchStrokeOverlayPainter(
-                                          imageRect: imageDisplayRect,
-                                          activeEraseStroke: _activeEraseStroke,
-                                          activeIsLasso:
-                                              _eraseSelectionMode ==
-                                              EraseSelectionMode.lasso,
-                                          eraseRadiusNorm:
-                                              _retouchEraseBrushNorm,
-                                          pendingAiEraseOps: _pendingAiEraseOps,
-                                          liquifyStart: _liquifyDragStart,
-                                          liquifyCurrent: _liquifyDragCurrent,
-                                          liquifyRadiusNorm:
-                                              _retouchLiquifyRadiusNorm,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            );
-
-                            Widget canvasSurface = SizedBox(
-                              width: canvasSize.width,
-                              height: canvasSize.height,
-                              child: canvasStack,
-                            );
-
-                            if (inRetouchTab) {
-                              canvasSurface = SizedBox(
-                                width: canvasSize.width,
-                                height: canvasSize.height,
-                                child: Listener(
-                                  behavior: HitTestBehavior.translucent,
-                                  onPointerDown: (_) => _retouchPointerCount++,
-                                  onPointerUp: (_) => _retouchPointerCount =
-                                      math.max(0, _retouchPointerCount - 1),
-                                  onPointerCancel: (_) => _retouchPointerCount =
-                                      math.max(0, _retouchPointerCount - 1),
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onScaleStart: (d) {
+                                  if (!imageDisplayRect.contains(canvasLocal)) {
+                                    return;
+                                  }
+                                  final p = normalizePoint(d.localFocalPoint);
+                                  setState(() {
+                                    _retouchActivePointerNorm = p;
+                                    if (_retouchSubTool ==
+                                        RetouchSubTool.erase) {
+                                      _activeEraseStroke = [p];
+                                    } else {
+                                      _liquifyDragStart = p;
+                                      _liquifyDragCurrent = p;
+                                    }
+                                  });
+                                },
+                                onScaleUpdate: (d) {
+                                  final wantsPinch =
+                                      _isPinchingRetouch ||
+                                      d.pointerCount >= 2 ||
+                                      _retouchPointerCount >= 2 ||
+                                      (d.scale - 1.0).abs() > 0.03;
+                                  if (wantsPinch) {
+                                    if (!_isPinchingRetouch) {
+                                      _isPinchingRetouch = true;
                                       _scaleGestureStartScale = _retouchScale;
-                                      _scaleBaseAtPinchStart = 1.0;
+                                      _scaleBaseAtPinchStart = d.scale <= 0.01
+                                          ? 1.0
+                                          : d.scale;
                                       _scaleGestureStartPan = _retouchPan;
                                       _scaleGestureStartFocal =
                                           d.localFocalPoint;
-                                      if (_retouchPointerCount >= 2 ||
-                                          d.pointerCount >= 2) {
-                                        setState(() {
-                                          _isPinchingRetouch = true;
-                                          _activeEraseStroke = const [];
-                                          _liquifyDragStart = null;
-                                          _liquifyDragCurrent = null;
-                                          _retouchActivePointerNorm = null;
-                                        });
-                                        return;
-                                      }
-                                      _isPinchingRetouch = false;
-                                      if (!interactiveRetouchCanvas) return;
-                                      final canvasLocal = toCanvasLocal(
-                                        d.localFocalPoint,
-                                      );
-                                      if (!imageDisplayRect.contains(
-                                        canvasLocal,
-                                      )) {
-                                        return;
-                                      }
-                                      final p = normalizePoint(
-                                        d.localFocalPoint,
-                                      );
-                                      setState(() {
-                                        _retouchActivePointerNorm = p;
-                                        if (_retouchSubTool ==
-                                            RetouchSubTool.erase) {
-                                          _activeEraseStroke = [p];
-                                        } else {
-                                          _liquifyDragStart = p;
-                                          _liquifyDragCurrent = p;
-                                        }
-                                      });
-                                    },
-                                    onScaleUpdate: (d) {
-                                      final wantsPinch =
-                                          _isPinchingRetouch ||
-                                          d.pointerCount >= 2 ||
-                                          _retouchPointerCount >= 2 ||
-                                          (d.scale - 1.0).abs() > 0.03;
-                                      if (wantsPinch) {
-                                        if (!_isPinchingRetouch) {
-                                          _isPinchingRetouch = true;
-                                          _scaleGestureStartScale =
-                                              _retouchScale;
-                                          _scaleBaseAtPinchStart =
-                                              d.scale <= 0.01 ? 1.0 : d.scale;
-                                          _scaleGestureStartPan = _retouchPan;
-                                          _scaleGestureStartFocal =
-                                              d.localFocalPoint;
-                                          _activeEraseStroke = const [];
-                                          _liquifyDragStart = null;
-                                          _liquifyDragCurrent = null;
-                                          _retouchActivePointerNorm = null;
-                                        }
-                                        final relScale =
-                                            d.scale / _scaleBaseAtPinchStart;
-                                        final nextScale =
-                                            (_scaleGestureStartScale * relScale)
-                                                .clamp(1.0, 5.0);
-                                        final nextPan = clampRetouchPan(
-                                          (d.localFocalPoint - canvasCenter) -
-                                              (_scaleGestureStartFocal -
-                                                      canvasCenter -
-                                                      _scaleGestureStartPan) *
-                                                  (nextScale /
-                                                      _scaleGestureStartScale),
-                                          nextScale,
-                                        );
-                                        setState(() {
-                                          _retouchScale = nextScale;
-                                          _retouchPan = nextPan;
-                                        });
-                                        return;
-                                      }
-                                      if (!interactiveRetouchCanvas) {
-                                        if (_retouchScale > 1.001) {
-                                          final nextPan = clampRetouchPan(
-                                            _scaleGestureStartPan +
-                                                (d.localFocalPoint -
-                                                    _scaleGestureStartFocal),
-                                            _retouchScale,
-                                          );
-                                          setState(() => _retouchPan = nextPan);
-                                        }
-                                        return;
-                                      }
-                                      final p = normalizePoint(
-                                        d.localFocalPoint,
-                                      );
-                                      setState(() {
-                                        _retouchActivePointerNorm = p;
-                                        if (_retouchSubTool ==
-                                                RetouchSubTool.erase &&
-                                            _activeEraseStroke.isNotEmpty) {
-                                          _activeEraseStroke = [
-                                            ..._activeEraseStroke,
-                                            p,
-                                          ];
-                                        } else if (_retouchSubTool ==
-                                                RetouchSubTool.liquify &&
-                                            _liquifyDragStart != null) {
-                                          _liquifyDragCurrent = p;
-                                        }
-                                      });
-                                    },
-                                    onScaleEnd: (_) {
-                                      if (_isPinchingRetouch) {
-                                        setState(() {
-                                          _isPinchingRetouch = false;
-                                          _retouchActivePointerNorm = null;
-                                          if (_retouchScale <= 1.02) {
-                                            _retouchScale = 1.0;
-                                            _retouchPan = Offset.zero;
-                                          }
-                                        });
-                                        return;
-                                      }
+                                      _activeEraseStroke = const [];
+                                      _liquifyDragStart = null;
+                                      _liquifyDragCurrent = null;
                                       _retouchActivePointerNorm = null;
-                                      if (_retouchSubTool ==
-                                              RetouchSubTool.erase &&
-                                          _activeEraseStroke.isNotEmpty) {
-                                        final flat = <double>[];
-                                        for (final p in _activeEraseStroke) {
-                                          flat.add(p.dx);
-                                          flat.add(p.dy);
-                                        }
-                                        final isLasso =
-                                            _eraseSelectionMode ==
-                                                EraseSelectionMode.lasso &&
-                                            _activeEraseStroke.length >= 3;
-                                        final op = EraseStrokeOp(
-                                          id: '${DateTime.now().microsecondsSinceEpoch}',
-                                          engine: _retouchEraseEngine,
-                                          points: flat,
-                                          brushRadiusNorm:
-                                              _retouchEraseBrushNorm,
-                                          isLasso: isLasso,
-                                        );
-                                        _activeEraseStroke = const [];
-                                        if (_retouchEraseEngine ==
-                                            EraseEngine.aiLama) {
-                                          setState(() {
-                                            _pendingAiEraseOps = [
-                                              ..._pendingAiEraseOps,
-                                              op,
-                                            ];
-                                          });
-                                        } else {
-                                          _updateRetouchState(
-                                            _retouchState.copyWith(
-                                              eraseOps: [
-                                                ..._retouchState.eraseOps,
-                                                op,
-                                              ],
-                                            ),
-                                            immediate: true,
-                                          );
-                                        }
-                                      } else if (_retouchSubTool ==
-                                              RetouchSubTool.liquify &&
-                                          _liquifyDragStart != null &&
-                                          _liquifyDragCurrent != null) {
-                                        final s = _liquifyDragStart!;
-                                        final e = _liquifyDragCurrent!;
-                                        _liquifyDragStart = null;
-                                        _liquifyDragCurrent = null;
-                                        final dist = (e - s).distance;
-                                        if (_retouchLiquifyMode !=
-                                                LiquifyToolMode.push ||
-                                            dist > 0.002) {
-                                          final stroke = LiquifyStroke(
-                                            mode: _retouchLiquifyMode,
-                                            startX: s.dx,
-                                            startY: s.dy,
-                                            endX: e.dx,
-                                            endY: e.dy,
-                                            radiusNorm:
-                                                _retouchLiquifyRadiusNorm,
-                                            strength: _retouchLiquifyStrength,
-                                          );
-                                          _updateRetouchState(
-                                            _retouchState.copyWith(
-                                              liquifyStrokes: [
-                                                ..._retouchState.liquifyStrokes,
-                                                stroke,
-                                              ],
-                                            ),
-                                            immediate: true,
-                                          );
-                                        } else {
-                                          setState(() {});
-                                        }
-                                      } else {
-                                        setState(() {});
+                                    }
+                                    final relScale =
+                                        d.scale / _scaleBaseAtPinchStart;
+                                    final nextScale =
+                                        (_scaleGestureStartScale * relScale)
+                                            .clamp(1.0, 5.0);
+                                    final nextPan = clampRetouchPan(
+                                      (d.localFocalPoint - canvasCenter) -
+                                          (_scaleGestureStartFocal -
+                                                  canvasCenter -
+                                                  _scaleGestureStartPan) *
+                                              (nextScale /
+                                                  _scaleGestureStartScale),
+                                      nextScale,
+                                    );
+                                    setState(() {
+                                      _retouchScale = nextScale;
+                                      _retouchPan = nextPan;
+                                    });
+                                    return;
+                                  }
+                                  if (!interactiveRetouchCanvas) {
+                                    if (_retouchScale > 1.001) {
+                                      final nextPan = clampRetouchPan(
+                                        _scaleGestureStartPan +
+                                            (d.localFocalPoint -
+                                                _scaleGestureStartFocal),
+                                        _retouchScale,
+                                      );
+                                      setState(() => _retouchPan = nextPan);
+                                    }
+                                    return;
+                                  }
+                                  final p = normalizePoint(d.localFocalPoint);
+                                  setState(() {
+                                    _retouchActivePointerNorm = p;
+                                    if (_retouchSubTool ==
+                                            RetouchSubTool.erase &&
+                                        _activeEraseStroke.isNotEmpty) {
+                                      _activeEraseStroke = [
+                                        ..._activeEraseStroke,
+                                        p,
+                                      ];
+                                    } else if (_retouchSubTool ==
+                                            RetouchSubTool.liquify &&
+                                        _liquifyDragStart != null) {
+                                      _liquifyDragCurrent = p;
+                                    }
+                                  });
+                                },
+                                onScaleEnd: (_) {
+                                  if (_isPinchingRetouch) {
+                                    setState(() {
+                                      _isPinchingRetouch = false;
+                                      _retouchActivePointerNorm = null;
+                                      if (_retouchScale <= 1.02) {
+                                        _retouchScale = 1.0;
+                                        _retouchPan = Offset.zero;
                                       }
-                                    },
-                                    child: ClipRect(
-                                      child: Transform(
-                                        alignment: Alignment.center,
-                                        transform:
-                                            Matrix4.translationValues(
-                                              _retouchPan.dx,
-                                              _retouchPan.dy,
-                                              0.0,
-                                            )..multiply(
-                                              Matrix4.diagonal3Values(
-                                                _retouchScale,
-                                                _retouchScale,
-                                                1.0,
-                                              ),
-                                            ),
-                                        child: canvasStack,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-
-                            return Center(child: canvasSurface);
-                          },
-                        ),
-
-                        // 左上角直方图 HUD 折叠胶囊与卡片
-                        if (_tabController.index != 4)
-                          Positioned(
-                            top: 10,
-                            left: 10,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                InkWell(
-                                  onTap: () => setState(
-                                    () =>
-                                        _showHistogramHud = !_showHistogramHud,
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _showHistogramHud
-                                          ? zc.accent
-                                          : zc.surface.withAlpha(220),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: _showHistogramHud
-                                            ? ZSwatch.transparent
-                                            : zc.outline,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.bar_chart,
-                                          size: 13,
-                                          color: _showHistogramHud
-                                              ? zc.onAccent
-                                              : zc.textPrimary,
+                                    });
+                                    return;
+                                  }
+                                  _retouchActivePointerNorm = null;
+                                  if (_retouchSubTool == RetouchSubTool.erase &&
+                                      _activeEraseStroke.isNotEmpty) {
+                                    final flat = <double>[];
+                                    for (final p in _activeEraseStroke) {
+                                      flat.add(p.dx);
+                                      flat.add(p.dy);
+                                    }
+                                    final isLasso =
+                                        _eraseSelectionMode ==
+                                            EraseSelectionMode.lasso &&
+                                        _activeEraseStroke.length >= 3;
+                                    final op = EraseStrokeOp(
+                                      id: '${DateTime.now().microsecondsSinceEpoch}',
+                                      engine: _retouchEraseEngine,
+                                      points: flat,
+                                      brushRadiusNorm: _retouchEraseBrushNorm,
+                                      isLasso: isLasso,
+                                    );
+                                    _activeEraseStroke = const [];
+                                    if (_retouchEraseEngine ==
+                                        EraseEngine.aiLama) {
+                                      setState(() {
+                                        _pendingAiEraseOps = [
+                                          ..._pendingAiEraseOps,
+                                          op,
+                                        ];
+                                      });
+                                    } else {
+                                      _updateRetouchState(
+                                        _retouchState.copyWith(
+                                          eraseOps: [
+                                            ..._retouchState.eraseOps,
+                                            op,
+                                          ],
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          l10n.wmHistogramHudTooltip,
-                                          style: TextStyle(
-                                            color: _showHistogramHud
-                                                ? zc.onAccent
-                                                : zc.textPrimary,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
+                                        immediate: true,
+                                      );
+                                    }
+                                  } else if (_retouchSubTool ==
+                                          RetouchSubTool.liquify &&
+                                      _liquifyDragStart != null &&
+                                      _liquifyDragCurrent != null) {
+                                    final s = _liquifyDragStart!;
+                                    final e = _liquifyDragCurrent!;
+                                    _liquifyDragStart = null;
+                                    _liquifyDragCurrent = null;
+                                    final dist = (e - s).distance;
+                                    if (_retouchLiquifyMode !=
+                                            LiquifyToolMode.push ||
+                                        dist > 0.002) {
+                                      final stroke = LiquifyStroke(
+                                        mode: _retouchLiquifyMode,
+                                        startX: s.dx,
+                                        startY: s.dy,
+                                        endX: e.dx,
+                                        endY: e.dy,
+                                        radiusNorm: _retouchLiquifyRadiusNorm,
+                                        strength: _retouchLiquifyStrength,
+                                      );
+                                      _updateRetouchState(
+                                        _retouchState.copyWith(
+                                          liquifyStrokes: [
+                                            ..._retouchState.liquifyStrokes,
+                                            stroke,
+                                          ],
+                                        ),
+                                        immediate: true,
+                                      );
+                                    } else {
+                                      setState(() {});
+                                    }
+                                  } else {
+                                    setState(() {});
+                                  }
+                                },
+                                child: ClipRect(
+                                  child: Transform(
+                                    alignment: Alignment.center,
+                                    transform:
+                                        Matrix4.translationValues(
+                                          _retouchPan.dx,
+                                          _retouchPan.dy,
+                                          0.0,
+                                        )..multiply(
+                                          Matrix4.diagonal3Values(
+                                            _retouchScale,
+                                            _retouchScale,
+                                            1.0,
                                           ),
                                         ),
-                                      ],
-                                    ),
+                                    child: canvasStack,
                                   ),
                                 ),
-                                if (_showHistogramHud) ...[
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    width: 220,
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: zc.surface.withAlpha(240),
-                                      borderRadius: BorderRadius.circular(
-                                        ZRadius.sm,
-                                      ),
-                                      border: Border.all(color: zc.outline),
-                                    ),
-                                    child: LightroomHistogramWidget(
-                                      data: HistogramData.compute(
-                                        adjustments:
-                                            (_rawSourcePath != null ||
-                                                _isFilmActive)
-                                            ? const PhotoEditAdjustments()
-                                            : _adjustments,
-                                        filterType: _isFilmActive
-                                            ? PhotoFilterType.original
-                                            : _selectedFilter,
-                                        filterIntensity: _isFilmActive
-                                            ? 0
-                                            : _filterIntensity,
-                                        sampledR: _sampledR,
-                                        sampledG: _sampledG,
-                                        sampledB: _sampledB,
-                                      ),
-                                      selectedZone: _activeHistogramZone,
-                                      onSelectZone: (zone) {
-                                        _updateState(() {
-                                          _activeHistogramZone = zone;
-                                          _tabController.animateTo(1);
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
-                          ),
+                          );
+                        }
 
-                        // 右上角按住对比原片胶囊
-                        if (_tabController.index != 4 &&
-                            _decodedImage != null &&
-                            (!_adjustments.isDefault ||
-                                _selectedFilter != PhotoFilterType.original ||
-                                _retouchState.isActive ||
-                                _isFilmActive))
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: GestureDetector(
-                              onTapDown: (_) =>
-                                  setState(() => _isComparingOriginal = true),
-                              onTapUp: (_) =>
-                                  setState(() => _isComparingOriginal = false),
-                              onTapCancel: () =>
-                                  setState(() => _isComparingOriginal = false),
+                        return Center(child: canvasSurface);
+                      },
+                    ),
+
+                    // 左上角直方图 HUD 折叠胶囊与卡片
+                    if (_tabController.index != 4)
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            InkWell(
+                              onTap: () => setState(
+                                () => _showHistogramHud = !_showHistogramHud,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _isComparingOriginal
+                                  color: _showHistogramHud
                                       ? zc.accent
                                       : zc.surface.withAlpha(220),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: _isComparingOriginal
+                                    color: _showHistogramHud
                                         ? ZSwatch.transparent
-                                        : zc.textSecondary,
+                                        : zc.outline,
                                   ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      Icons.compare,
+                                      Icons.bar_chart,
                                       size: 13,
-                                      color: _isComparingOriginal
+                                      color: _showHistogramHud
                                           ? zc.onAccent
                                           : zc.textPrimary,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      _isComparingOriginal
-                                          ? l10n.wmShowingOriginalBadge
-                                          : l10n.wmHoldToCompareHint,
+                                      l10n.wmHistogramHudTooltip,
                                       style: TextStyle(
-                                        color: _isComparingOriginal
+                                        color: _showHistogramHud
                                             ? zc.onAccent
                                             : zc.textPrimary,
                                         fontSize: 10,
@@ -2080,231 +1954,301 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                 ),
                               ),
                             ),
-                          ),
-
-                        if (_tabController.index == 3 &&
-                            (_retouchSubTool == RetouchSubTool.erase ||
-                                _retouchSubTool == RetouchSubTool.liquify) &&
-                            _retouchActivePointerNorm != null &&
-                            _previewDisplayImage != null)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: CustomPaint(
-                                painter: _RetouchMagnifierPainter(
-                                  image: _previewDisplayImage!,
-                                  pointerNorm: _retouchActivePointerNorm!,
-                                  showBrushRing:
-                                      _retouchSubTool == RetouchSubTool.erase &&
-                                      _eraseSelectionMode ==
-                                          EraseSelectionMode.brush,
-                                  brushRadiusNorm: _retouchEraseBrushNorm,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                        if (_tabController.index == 3 &&
-                            _retouchScale > 1.05 &&
-                            !_isLoadingImage)
-                          Positioned(
-                            bottom: _retouchRenderingPreview ? 46 : 12,
-                            child: GestureDetector(
-                              onTap: _resetRetouchViewport,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
+                            if (_showHistogramHud) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                width: 220,
+                                padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: zc.surfaceElevated.withAlpha(235),
-                                  borderRadius: BorderRadius.circular(16),
+                                  color: zc.surface.withAlpha(240),
+                                  borderRadius: BorderRadius.circular(
+                                    ZRadius.sm,
+                                  ),
                                   border: Border.all(color: zc.outline),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.zoom_out_map,
-                                      size: 13,
-                                      color: zc.accent,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '${_retouchScale.toStringAsFixed(1)}× · ${l10n.retouchZoomReset}',
-                                      style: TextStyle(
-                                        color: zc.textPrimary,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
+                                child: LightroomHistogramWidget(
+                                  data: HistogramData.compute(
+                                    adjustments:
+                                        (_rawSourcePath != null ||
+                                            _isFilmActive)
+                                        ? const PhotoEditAdjustments()
+                                        : _adjustments,
+                                    filterType: _isFilmActive
+                                        ? PhotoFilterType.original
+                                        : _selectedFilter,
+                                    filterIntensity: _isFilmActive
+                                        ? 0
+                                        : _filterIntensity,
+                                    sampledR: _sampledR,
+                                    sampledG: _sampledG,
+                                    sampledB: _sampledB,
+                                  ),
+                                  selectedZone: _activeHistogramZone,
+                                  onSelectZone: (zone) {
+                                    _updateState(() {
+                                      _activeHistogramZone = zone;
+                                      _tabController.animateTo(1);
+                                    });
+                                  },
                                 ),
                               ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                    // 右上角按住对比原片胶囊
+                    if (_tabController.index != 4 &&
+                        _decodedImage != null &&
+                        (!_adjustments.isDefault ||
+                            _selectedFilter != PhotoFilterType.original ||
+                            _retouchState.isActive ||
+                            _isFilmActive))
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: GestureDetector(
+                          onTapDown: (_) =>
+                              setState(() => _isComparingOriginal = true),
+                          onTapUp: (_) =>
+                              setState(() => _isComparingOriginal = false),
+                          onTapCancel: () =>
+                              setState(() => _isComparingOriginal = false),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
                             ),
-                          ),
-
-                        if (_retouchRenderingPreview && !_isLoadingImage)
-                          Positioned(
-                            bottom: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: zc.surfaceElevated.withAlpha(230),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: zc.outline),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 12,
-                                    height: 12,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.8,
-                                      color: zc.accent,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    l10n.retouchProcessingHint,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: zc.textPrimary,
-                                    ),
-                                  ),
-                                ],
+                            decoration: BoxDecoration(
+                              color: _isComparingOriginal
+                                  ? zc.accent
+                                  : zc.surface.withAlpha(220),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: _isComparingOriginal
+                                    ? ZSwatch.transparent
+                                    : zc.textSecondary,
                               ),
                             ),
-                          ),
-
-                        if (_isLoadingImage)
-                          Center(
-                            child: CircularProgressIndicator(color: zc.accent),
-                          ),
-
-                        if (_decodedImage == null && !_isLoadingImage)
-                          Positioned(
-                            bottom: 16,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: zc.textSecondary,
-                                side: BorderSide(color: zc.textSecondary),
-                                backgroundColor: zc.surface,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.compare,
+                                  size: 13,
+                                  color: _isComparingOriginal
+                                      ? zc.onAccent
+                                      : zc.textPrimary,
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    ZRadius.pill,
+                                const SizedBox(width: 4),
+                                Text(
+                                  _isComparingOriginal
+                                      ? l10n.wmShowingOriginalBadge
+                                      : l10n.wmHoldToCompareHint,
+                                  style: TextStyle(
+                                    color: _isComparingOriginal
+                                        ? zc.onAccent
+                                        : zc.textPrimary,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              ),
-                              icon: Icon(
-                                Icons.add_photo_alternate,
-                                size: 16,
-                                color: zc.accent,
-                              ),
-                              label: Text(
-                                l10n.wmPickPhotoEmptyPrompt,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              onPressed: _pickImageFromGallery,
+                              ],
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+                        ),
+                      ),
 
-              // 2. 中间功能切换横向可滑动 5 栏 TabBar
-              Container(
-                color: zc.surface,
-                child: TabBar(
-                  controller: _tabController,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  indicatorColor: zc.accent,
-                  indicatorWeight: 2.5,
-                  labelColor: zc.accent,
-                  unselectedLabelColor: zc.textTertiary,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                  tabs: [
-                    Tab(text: l10n.wmDockTemplate),
-                    Tab(text: l10n.wmDockPresetGrade),
-                    Tab(text: l10n.wmDockSpektrafilm),
-                    Tab(text: l10n.wmDockRetouch),
-                    Tab(
-                      key: const ValueKey('watermark-denoise-tab'),
-                      text: l10n.editorToolDenoise,
-                    ),
-                    Tab(text: l10n.wmDockGeometry),
+                    if (_tabController.index == 3 &&
+                        (_retouchSubTool == RetouchSubTool.erase ||
+                            _retouchSubTool == RetouchSubTool.liquify) &&
+                        _retouchActivePointerNorm != null &&
+                        _previewDisplayImage != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _RetouchMagnifierPainter(
+                              image: _previewDisplayImage!,
+                              pointerNorm: _retouchActivePointerNorm!,
+                              showBrushRing:
+                                  _retouchSubTool == RetouchSubTool.erase &&
+                                  _eraseSelectionMode ==
+                                      EraseSelectionMode.brush,
+                              brushRadiusNorm: _retouchEraseBrushNorm,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    if (_tabController.index == 3 &&
+                        _retouchScale > 1.05 &&
+                        !_isLoadingImage)
+                      Positioned(
+                        bottom: _retouchRenderingPreview ? 46 : 12,
+                        child: GestureDetector(
+                          onTap: _resetRetouchViewport,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: zc.surfaceElevated.withAlpha(235),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: zc.outline),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.zoom_out_map,
+                                  size: 13,
+                                  color: zc.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${_retouchScale.toStringAsFixed(1)}× · ${l10n.retouchZoomReset}',
+                                  style: TextStyle(
+                                    color: zc.textPrimary,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    if (_retouchRenderingPreview && !_isLoadingImage)
+                      Positioned(
+                        bottom: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: zc.surfaceElevated.withAlpha(230),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: zc.outline),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: zc.accent,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                l10n.retouchProcessingHint,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: zc.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    if (_isLoadingImage)
+                      Center(
+                        child: CircularProgressIndicator(color: zc.accent),
+                      ),
+
+                    if (_decodedImage == null && !_isLoadingImage)
+                      Positioned(
+                        bottom: 16,
+                        child: ZButton(
+                          label: l10n.wmPickPhotoEmptyPrompt,
+                          icon: ZIcons.image,
+                          variant: ZButtonVariant.glassProminent,
+                          onTap: _pickImageFromGallery,
+                        ),
+                      ),
                   ],
                 ),
               ),
+            );
 
-              // 3. 底部面板内容（窄屏模式）
-              SizedBox(
-                height: _panelHeight(context),
-                child: TabBarView(
-                  controller: _tabController,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _buildTemplateSelectorPanel(wide: false),
-                    _buildPresetGradePanel(wide: false),
-                    _buildSpektrafilmPanel(),
-                    _buildRetouchPanel(),
-                    _buildDenoisePanel(),
-                    _buildEditPanel(),
-                  ],
-                ),
+            final wide =
+                context.zb.isTwoPane ||
+                (constraints.maxWidth >= kAdaptiveRailBreakpoint &&
+                    constraints.maxHeight < 390);
+            final dock = ZDockInsets.bottomOf(context);
+            final inspector = ZWorkspaceInspector(
+              collapsed: !wide && !_inspectorExpanded,
+              bottomClearance: dock,
+              toggle: wide
+                  ? null
+                  : ZInspectorToggle(
+                      expanded: _inspectorExpanded,
+                      onTap: () => setState(
+                        () => _inspectorExpanded = !_inspectorExpanded,
+                      ),
+                    ),
+              toolbar: ZWorkspaceTabs(
+                controller: _tabController,
+                scrollable: true,
+                tabs: [
+                  Tab(text: l10n.wmDockTemplate),
+                  Tab(text: l10n.wmDockPresetGrade),
+                  Tab(text: l10n.wmDockSpektrafilm),
+                  Tab(text: l10n.wmDockRetouch),
+                  Tab(
+                    key: const ValueKey('watermark-denoise-tab'),
+                    text: l10n.editorToolDenoise,
+                  ),
+                  Tab(text: l10n.wmDockGeometry),
+                ],
               ),
-            ];
+              body: TabBarView(
+                controller: _tabController,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  _buildTemplateSelectorPanel(wide: wide),
+                  _buildPresetGradePanel(wide: wide),
+                  _buildSpektrafilmPanel(),
+                  _buildRetouchPanel(),
+                  _buildDenoisePanel(),
+                  _buildEditPanel(),
+                ],
+              ),
+            );
 
-            if (constraints.maxWidth >= kAdaptiveRailBreakpoint) {
-              final preview = narrow[0];
-              final tabBar = narrow[1];
+            if (wide) {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  preview,
+                  Expanded(child: preview),
                   const VerticalDivider(width: 1),
                   SizedBox(
                     key: const ValueKey('adaptiveSidePanel'),
                     width: adaptiveSidePanelWidth(constraints.maxWidth),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.max,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        tabBar,
-                        Expanded(
-                          child: TabBarView(
-                            controller: _tabController,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: [
-                              _buildTemplateSelectorPanel(wide: true),
-                              _buildPresetGradePanel(wide: true),
-                              _buildSpektrafilmPanel(),
-                              _buildRetouchPanel(),
-                              _buildDenoisePanel(),
-                              _buildEditPanel(),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: inspector,
                   ),
                 ],
               );
             }
-            return Column(children: narrow);
+            final inspectorHeight = math.min(
+              _inspectorExpanded
+                  ? _panelHeight(context) + 65 + dock
+                  : 66 + dock,
+              constraints.maxHeight * .72,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: preview),
+                SizedBox(height: inspectorHeight, child: inspector),
+              ],
+            );
           },
         ),
       ),

@@ -16,10 +16,10 @@
 
 Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）の撮影から仕上げまでを一つの流れにまとめた、Flutter ＋ Kotlin/C++ 製のオープンソースフォトスタジオです。Wi-Fi PTP/IP（カメラ AP / LAN STA モード両対応）または USB OTG PTP でカメラと直接通信し、ライブビュー遠隔撮影、AI 構図コーチ、レジューム対応転送、カメラ内 `.NP3` ピクチャーコントロール 208 種＆クラウド 11 シーンサンプル、16-bit RAW・SpektraFilm 分光フィルム処理、オンデバイス AI レタッチ＆消去スタジオ（人物 14 項目ウェーブレット/468 点美肌、PatchMatch/LaMa マジック消去、ゆがみ補正、MODNet/BiRefNet FP16 切り抜き）、AI スマート補正、自由配置ウォーターマーク、JPG/NEF 混在コラージュまでを完結。メーカーアカウントや専用 SDK は一切不要です。
 
-Zync 3.6.0 では、3 層のフィルム粒子・4 種類の拡散フィルター・プリント露光・印画紙の反射・スキャンのシャープネス（リバーサルフィルムは直接スキャンが初期設定）を追加し、カメラ／書き出し済みギャラリーの写真 EXIF および Nikon MP4/MOV 動画の撮影日時・タイムゾーン自動判別を修正しました。
+Zync 4.0.0 では、スマートフォンとタブレットの画面をガラス質感の暗室デザインに更新し、ビューアと編集画面を改善しました。効果を保存できる設定も追加しました。
 
 - プロジェクト: <https://github.com/sa1to-asuka/Zync>
-- バージョン: `3.6.0+32`
+- バージョン: `4.0.0+33`
 - ライセンス: MIT
 - 主な対象プラットフォーム: Android（スマートフォン／タブレット 2 ペイン対応）
 - 対応言語: English / 简体中文 / 日本語
@@ -251,20 +251,20 @@ Android がインストールを拒否する場合:
 Zync は <https://github.com/sa1to-asuka/Zync/releases> を確認します。APK と SHA-256 ファイルを公開してください。
 
 ```text
-Zync-release-3.6.0.apk
-Zync-release-3.6.0-arm64-v8a.apk
-Zync-release-3.6.0-armeabi-v7a.apk
-Zync-release-3.6.0.apk.sha256
-Zync-release-3.6.0-arm64-v8a.apk.sha256
-Zync-release-3.6.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.0.apk
+Zync-release-4.0.0-arm64-v8a.apk
+Zync-release-4.0.0-armeabi-v7a.apk
+Zync-release-4.0.0.apk.sha256
+Zync-release-4.0.0-arm64-v8a.apk.sha256
+Zync-release-4.0.0-armeabi-v7a.apk.sha256
 ```
 
 チェックサムファイルは対応する APK 名を使用します:
 
 ```text
-<sha256>  Zync-release-3.6.0.apk
-<sha256>  Zync-release-3.6.0-arm64-v8a.apk
-<sha256>  Zync-release-3.6.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.0.apk
+<sha256>  Zync-release-4.0.0-arm64-v8a.apk
+<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
 ```
 
 アプリ内アップデーターはインストール前にチェックサムを検証し、一致しない場合はインストールを中止します。
@@ -389,6 +389,15 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material トランジション（FadeThrough / SharedAxis） | BSD-3-Clause |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android オンデバイスニューラルネット推論ランタイム（XNNPACK） | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | オフライン 468 点 3D 顔メッシュ検出（人物美肌・小顔・デカ目補正を駆動） | Apache-2.0 |
+
+### UI デザイン参考資料
+
+Zync 4.0.0 の UI 設計は、以下の公開ガイドラインを参考にしています。
+
+- [Apple HIG — Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · Liquid Glass とコンテンツ・操作レイヤーの視覚的な分離
+- [Apple HIG — Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) · スクロールするコンテンツ上の中央に浮かぶスマートフォンのタブ
+- [Apple HIG — Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo) · タブレット右側の縦型ナビゲーションと独立した操作領域
+- [Android Developers — Canonical layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts) · ギャラリーのリスト詳細と編集画面の補助ペインの適応レイアウト
 
 同じ謝辞データは、アプリ内の **設定 → Zync について → プロジェクトとライセンス → オープンソース謝辞** でも確認できます。ライセンスが宣言されていないプロジェクトは、その事実を明記し、オープンソースライセンス付きとして扱いません。
 

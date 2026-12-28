@@ -9,21 +9,26 @@ class CameraExif {
 
   factory CameraExif.fromDate(String date) => CameraExif._(
     date,
-    PhotoMetadata(capturedDate: formatCaptureDate(date)),
+    PhotoMetadata(capturedDate: formatCaptureDate(date), width: 0, height: 0),
   );
 
-  static Future<CameraExif?> fromBytes(Uint8List bytes) => read(
+  static Future<CameraExif?> fromBytes(
+    Uint8List bytes, {
+    bool includeDimensions = false,
+  }) => read(
     bytes.length,
     (offset, length) async =>
         Uint8List.sublistView(bytes, offset, offset + length),
     () => true,
+    includeDimensions: includeDimensions,
   );
 
   static Future<CameraExif?> read(
     int size,
     Future<Uint8List> Function(int, int) readRange,
-    bool Function() active,
-  ) async {
+    bool Function() active, {
+    bool includeDimensions = false,
+  }) async {
     if (size < 8 || !active()) return null;
     final source = RawRangePreview(
       size,
@@ -31,14 +36,18 @@ class CameraExif {
       active,
       maxBytes: 32 * 1024,
     );
-    return _ExifReader(source).extract();
+    return _ExifReader(source, includeDimensions: includeDimensions).extract();
   }
 }
 
 class _ExifReader {
-  _ExifReader(this.source) : limit = source.fileSize;
+  _ExifReader(this.source, {required this.includeDimensions})
+    : limit = source.fileSize;
   final RawRangePreview source;
+  final bool includeDimensions;
   final tags = <int, String>{};
+  int width = 0;
+  int height = 0;
   int base = 0;
   int limit;
   late Endian order;
@@ -47,7 +56,21 @@ class _ExifReader {
     try {
       final head = await source._readMetadata(0, 8);
       if (head[0] == 0xff && head[1] == 0xd8) {
-        if (!await _locateApp1()) return null;
+        try {
+          await _readJpegMarkers();
+        } catch (_) {
+          // The EXIF segment can still be usable if a later marker is not.
+        }
+        if (base == 0) return _result();
+      } else if (includeDimensions &&
+          ByteData.sublistView(head).getUint32(0) == 0x89504e47 &&
+          ByteData.sublistView(head).getUint32(4) == 0x0d0a1a0a) {
+        final header = ByteData.sublistView(await source._readMetadata(8, 16));
+        if (header.getUint32(0) == 13 && header.getUint32(4) == 0x49484452) {
+          width = header.getUint32(8);
+          height = header.getUint32(12);
+        }
+        return _result();
       }
       final header = ByteData.sublistView(await _at(0, 8));
       order = switch (header.getUint16(0)) {
@@ -62,17 +85,48 @@ class _ExifReader {
     } catch (_) {
       // A missing secondary directory must not discard a usable primary date.
     }
-    if (tags.isEmpty || !source.isActive()) return null;
-    final date = tags[0x9003] ?? tags[0x9004] ?? tags[0x0132] ?? '';
-    return CameraExif._(date, ExifHelper.fromCameraTags(tags, date));
+    return _result();
   }
 
-  Future<bool> _locateApp1() async {
+  CameraExif? _result() {
+    if (!source.isActive()) return null;
+    if (includeDimensions && (width == 0 || height == 0)) {
+      width = int.tryParse(tags[0xa002] ?? '') ?? 0;
+      height = int.tryParse(tags[0xa003] ?? '') ?? 0;
+    }
+    if (tags.isEmpty && (width == 0 || height == 0)) return null;
+    final date = tags[0x9003] ?? tags[0x9004] ?? tags[0x0132] ?? '';
+    final orientation = int.tryParse(tags[0x0112] ?? '') ?? 1;
+    return CameraExif._(
+      date,
+      ExifHelper.fromCameraTags(
+        tags,
+        date,
+      ).copyWith(orientation: orientation, width: width, height: height),
+    );
+  }
+
+  Future<void> _readJpegMarkers() async {
+    const frameMarkers = {
+      0xc0,
+      0xc1,
+      0xc2,
+      0xc3,
+      0xc5,
+      0xc6,
+      0xc7,
+      0xc9,
+      0xca,
+      0xcb,
+      0xcd,
+      0xce,
+      0xcf,
+    };
     var pos = 2;
-    for (var i = 0; i < 64 && pos + 4 <= limit; i++) {
+    for (var i = 0; i < 64 && pos + 4 <= source.fileSize; i++) {
       final marker = await source._readMetadata(pos, 4);
       if (marker[0] != 0xff || marker[1] == 0xda || marker[1] == 0xd9) {
-        return false;
+        return;
       }
       if (marker[1] == 0xff) {
         pos++;
@@ -80,18 +134,25 @@ class _ExifReader {
       }
       final length = (marker[2] << 8) | marker[3];
       final end = pos + 2 + length;
-      if (length < 2 || end > limit) return false;
-      if (marker[1] == 0xe1 && length >= 16) {
+      if (length < 2 || end > source.fileSize) return;
+      if (base == 0 && marker[1] == 0xe1 && length >= 16) {
         final id = await source._readMetadata(pos + 4, 6);
         if (String.fromCharCodes(id) == 'Exif\x00\x00') {
           base = pos + 10;
           limit = end;
-          return true;
         }
+      } else if (includeDimensions &&
+          frameMarkers.contains(marker[1]) &&
+          length >= 8) {
+        final frame = ByteData.sublistView(
+          await source._readMetadata(pos + 5, 4),
+        );
+        height = frame.getUint16(0);
+        width = frame.getUint16(2);
       }
+      if (base != 0 && (!includeDimensions || width > 0)) return;
       pos = end;
     }
-    return false;
   }
 
   Future<Uint8List> _at(int relative, int length) {
@@ -136,10 +197,14 @@ class _ExifReader {
           continue;
         }
         tags[tag] = text;
-      } else if ((tag == 0x8827 || tag == 0x8833) && n == 1) {
+      } else if (n == 1 &&
+          (tag == 0x8827 ||
+              tag == 0x8833 ||
+              includeDimensions &&
+                  (tag == 0x0112 || tag == 0xa002 || tag == 0xa003))) {
         if (type != 3 && type != 4) continue;
-        final iso = type == 3 ? table.getUint16(pos + 8, order) : value;
-        if (iso > 0 && iso != 65535) tags[tag] = iso.toString();
+        final scalar = type == 3 ? table.getUint16(pos + 8, order) : value;
+        if (scalar > 0 && scalar != 65535) tags[tag] = scalar.toString();
       } else if (const {0x829a, 0x829d, 0x920a}.contains(tag) &&
           type == 5 &&
           n == 1) {

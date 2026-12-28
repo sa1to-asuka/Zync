@@ -43,6 +43,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exitConfirmHint => '再按一次返回退出 Zync';
 
   @override
+  String get workspaceCollapseTools => '收起工具面板';
+
+  @override
+  String get workspaceExpandTools => '展开工具面板';
+
+  @override
+  String get galleryInspectorPrompt => '选择照片以预览';
+
+  @override
   String get sidebarCollapse => '收起侧栏';
 
   @override
@@ -2123,6 +2132,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGroupPreferences => '偏好设置';
 
   @override
+  String get settingsGroupCameraTransfer => '相机与传输';
+
+  @override
   String get settingsGroupSystem => '系统';
 
   @override
@@ -2370,6 +2382,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCreditsCoreGroup => '核心项目与协议参考';
+
+  @override
+  String get settingsCreditsDesignGroup => '界面设计参考';
 
   @override
   String get settingsCreditsRuntimeGroup => '运行时与基础依赖';
@@ -2648,6 +2663,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get wmTabletPureGradeAction => '选择水印版式';
+
+  @override
+  String get navColorShort => '色彩优化';
+
+  @override
+  String get navStudioShort => '水印工坊';
 
   @override
   String get navPictureControl => '色彩优化';
@@ -4587,4 +4608,44 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transferCompleteTitle => 'Zync 传输完成';
+
+  @override
+  String get settingsAppearanceGlassSection => '材质与动效';
+
+  @override
+  String get settingsLiquidGlassTitle => '液态玻璃效果';
+
+  @override
+  String get settingsLiquidGlassSub =>
+      '为底部导航、悬浮工具栏与浮层启用半透磨砂折射。关闭可提升旧设备帧率并降低功耗。';
+
+  @override
+  String get settingsReduceMotionTitle => '减少动态效果';
+
+  @override
+  String get settingsReduceMotionSub => '减少转场与装饰动画，同时保留必要的状态反馈。';
+
+  @override
+  String get settingsSplashAnimationTitle => '开屏动画';
+
+  @override
+  String get settingsSplashEveryLaunch => '每次启动';
+
+  @override
+  String get settingsSplashDaily => '每天一次';
+
+  @override
+  String get settingsSplashOff => '关闭';
+
+  @override
+  String get galleryToggleLandscape => '切换横屏显示';
+
+  @override
+  String get galleryShareFailed => '无法分享照片';
+
+  @override
+  String get galleryFavoritePhoto => '收藏';
+
+  @override
+  String get galleryUnfavoritePhoto => '取消收藏';
 }

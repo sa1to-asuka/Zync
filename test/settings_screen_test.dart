@@ -85,7 +85,7 @@ void main() {
 
   for (final language in ['zh', 'en', 'ja']) {
     testWidgets(
-      'settings shows 3.6.0 and readable denoise credits ($language)',
+      'settings shows 4.0.0 and readable denoise credits ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(390, 850);
         tester.view.devicePixelRatio = 1;
@@ -102,11 +102,11 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('v3.6.0'), findsOneWidget);
+        expect(find.text('v4.0.0'), findsOneWidget);
         await tester.ensureVisible(about);
         await tester.tap(about);
         await tester.pumpAndSettle();
-        expect(find.text('v3.6.0 (Build 32)'), findsOneWidget);
+        expect(find.text('v4.0.0 (Build 33)'), findsOneWidget);
         final credits = find.text(l10n.settingsOpenSourceCreditsTile);
         await tester.ensureVisible(credits);
         await tester.tap(credits);
@@ -171,6 +171,27 @@ void main() {
     await tester.tap(find.text('深色').first);
     await tester.pumpAndSettle();
     expect(AppSettings.instance.themeMode, equals(AppThemeMode.dark));
+  });
+
+  testWidgets('外观详情可切换三种开屏动画频次', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('外观与显示'));
+    await tester.pumpAndSettle();
+
+    final l10n = L10n.current;
+    expect(find.text(l10n.settingsSplashAnimationTitle), findsOneWidget);
+    for (final (label, frequency) in [
+      (l10n.settingsSplashEveryLaunch, SplashAnimationFrequency.everyLaunch),
+      (l10n.settingsSplashOff, SplashAnimationFrequency.off),
+      (l10n.settingsSplashDaily, SplashAnimationFrequency.daily),
+    ]) {
+      final option = find.text(label);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(AppSettings.instance.splashAnimationFrequency, frequency);
+    }
   });
 
   testWidgets('开始为深色，切到浅色后设置项立即用浅色', (tester) async {

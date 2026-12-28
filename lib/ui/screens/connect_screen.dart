@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/app_log_manager.dart';
@@ -17,7 +17,6 @@ import '../../protocol/camera_native_bridge.dart';
 import '../../protocol/nikon_ble_lss.dart';
 import '../design/design.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/bento_card.dart';
 import 'connect/link_camera_screen.dart';
 import 'gallery_screen.dart';
 
@@ -55,12 +54,13 @@ class ConnectScreen extends StatefulWidget {
   /// 用户主动断开时通知外层，用于取消正在进行的自动重连。
   final VoidCallback? onDisconnect;
   final void Function({bool exportedTab, bool enterCollagePick})?
-      onNavigateToGallery;
+  onNavigateToGallery;
   final void Function({
     Uint8List? initialBytes,
     PhotoMetadata? meta,
     bool openFilter,
-  })? onOpenWatermark;
+  })?
+  onOpenWatermark;
   final VoidCallback? onOpenTransferCenter;
 
   /// 打开实时取景（手机端会全屏进入，平板端切到拍摄页）。
@@ -277,11 +277,9 @@ class ConnectScreenState extends State<ConnectScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final step
-                              in EngineL10n.linkLanSteps(sheetLang))
+                          for (final step in EngineL10n.linkLanSteps(sheetLang))
                             Padding(
-                              padding:
-                                  const EdgeInsets.only(bottom: ZSpace.xs),
+                              padding: const EdgeInsets.only(bottom: ZSpace.xs),
                               child: Text(
                                 '${step.$1} · ${step.$2}',
                                 style: zt.bodySmall.copyWith(height: 1.5),
@@ -301,11 +299,11 @@ class ConnectScreenState extends State<ConnectScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final step
-                              in EngineL10n.linkHotspotSteps(sheetLang))
+                          for (final step in EngineL10n.linkHotspotSteps(
+                            sheetLang,
+                          ))
                             Padding(
-                              padding:
-                                  const EdgeInsets.only(bottom: ZSpace.xs),
+                              padding: const EdgeInsets.only(bottom: ZSpace.xs),
                               child: Text(
                                 '${step.$1} · ${step.$2}',
                                 style: zt.bodySmall.copyWith(height: 1.5),
@@ -327,8 +325,7 @@ class ConnectScreenState extends State<ConnectScreen>
                         children: [
                           for (final step in EngineL10n.linkUsbSteps(sheetLang))
                             Padding(
-                              padding:
-                                  const EdgeInsets.only(bottom: ZSpace.xs),
+                              padding: const EdgeInsets.only(bottom: ZSpace.xs),
                               child: Text(
                                 '${step.$1} · ${step.$2}',
                                 style: zt.bodySmall.copyWith(height: 1.5),
@@ -342,7 +339,8 @@ class ConnectScreenState extends State<ConnectScreen>
                 const SizedBox(height: ZSpace.lg),
                 ZButton(
                   label: EngineL10n.linkGoConnect(sheetLang),
-                  icon: Icons.login_rounded,
+                  icon: ZIcons.connect,
+                  variant: ZButtonVariant.glassProminent,
                   expanded: true,
                   onTap: () {
                     Navigator.pop(sheetCtx);
@@ -368,64 +366,99 @@ class ConnectScreenState extends State<ConnectScreen>
   bool handleSystemBack() => false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    // The available pane already excludes the tablet's navigation rail.
+    builder: (context, viewport) => _buildPage(context, viewport.maxWidth),
+  );
+
+  Widget _buildPage(BuildContext context, double paneWidth) {
     final zc = context.zc;
     final zt = context.zt;
     final l10n = context.l10n;
     final isConnected = widget.driver.isConnected;
+    final safeInsets = MediaQuery.paddingOf(context);
+    final safeWidth = paneWidth - safeInsets.horizontal;
+    final isDashboard = safeWidth >= kAdaptiveTwoPaneBreakpoint;
+    final isLandscapeDashboard =
+        isDashboard &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final sideMargin = isDashboard
+        ? math.max(ZSpace.xl, (safeWidth - 1200) / 2)
+        : ZSpace.lg;
 
     final cockpit = _buildSmartCameraCockpitCard(context, isConnected);
+    final bodyPadding = EdgeInsets.fromLTRB(
+      sideMargin + (isDashboard ? safeInsets.left : 0),
+      isDashboard ? ZSpace.xl : ZSpace.md,
+      sideMargin + (isDashboard ? safeInsets.right : 0),
+      (isLandscapeDashboard ? ZSpace.xl : ZSpace.xxl) +
+          ZDockInsets.bottomOf(context) +
+          safeInsets.bottom,
+    );
 
     return Scaffold(
       backgroundColor: zc.bg,
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                l10n.hubTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: ZSpace.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: isConnected ? zc.accentMuted : zc.surfaceHigh,
-                borderRadius: ZRadius.brPill,
-                border: Border.all(
-                  color: isConnected ? zc.accent : zc.outline,
-                  width: 0.8,
+        titleSpacing: isDashboard ? 0 : null,
+        actionsPadding: isDashboard
+            ? EdgeInsetsDirectional.only(end: sideMargin)
+            : null,
+        title: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: isDashboard ? sideMargin : 0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!isConnected && context.zb.isCompact) ...[
+                ZWordmark(width: 58, color: zc.textPrimary),
+                const SizedBox(width: 12),
+              ],
+              Flexible(
+                child: Text(
+                  l10n.hubTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isConnected ? zc.success : zc.textTertiary,
-                    ),
+              const SizedBox(width: ZSpace.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isConnected ? zc.accentMuted : zc.surfaceHigh,
+                  borderRadius: ZRadius.brPill,
+                  border: Border.all(
+                    color: isConnected ? zc.accent : zc.outline,
+                    width: 0.8,
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isConnected
-                        ? l10n.connectStateConnected
-                        : l10n.connectStateDisconnected,
-                    style: zt.caption.copyWith(
-                      color: isConnected ? zc.accent : zc.textSecondary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10.5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isConnected ? zc.success : zc.textTertiary,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Text(
+                      isConnected
+                          ? l10n.connectStateConnected
+                          : l10n.connectStateDisconnected,
+                      style: zt.caption.copyWith(
+                        color: isConnected ? zc.accent : zc.textSecondary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -435,7 +468,7 @@ class ConnectScreenState extends State<ConnectScreen>
           ),
           if (isConnected)
             Padding(
-              padding: const EdgeInsets.only(right: ZSpace.sm),
+              padding: const EdgeInsetsDirectional.only(end: ZSpace.sm),
               child: ZButton(
                 label: l10n.connectDisconnectShort,
                 variant: ZButtonVariant.ghost,
@@ -445,59 +478,73 @@ class ConnectScreenState extends State<ConnectScreen>
             ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, viewport) {
-          // 平板横屏才切到左右仪表盘；600–900 的窗口保持单列，
-          // 否则左固定列 + 右磁贴会被挤成两条窄缝。
-          final isDashboard = viewport.maxWidth >= 900;
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              isDashboard ? ZSpace.xl : ZSpace.lg,
-              isDashboard ? ZSpace.xl : ZSpace.md,
-              isDashboard ? ZSpace.xl : ZSpace.lg,
-              ZSpace.xxl,
-            ),
-            child: AdaptiveContent(
-              maxWidth: isDashboard ? 1200 : 760,
+      body: isLandscapeDashboard
+          ? SizedBox.expand(
+              child: Padding(
+                padding: bodyPadding,
+                child: LayoutBuilder(
+                  builder: (context, viewport) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: viewport.maxWidth,
+                      child: _buildDashboardBody(
+                        context,
+                        cockpit,
+                        short: viewport.maxHeight < 480,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: bodyPadding,
               child: isDashboard
-                  ? _buildDashboardBody(context)
-                  : _buildCompactBody(context, cockpit),
+                  ? _buildDashboardBody(context, cockpit)
+                  : AdaptiveContent(
+                      maxWidth: 760,
+                      child: _buildCompactBody(context, cockpit),
+                    ),
             ),
-          );
-        },
-      ),
     );
   }
 
-  /// 平板仪表盘：整宽相机横幅 → GPS → 3 列快捷卡 → 大图最近影像。
-  Widget _buildDashboardBody(BuildContext context) {
-    final zc = context.zc;
-    final zt = context.zt;
+  Widget _buildDashboardBody(
+    BuildContext context,
+    Widget cockpit, {
+    bool short = false,
+  }) {
     return Column(
+      key: const ValueKey('connect-dashboard-content'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildWideCameraHero(context),
-        const SizedBox(height: ZSpace.md),
-        _buildGpsQuickBar(context),
-        const SizedBox(height: ZSpace.xl),
-        Row(
-          children: [
-            Text(
-              EngineL10n.hubQuickActions(L10n.current.localeName),
-              style: zt.title,
-            ),
-            const Spacer(),
-            if (_historyManager.items.isNotEmpty)
-              Text(
-                '${_historyManager.items.length}',
-                style: zt.caption.copyWith(color: zc.textTertiary),
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: (constraints.maxWidth * 0.36).clamp(320, 380),
+                child: cockpit,
               ),
-          ],
+              const SizedBox(width: ZSpace.xl),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      EngineL10n.hubQuickActions(context.l10n.localeName),
+                      style: context.zt.title,
+                    ),
+                    const SizedBox(height: ZSpace.sm),
+                    _buildWideActionGrid(short: short),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: ZSpace.md),
-        _buildWideActionGrid(context),
-        const SizedBox(height: ZSpace.xl),
-        _buildRecentPhotosStrip(context, thumbSize: 140),
+        SizedBox(height: short ? ZSpace.md : ZSpace.xl),
+        _buildRecentPhotosStrip(context, thumbSize: short ? 96 : 140),
       ],
     );
   }
@@ -509,194 +556,50 @@ class ConnectScreenState extends State<ConnectScreen>
       children: [
         cockpit,
         const SizedBox(height: ZSpace.lg),
-        _buildBentoActionGrid(context),
+        _buildCompactActions(context),
         const SizedBox(height: ZSpace.xl),
         _buildRecentPhotosStrip(context),
       ],
     );
   }
 
-  /// 平板相机横幅：左侧身份与状态，右侧连接/边拍边传操作。
-  Widget _buildWideCameraHero(BuildContext context) {
-    final zc = context.zc;
-    final zt = context.zt;
-    final l10n = context.l10n;
-    final lang = L10n.current.localeName;
-    final isConnected = widget.driver.isConnected;
-    final cameraName = widget.driver.cameraModel.isNotEmpty
-        ? widget.driver.cameraModel
-        : l10n.connectMyCamera;
-    final isUsb = widget.driver.transportKind == CameraTransportKind.usb;
-    final modeLabel = isUsb
-        ? l10n.connectModeUsb
-        : switch (AppSettings.instance.lastLinkMethod) {
-            'lan' => EngineL10n.linkModeLan(lang),
-            _ => l10n.connectModeWifi,
-          };
-    final hasLens = _lensParams.lensInfo != '--';
-    final lensText = hasLens
-        ? '${_lensParams.lensInfo} · ${_lensParams.focalLength} · '
-            '${_lensParams.aperture}'
-        : '';
-    final autoTransfer =
-        widget.shootAndTransferController?.isEnabled ?? false;
-
-    return Container(
-      padding: const EdgeInsets.all(ZSpace.xl),
-      decoration: BoxDecoration(
-        color: zc.surface,
-        borderRadius: ZRadius.brXl,
-        border: Border.all(color: zc.accent.withAlpha(70), width: 0.8),
-        boxShadow: zc.cardShadow,
-      ),
-      child: Row(
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 108,
-                height: 108,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: zc.accent.withAlpha(16),
-                ),
-              ),
-              Container(
-                width: 64,
-                height: 64,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: ZRadius.brMd,
-                  border: Border.all(color: zc.outline, width: 0.8),
-                  boxShadow: zc.cardShadow,
-                ),
-                child: Image.asset(
-                  'assets/icons/zync_logo.png',
-                  errorBuilder: (_, __, ___) => Icon(
-                    Icons.camera_alt_outlined,
-                    color: zc.accent,
-                    size: 28,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: ZSpace.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        isConnected ? cameraName : l10n.connectMyCamera,
-                        style: zt.display.copyWith(fontSize: 26),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: ZSpace.sm),
-                    ZStatusPill(
-                      text: isConnected
-                          ? l10n.connectStateConnected
-                          : l10n.connectStateDisconnected,
-                      tone: isConnected
-                          ? ZStatusTone.accent
-                          : ZStatusTone.neutral,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: ZSpace.xs),
-                Text(
-                  isConnected
-                      ? (lensText.isEmpty
-                          ? modeLabel
-                          : '$lensText · $modeLabel')
-                      : l10n.connectHeroSubtitle,
-                  style: zt.bodySmall.copyWith(color: zc.textSecondary),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: ZSpace.lg),
-          if (!isConnected)
-            ZButton(
-              label: EngineL10n.linkGoConnect(lang),
-              icon: Icons.login_rounded,
-              size: ZButtonSize.lg,
-              onTap: _openLinkCamera,
-            )
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.sync_alt_rounded,
-                  size: 15,
-                  color: autoTransfer ? zc.success : zc.textTertiary,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  l10n.hubShootAndTransferQuick,
-                  style: zt.caption.copyWith(
-                    fontWeight:
-                        autoTransfer ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-                Switch(
-                  value: autoTransfer,
-                  activeThumbColor: zc.success,
-                  activeTrackColor: zc.success.withAlpha(100),
-                  onChanged: (val) {
-                    setState(() {
-                      widget.shootAndTransferController?.setEnabled(val);
-                    });
-                  },
-                ),
-                const SizedBox(width: ZSpace.sm),
-                ZButton(
-                  label: l10n.connectBrowsePhotos,
-                  icon: Icons.photo_library_outlined,
-                  variant: ZButtonVariant.tonal,
-                  onTap: () => widget.onNavigateToGallery?.call(),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 平板快捷功能：3 列横向卡片，信息密度比小方块磁贴更舒服。
-  Widget _buildWideActionGrid(BuildContext context) {
+  Widget _buildWideActionGrid({required bool short}) {
     return AnimatedBuilder(
       animation: widget.downloadManager ?? Listenable.merge(const []),
       builder: (ctx, _) {
-        final actions = _hubActions(ctx);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: actions.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            crossAxisSpacing: ZSpace.md,
-            mainAxisSpacing: ZSpace.md,
-            mainAxisExtent: 96,
-          ),
-          itemBuilder: (context, index) =>
-              _buildWideActionCard(context, actions[index]),
+        final actions = _hubActions(ctx, dashboard: true);
+        return Column(
+          spacing: short ? ZSpace.xs : ZSpace.sm,
+          children: [
+            for (var index = 0; index < actions.length; index += 2)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: ZSpace.sm,
+                  children: [
+                    for (final action in actions.skip(index).take(2))
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: short ? 58 : 68,
+                          ),
+                          child: _buildWideActionCard(ctx, action),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildWideActionCard(BuildContext context, _HubAction action) {
+  Widget _buildWideActionCard(
+    BuildContext context,
+    _HubAction action, {
+    bool compact = false,
+  }) {
     final zc = context.zc;
     final zt = context.zt;
     return Opacity(
@@ -711,13 +614,13 @@ class ConnectScreenState extends State<ConnectScreen>
         child: Row(
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: compact ? 28 : 42,
+              height: compact ? 32 : 42,
               decoration: BoxDecoration(
-                color: action.accent.withAlpha(32),
-                borderRadius: ZRadius.brSm,
+                color: zc.surfaceHighest,
+                borderRadius: ZRadius.brMd,
               ),
-              child: Icon(action.icon, color: action.accent, size: 21),
+              child: Icon(action.icon, color: zc.textPrimary, size: 21),
             ),
             const SizedBox(width: ZSpace.sm),
             Expanded(
@@ -745,16 +648,17 @@ class ConnectScreenState extends State<ConnectScreen>
                       ],
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    action.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: zt.caption.copyWith(
-                      color: zc.textSecondary,
-                      height: 1.3,
+                  if (!compact) const SizedBox(height: 2),
+                  if (!compact)
+                    Text(
+                      action.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: zt.caption.copyWith(
+                        color: zc.textSecondary,
+                        height: 1.3,
+                      ),
                     ),
-                  ),
                   if (action.progress != null) ...[
                     const SizedBox(height: 4),
                     ClipRRect(
@@ -770,19 +674,21 @@ class ConnectScreenState extends State<ConnectScreen>
                 ],
               ),
             ),
-            const SizedBox(width: ZSpace.xs),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: zc.textTertiary,
-            ),
+            if (!compact) ...[
+              const SizedBox(width: ZSpace.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: zc.textTertiary,
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  List<_HubAction> _hubActions(BuildContext context) {
+  List<_HubAction> _hubActions(BuildContext context, {bool dashboard = false}) {
     final l10n = context.l10n;
     final zc = context.zc;
     final liveViewReady =
@@ -790,12 +696,31 @@ class ConnectScreenState extends State<ConnectScreen>
     final dm = widget.downloadManager;
     final pending = dm?.pendingCount ?? 0;
     final active = pending > 0;
+    final total = dm?.totalCount ?? 0;
+    final completed = dm?.completedCount ?? 0;
+    final showTotals = dashboard && total > 0;
+    final transferStatus = active
+        ? l10n.hubBentoTransfersActive(pending)
+        : l10n.hubBentoTransfersIdle;
+    final transfer = _HubAction(
+      title: l10n.hubBentoTransfersTitle,
+      subtitle: showTotals
+          ? '$transferStatus · $completed / $total'
+          : transferStatus,
+      icon: ZIcons.transfer,
+      accent: active ? zc.accent : zc.textSecondary,
+      progress: showTotals
+          ? completed / total
+          : (active ? dm?.currentTask?.progress : null),
+      badge: active && !dashboard ? '$pending' : null,
+      onTap: () => widget.onOpenTransferCenter?.call(),
+    );
 
     return [
       _HubAction(
         title: l10n.hubBentoQuickTransferTitle,
         subtitle: l10n.hubBentoQuickTransferSub,
-        icon: Icons.photo_library_outlined,
+        icon: ZIcons.gallery,
         accent: zc.accent,
         badge: widget.driver.isConnected ? 'LIVE' : null,
         onTap: () => widget.onNavigateToGallery?.call(),
@@ -803,32 +728,22 @@ class ConnectScreenState extends State<ConnectScreen>
       _HubAction(
         title: l10n.hubBentoWatermarkTitle,
         subtitle: l10n.hubBentoWatermarkSub,
-        icon: Icons.branding_watermark_outlined,
-        accent: ZSwatch.nikonGold,
+        icon: ZIcons.stamp,
+        accent: zc.accent,
         onTap: () => widget.onOpenWatermark?.call(),
       ),
       _HubAction(
         title: l10n.hubBentoCollageTitle,
         subtitle: l10n.hubBentoCollageSub,
-        icon: Icons.auto_awesome_mosaic_outlined,
-        accent: zc.info,
+        icon: ZIcons.collage,
+        accent: zc.accent,
         onTap: () => widget.onNavigateToGallery?.call(enterCollagePick: true),
       ),
-      _HubAction(
-        title: l10n.hubBentoTransfersTitle,
-        subtitle: active
-            ? l10n.hubBentoTransfersActive(pending)
-            : l10n.hubBentoTransfersIdle,
-        icon: Icons.swap_vert_circle_outlined,
-        accent: active ? zc.danger : zc.textSecondary,
-        progress: active ? dm?.currentTask?.progress : null,
-        badge: active ? '$pending' : null,
-        onTap: () => widget.onOpenTransferCenter?.call(),
-      ),
+      if (!dashboard) transfer,
       _HubAction(
         title: l10n.hubBentoColorImportTitle,
         subtitle: l10n.hubBentoColorImportSub,
-        icon: Icons.color_lens_outlined,
+        icon: ZIcons.grade,
         accent: zc.accent,
         onTap: () => widget.onImportColor?.call(),
       ),
@@ -837,12 +752,13 @@ class ConnectScreenState extends State<ConnectScreen>
         subtitle: liveViewReady
             ? l10n.hubBentoLiveViewSub
             : l10n.hubBentoLiveViewOffline,
-        icon: Icons.videocam_outlined,
+        icon: ZIcons.capture,
         accent: liveViewReady ? zc.success : zc.textSecondary,
         badge: liveViewReady ? 'LIVE' : null,
         dimmed: !liveViewReady,
         onTap: () => widget.onOpenCapture?.call(),
       ),
+      if (dashboard) transfer,
     ];
   }
 
@@ -858,8 +774,7 @@ class ConnectScreenState extends State<ConnectScreen>
       final cameraName = widget.driver.cameraModel.isNotEmpty
           ? widget.driver.cameraModel
           : 'NIKON Z';
-      final isUsb =
-          widget.driver.transportKind == CameraTransportKind.usb;
+      final isUsb = widget.driver.transportKind == CameraTransportKind.usb;
       final modeLabel = isUsb
           ? l10n.connectModeUsb
           : switch (AppSettings.instance.lastLinkMethod) {
@@ -871,10 +786,7 @@ class ConnectScreenState extends State<ConnectScreen>
       final autoTransfer =
           widget.shootAndTransferController?.isEnabled ?? false;
 
-      return ZCard(
-        elevated: true,
-        padding: const EdgeInsets.all(ZSpace.lg),
-        borderRadius: ZRadius.brXl,
+      return ZInstrument(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -901,8 +813,10 @@ class ConnectScreenState extends State<ConnectScreen>
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: zc.accentMuted,
                     borderRadius: ZRadius.brPill,
@@ -912,7 +826,7 @@ class ConnectScreenState extends State<ConnectScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        isUsb ? Icons.usb_rounded : Icons.wifi_rounded,
+                        isUsb ? ZIcons.usb : ZIcons.wifi,
                         size: 14,
                         color: zc.accent,
                       ),
@@ -940,8 +854,7 @@ class ConnectScreenState extends State<ConnectScreen>
               ),
               child: Row(
                 children: [
-                  Icon(Icons.camera_alt_outlined,
-                      size: 18, color: zc.textSecondary),
+                  Icon(ZIcons.camera, size: 18, color: zc.textSecondary),
                   const SizedBox(width: ZSpace.sm),
                   Expanded(
                     child: hasLens
@@ -959,9 +872,12 @@ class ConnectScreenState extends State<ConnectScreen>
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Text('·',
-                                  style: zt.caption
-                                      .copyWith(color: zc.textSecondary)),
+                              Text(
+                                '·',
+                                style: zt.caption.copyWith(
+                                  color: zc.textSecondary,
+                                ),
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 _lensParams.focalLength,
@@ -971,9 +887,12 @@ class ConnectScreenState extends State<ConnectScreen>
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Text('·',
-                                  style: zt.caption
-                                      .copyWith(color: zc.textSecondary)),
+                              Text(
+                                '·',
+                                style: zt.caption.copyWith(
+                                  color: zc.textSecondary,
+                                ),
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 _lensParams.aperture,
@@ -986,9 +905,7 @@ class ConnectScreenState extends State<ConnectScreen>
                           )
                         : Text(
                             '—',
-                            style: zt.caption.copyWith(
-                              color: zc.textSecondary,
-                            ),
+                            style: zt.caption.copyWith(color: zc.textSecondary),
                           ),
                   ),
                   ZStatusPill(
@@ -1002,10 +919,14 @@ class ConnectScreenState extends State<ConnectScreen>
             ),
             const SizedBox(height: ZSpace.md),
             // 边拍边传与快速浏览
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: ZSpace.sm,
+              runSpacing: ZSpace.xs,
               children: [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.sync_alt_rounded,
@@ -1016,8 +937,9 @@ class ConnectScreenState extends State<ConnectScreen>
                     Text(
                       l10n.hubShootAndTransferQuick,
                       style: zt.bodySmall.copyWith(
-                        fontWeight:
-                            autoTransfer ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: autoTransfer
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1035,7 +957,7 @@ class ConnectScreenState extends State<ConnectScreen>
                 ),
                 ZButton(
                   label: l10n.connectBrowsePhotos,
-                  icon: Icons.photo_library_outlined,
+                  icon: ZIcons.gallery,
                   size: ZButtonSize.sm,
                   onTap: () => widget.onNavigateToGallery?.call(),
                 ),
@@ -1067,52 +989,26 @@ class ConnectScreenState extends State<ConnectScreen>
     final hasUsbCamera = detectedUsb.deviceName.isNotEmpty;
     final isCameraWifi = _wifiInfo.connected && _looksLikeCameraWifi(_wifiInfo);
 
-    return ZCard(
-      elevated: true,
-      padding: const EdgeInsets.all(ZSpace.lg),
-      borderRadius: ZRadius.brXl,
+    return ZInstrument(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: ZRadius.brMd,
-                  border: Border.all(color: zc.outline, width: 0.8),
-                ),
-                child: Image.asset(
-                  'assets/icons/zync_logo.png',
-                  errorBuilder: (_, __, ___) => SvgPicture.asset(
-                    'assets/icons/zync_logo.svg',
-                    placeholderBuilder: (_) => Icon(
-                      Icons.camera_alt_outlined,
-                      color: zc.accent,
-                      size: 24,
-                    ),
-                  ),
-                ),
-              ),
+              const ZLensDial(size: 70),
               const SizedBox(width: ZSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.connectMyCamera,
-                      style: zt.title,
-                    ),
+                    Text(l10n.connectMyCamera, style: zt.title),
                     const SizedBox(height: 2),
                     Text(
                       hasUsbCamera
                           ? l10n.connectUsbDetectedHeader
                           : (isCameraWifi
-                              ? l10n.connectWifiReadyHint
-                              : l10n.connectHeroSubtitle),
+                                ? l10n.connectWifiReadyHint
+                                : l10n.connectHeroSubtitle),
                       style: zt.caption.copyWith(
                         color: hasUsbCamera || isCameraWifi
                             ? zc.success
@@ -1127,7 +1023,8 @@ class ConnectScreenState extends State<ConnectScreen>
           const SizedBox(height: ZSpace.lg),
           ZButton(
             label: EngineL10n.linkGoConnect(L10n.current.localeName),
-            icon: Icons.login_rounded,
+            icon: ZIcons.connect,
+            variant: ZButtonVariant.glassProminent,
             size: ZButtonSize.lg,
             expanded: true,
             onTap: _openLinkCamera,
@@ -1148,47 +1045,41 @@ class ConnectScreenState extends State<ConnectScreen>
   // ==========================================
   // 2. 2×2 Bento 核心功能直达磁贴网格
   // ==========================================
-  Widget _buildBentoActionGrid(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 平板右侧/整行 >=560 放 3 列；真实平板扣掉左侧导航后右栏约 600dp，
-        // 阈值定在 640 会让磁贴掉回 2 列并被拉成大方块。
-        final columns = constraints.maxWidth >= 560 ? 3 : 2;
-        return AnimatedBuilder(
-          animation:
-              widget.downloadManager ?? Listenable.merge(const <Listenable>[]),
-          builder: (ctx, _) {
-            final actions = _hubActions(ctx);
-            return GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: columns,
-              crossAxisSpacing: ZSpace.md,
-              mainAxisSpacing: ZSpace.md,
-              childAspectRatio: columns == 3 ? 1.55 : 1.35,
-              children: [
-                for (final action in actions)
-                  ZBentoCard(
-                    title: action.title,
-                    subtitle: action.subtitle,
-                    icon: action.icon,
-                    accentColor: action.accent,
-                    progress: action.progress,
-                    badgeText: action.badge,
-                    dimmed: action.dimmed,
-                    onTap: action.onTap,
+  Widget _buildCompactActions(BuildContext context) => AnimatedBuilder(
+    animation: widget.downloadManager ?? Listenable.merge(const []),
+    builder: (context, _) {
+      final actions = _hubActions(context);
+      return Column(
+        children: [
+          for (var index = 0; index < actions.length; index += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: ZSpace.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _buildWideActionCard(
+                      context,
+                      actions[index],
+                      compact: true,
+                    ),
                   ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+                  const SizedBox(width: ZSpace.sm),
+                  Expanded(
+                    child: _buildWideActionCard(
+                      context,
+                      actions[index + 1],
+                      compact: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
 
-  // ==========================================
-  // 3. 底部最近影像直览流 (最近已导出 / 快速送修)
-  // ==========================================
   Widget _buildRecentPhotosStrip(
     BuildContext context, {
     double thumbSize = 104,
@@ -1234,9 +1125,11 @@ class ConnectScreenState extends State<ConnectScreen>
               children: [
                 Icon(Icons.photo_outlined, size: 20, color: zc.textTertiary),
                 const SizedBox(width: ZSpace.sm),
-                Text(
-                  l10n.hubRecentPhotosEmpty,
-                  style: zt.bodySmall.copyWith(color: zc.textTertiary),
+                Flexible(
+                  child: Text(
+                    l10n.hubRecentPhotosEmpty,
+                    style: zt.bodySmall.copyWith(color: zc.textTertiary),
+                  ),
                 ),
               ],
             ),
@@ -1253,8 +1146,9 @@ class ConnectScreenState extends State<ConnectScreen>
                 return GestureDetector(
                   onTap: () async {
                     try {
-                      final file =
-                          await ExportHistoryManager().ensureLocalFile(item);
+                      final file = await ExportHistoryManager().ensureLocalFile(
+                        item,
+                      );
                       final bytes = await file.readAsBytes();
                       final meta = await ExifHelper.parseBytes(bytes);
                       widget.onOpenWatermark?.call(
@@ -1409,15 +1303,16 @@ class ConnectScreenState extends State<ConnectScreen>
               final status = await CameraNativeBridge.getBleStatus();
               if (ctx.mounted) {
                 setSheetState(() {
-                  bleConnectedName =
-                      status['status'] == 'connected'
-                          ? (status['deviceName'] as String? ?? 'Nikon BLE')
-                          : '';
+                  bleConnectedName = status['status'] == 'connected'
+                      ? (status['deviceName'] as String? ?? 'Nikon BLE')
+                      : '';
                 });
               }
             }
 
-            if (bleConnectedName.isEmpty && !isScanningBle && bleDevices.isEmpty) {
+            if (bleConnectedName.isEmpty &&
+                !isScanningBle &&
+                bleDevices.isEmpty) {
               refreshBleStatus();
             }
 
@@ -1538,18 +1433,20 @@ class ConnectScreenState extends State<ConnectScreen>
                                   final loc =
                                       await ExifHelper.fetchPhoneLocation();
                                   if (loc != null) {
-                                    latController.text =
-                                        loc.latitude.toStringAsFixed(6);
-                                    lonController.text =
-                                        loc.longitude.toStringAsFixed(6);
-                                    altController.text =
-                                        loc.altitude.round().toString();
+                                    latController.text = loc.latitude
+                                        .toStringAsFixed(6);
+                                    lonController.text = loc.longitude
+                                        .toStringAsFixed(6);
+                                    altController.text = loc.altitude
+                                        .round()
+                                        .toString();
                                     setSheetState(() {});
                                   } else if (ctx.mounted) {
                                     showZToast(
                                       ctx,
                                       EngineL10n.gpsFetchFailedToast(
-                                          l10n.localeName),
+                                        l10n.localeName,
+                                      ),
                                       tone: ZStatusTone.warning,
                                     );
                                   }
@@ -1561,7 +1458,8 @@ class ConnectScreenState extends State<ConnectScreen>
                                 ),
                                 label: Text(
                                   EngineL10n.gpsFetchPhoneButton(
-                                      l10n.localeName),
+                                    l10n.localeName,
+                                  ),
                                   style: zt.caption.copyWith(
                                     color: zc.accent,
                                     fontWeight: FontWeight.bold,
@@ -1599,7 +1497,8 @@ class ConnectScreenState extends State<ConnectScreen>
                                     bleConnectedName.isNotEmpty
                                         ? '${EngineL10n.gpsConnectedBleCamera(l10n.localeName)}: $bleConnectedName'
                                         : EngineL10n.gpsOptionalBleHint(
-                                            l10n.localeName),
+                                            l10n.localeName,
+                                          ),
                                     style: zt.caption.copyWith(
                                       color: bleConnectedName.isNotEmpty
                                           ? zc.success
@@ -1615,16 +1514,15 @@ class ConnectScreenState extends State<ConnectScreen>
                                       ? null
                                       : () async {
                                           setSheetState(
-                                              () => isScanningBle = true);
-                                          await CameraNativeBridge
-                                              .startBleScan();
+                                            () => isScanningBle = true,
+                                          );
+                                          await CameraNativeBridge.startBleScan();
                                           await Future<void>.delayed(
                                             const Duration(milliseconds: 1200),
                                           );
-                                          final found = await CameraNativeBridge
-                                              .getScannedBleDevices();
-                                          await CameraNativeBridge
-                                              .stopBleScan();
+                                          final found =
+                                              await CameraNativeBridge.getScannedBleDevices();
+                                          await CameraNativeBridge.stopBleScan();
                                           if (ctx.mounted) {
                                             setSheetState(() {
                                               bleDevices = found;
@@ -1635,9 +1533,11 @@ class ConnectScreenState extends State<ConnectScreen>
                                   child: Text(
                                     isScanningBle
                                         ? EngineL10n.gpsScanningBle(
-                                            l10n.localeName)
+                                            l10n.localeName,
+                                          )
                                         : EngineL10n.gpsScanBle(
-                                            l10n.localeName),
+                                            l10n.localeName,
+                                          ),
                                     style: zt.caption.copyWith(
                                       color: zc.accent,
                                       fontWeight: FontWeight.bold,
@@ -1658,8 +1558,10 @@ class ConnectScreenState extends State<ConnectScreen>
                                         style: const TextStyle(fontSize: 11),
                                       ),
                                       onPressed: () async {
-                                        final res = await CameraNativeBridge
-                                            .connectBleDevice(d.address);
+                                        final res =
+                                            await CameraNativeBridge.connectBleDevice(
+                                              d.address,
+                                            );
                                         if (ctx.mounted &&
                                             res['status'] == 'connected') {
                                           setSheetState(() {
@@ -1693,7 +1595,8 @@ class ConnectScreenState extends State<ConnectScreen>
                           Expanded(
                             child: ZButton(
                               label: EngineL10n.gpsSaveAndSyncButton(
-                                  l10n.localeName),
+                                l10n.localeName,
+                              ),
                               icon: Icons.check_circle_outline,
                               expanded: true,
                               onTap: () async {
@@ -1706,8 +1609,10 @@ class ConnectScreenState extends State<ConnectScreen>
                                   isLatitude: false,
                                 );
                                 final alt =
-                                    double.tryParse(altController.text.trim()) ??
-                                        0.0;
+                                    double.tryParse(
+                                      altController.text.trim(),
+                                    ) ??
+                                    0.0;
                                 if (lat == null ||
                                     lon == null ||
                                     lat < -90 ||
@@ -1717,7 +1622,8 @@ class ConnectScreenState extends State<ConnectScreen>
                                   showZToast(
                                     ctx,
                                     EngineL10n.gpsInvalidRangeToast(
-                                        l10n.localeName),
+                                      l10n.localeName,
+                                    ),
                                     tone: ZStatusTone.warning,
                                   );
                                   return;
@@ -1728,18 +1634,20 @@ class ConnectScreenState extends State<ConnectScreen>
 
                                 final geoPayload =
                                     NikonBleLss.buildLocationPayload(
-                                  latitude: lat,
-                                  longitude: lon,
-                                  altitudeMeters: alt,
-                                );
+                                      latitude: lat,
+                                      longitude: lon,
+                                      altitudeMeters: alt,
+                                    );
                                 final timePayload =
                                     NikonBleLss.buildCurrentTimePayload();
-                                final bleWritten = await CameraNativeBridge
-                                    .sendBleLocationPayload(
-                                  geoPayload,
-                                  timePayload: timePayload,
+                                final bleWritten =
+                                    await CameraNativeBridge.sendBleLocationPayload(
+                                      geoPayload,
+                                      timePayload: timePayload,
+                                    );
+                                _addLog(
+                                  '【拍摄经纬度】已设为 ${NikonBleLss.formatCoordinatesDms(lat, lon)} (${alt.round()}m)，41B 0x2007 负载已生成 (bleWritten=$bleWritten)',
                                 );
-                                _addLog('【拍摄经纬度】已设为 ${NikonBleLss.formatCoordinatesDms(lat, lon)} (${alt.round()}m)，41B 0x2007 负载已生成 (bleWritten=$bleWritten)');
                                 if (mounted) setState(() {});
                                 if (ctx.mounted) {
                                   Navigator.pop(ctx);
@@ -1747,7 +1655,8 @@ class ConnectScreenState extends State<ConnectScreen>
                                     context,
                                     bleWritten
                                         ? EngineL10n.gpsInjectedSuccessToast(
-                                            l10n.localeName)
+                                            l10n.localeName,
+                                          )
                                         : '${EngineL10n.gpsSavedSuccessPrefix(l10n.localeName)}: ${NikonBleLss.formatCoordinatesDms(lat, lon)}',
                                     tone: ZStatusTone.success,
                                   );
@@ -1768,4 +1677,3 @@ class ConnectScreenState extends State<ConnectScreen>
     );
   }
 }
-

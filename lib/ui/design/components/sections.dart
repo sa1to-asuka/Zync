@@ -1,10 +1,25 @@
 import 'package:flutter/material.dart';
+
+import '../icons.dart';
 import '../palette.dart';
 import '../tokens.dart';
 import 'buttons.dart';
 
 /// 手机悬浮胶囊底栏预留安全高度（窄屏列表底部避免被胶囊栏遮挡）。
 const double kZFloatingNavClearance = 88.0;
+
+/// Clearance for page controls that share the lower edge with the main dock.
+class ZDockInsets extends InheritedWidget {
+  const ZDockInsets({super.key, required this.bottom, required super.child});
+
+  final double bottom;
+
+  static double bottomOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ZDockInsets>()?.bottom ?? 0;
+
+  @override
+  bool updateShouldNotify(ZDockInsets oldWidget) => bottom != oldWidget.bottom;
+}
 
 /// Zync 2.0 统一页面容器骨架。
 class ZPageScaffold extends StatelessWidget {
@@ -34,7 +49,6 @@ class ZPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final zc = context.zc;
-    final zt = context.zt;
 
     Widget content = body;
     if (maxContentWidth != null) {
@@ -56,7 +70,8 @@ class ZPageScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: zc.bg,
-      appBar: (title != null ||
+      appBar:
+          (title != null ||
               titleWidget != null ||
               actions != null ||
               leading != null)
@@ -65,8 +80,7 @@ class ZPageScaffold extends StatelessWidget {
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               leading: leading,
-              title: titleWidget ??
-                  (title != null ? Text(title!, style: zt.headline) : null),
+              title: titleWidget ?? (title != null ? Text(title!) : null),
               actions: actions,
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(1),
@@ -109,7 +123,7 @@ class ZCard extends StatelessWidget {
     final bg = selected
         ? zc.accentContainer
         : (elevated ? zc.surfaceHigh : zc.surface);
-    final borderColor = selected ? zc.accent : zc.outline;
+    final borderColor = selected ? zc.accent : zc.outlineVariant;
 
     Widget card = AnimatedContainer(
       duration: ZMotion.of(context, ZMotion.short),
@@ -119,21 +133,14 @@ class ZCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
-        border: Border.all(
-          color: borderColor,
-          width: selected ? 1.4 : 0.8,
-        ),
+        border: Border.all(color: borderColor, width: selected ? 1.3 : 0.85),
         boxShadow: zc.cardShadow,
       ),
       child: child,
     );
 
     if (onTap != null) {
-      card = ZPressable(
-        onTap: onTap,
-        borderRadius: radius,
-        child: card,
-      );
+      card = ZPressable(onTap: onTap, borderRadius: radius, child: card);
     }
 
     return card;
@@ -247,6 +254,7 @@ class ZTile extends StatelessWidget {
   final bool isDanger;
   final VoidCallback? onTap;
   final bool showDivider;
+  final bool selected;
 
   const ZTile({
     super.key,
@@ -262,6 +270,7 @@ class ZTile extends StatelessWidget {
     this.isDanger = false,
     this.onTap,
     this.showDivider = false,
+    this.selected = false,
   });
 
   @override
@@ -273,13 +282,16 @@ class ZTile extends StatelessWidget {
     final iconColor = leadingColor ?? (isDanger ? zc.danger : zc.accent);
 
     return Material(
-      color: Colors.transparent,
+      color: selected ? zc.accentContainer : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: ZSpace.lg,
-            vertical: 10,
+            vertical: 6,
+          ),
+          constraints: BoxConstraints(
+            minHeight: subtitle?.isNotEmpty == true ? 72 : 60,
           ),
           decoration: showDivider
               ? BoxDecoration(
@@ -295,14 +307,14 @@ class ZTile extends StatelessWidget {
                 const SizedBox(width: ZSpace.md),
               ] else if (effectiveIcon != null) ...[
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: 36,
+                  height: 36,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isDanger
                         ? zc.danger.withAlpha(28)
-                        : zc.surfaceHigh,
-                    borderRadius: ZRadius.brSm,
+                        : iconColor.withAlpha(24),
+                    borderRadius: ZRadius.brMd,
                   ),
                   child: Icon(effectiveIcon, size: 17, color: iconColor),
                 ),
@@ -351,11 +363,7 @@ class ZTile extends StatelessWidget {
               ],
               if (isLink) ...[
                 const SizedBox(width: ZSpace.xs),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: zc.textTertiary,
-                ),
+                Icon(ZIcons.chevronRight, size: 16, color: zc.textTertiary),
               ],
             ],
           ),

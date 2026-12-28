@@ -166,6 +166,24 @@ abstract class AppLocalizations {
   /// **'Press back again to exit Zync'**
   String get exitConfirmHint;
 
+  /// No description provided for @workspaceCollapseTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse tools'**
+  String get workspaceCollapseTools;
+
+  /// No description provided for @workspaceExpandTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand tools'**
+  String get workspaceExpandTools;
+
+  /// No description provided for @galleryInspectorPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a photo to preview'**
+  String get galleryInspectorPrompt;
+
   /// No description provided for @sidebarCollapse.
   ///
   /// In en, this message translates to:
@@ -4014,6 +4032,12 @@ abstract class AppLocalizations {
   /// **'Preferences'**
   String get settingsGroupPreferences;
 
+  /// No description provided for @settingsGroupCameraTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera and Transfer'**
+  String get settingsGroupCameraTransfer;
+
   /// No description provided for @settingsGroupSystem.
   ///
   /// In en, this message translates to:
@@ -4493,6 +4517,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Core Projects & Protocol References'**
   String get settingsCreditsCoreGroup;
+
+  /// No description provided for @settingsCreditsDesignGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Design references'**
+  String get settingsCreditsDesignGroup;
 
   /// No description provided for @settingsCreditsRuntimeGroup.
   ///
@@ -5015,6 +5045,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose Template'**
   String get wmTabletPureGradeAction;
+
+  /// No description provided for @navColorShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get navColorShort;
+
+  /// No description provided for @navStudioShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get navStudioShort;
 
   /// No description provided for @navPictureControl.
   ///
@@ -8613,6 +8655,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Zync transfer complete'**
   String get transferCompleteTitle;
+
+  /// No description provided for @settingsAppearanceGlassSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Materials & Motion'**
+  String get settingsAppearanceGlassSection;
+
+  /// No description provided for @settingsLiquidGlassTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid Glass Effects'**
+  String get settingsLiquidGlassTitle;
+
+  /// No description provided for @settingsLiquidGlassSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Use frosted translucent glass for floating bars and sheets. Turn off for higher frame rates on older devices.'**
+  String get settingsLiquidGlassSub;
+
+  /// No description provided for @settingsReduceMotionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Motion'**
+  String get settingsReduceMotionTitle;
+
+  /// No description provided for @settingsReduceMotionSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce transitions and decorative animation while keeping essential state feedback.'**
+  String get settingsReduceMotionSub;
+
+  /// No description provided for @settingsSplashAnimationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch Animation'**
+  String get settingsSplashAnimationTitle;
+
+  /// No description provided for @settingsSplashEveryLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'Every launch'**
+  String get settingsSplashEveryLaunch;
+
+  /// No description provided for @settingsSplashDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Once a day'**
+  String get settingsSplashDaily;
+
+  /// No description provided for @settingsSplashOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsSplashOff;
+
+  /// No description provided for @galleryToggleLandscape.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle landscape'**
+  String get galleryToggleLandscape;
+
+  /// No description provided for @galleryShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share the photo'**
+  String get galleryShareFailed;
+
+  /// No description provided for @galleryFavoritePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get galleryFavoritePhoto;
+
+  /// No description provided for @galleryUnfavoritePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get galleryUnfavoritePhoto;
 }
 
 class _AppLocalizationsDelegate

@@ -16,10 +16,10 @@
 
 Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
-Zync 3.6.0 upgrades SpektraFilm with three-layer grain, four diffusion filters with separate lens and enlarger strengths, print exposure, paper glare, and scan sharpening (reversal stocks default to direct film scanning), fixes photo EXIF and Nikon MP4/MOV video capture-date/timezone detection across camera and exported galleries, and refines transfer queue feedback and thumbnail stability.
+Zync 4.0.0 refreshes the phone and tablet interfaces with a shared glass-inspired darkroom design, updated editor and viewer controls, and a persistent appearance setting for the glass effect.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `3.6.0+32`
+- Version: `4.0.0+33`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -252,20 +252,20 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-3.6.0.apk
-Zync-release-3.6.0-arm64-v8a.apk
-Zync-release-3.6.0-armeabi-v7a.apk
-Zync-release-3.6.0.apk.sha256
-Zync-release-3.6.0-arm64-v8a.apk.sha256
-Zync-release-3.6.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.0.apk
+Zync-release-4.0.0-arm64-v8a.apk
+Zync-release-4.0.0-armeabi-v7a.apk
+Zync-release-4.0.0.apk.sha256
+Zync-release-4.0.0-arm64-v8a.apk.sha256
+Zync-release-4.0.0-armeabi-v7a.apk.sha256
 ```
 
 Each checksum file uses the matching APK filename:
 
 ```text
-<sha256>  Zync-release-3.6.0.apk
-<sha256>  Zync-release-3.6.0-arm64-v8a.apk
-<sha256>  Zync-release-3.6.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.0.apk
+<sha256>  Zync-release-4.0.0-arm64-v8a.apk
+<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.
@@ -390,6 +390,15 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material motion transitions (FadeThrough / SharedAxis) | BSD-3-Clause |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | On-device neural network inference runtime for Android (XNNPACK) | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | Offline 468-point 3D face mesh detection driving portrait retouch & sculpt | Apache-2.0 |
+
+### Design references
+
+The Zync 4.0.0 interface draws on these published design guidelines.
+
+- [Apple HIG — Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · Liquid Glass and visual separation between content and controls
+- [Apple HIG — Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) · Centered floating phone tabs above scrolling content
+- [Apple HIG — Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo) · Right-side vertical tablet navigation and dedicated control space
+- [Android Developers — Canonical layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts) · Adaptive gallery list-detail and editor supporting panes
 
 The same acknowledgement data is available in the app under **Settings → About Zync → Project & Licenses → Open-source Acknowledgements**. Projects without a declared license are listed for transparency and are not described as open source.
 

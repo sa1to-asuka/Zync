@@ -99,7 +99,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         return;
       }
       final saved = await VideoProjectStore.load(widget.path);
-      final savedUsable = saved != null &&
+      final savedUsable =
+          saved != null &&
           saved.clips.isNotEmpty &&
           saved.clips.every((clip) => File(clip.path).existsSync());
       final project = savedUsable
@@ -135,8 +136,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _proxySkipCompleter!.future.then((_) => null),
       ]);
       _proxySkipCompleter = null;
-      final playbackPath =
-          proxy?.path.isNotEmpty == true ? proxy!.path : widget.path;
+      final playbackPath = proxy?.path.isNotEmpty == true
+          ? proxy!.path
+          : widget.path;
       _proxyPath = playbackPath;
       final player = VideoPlayerController.file(File(playbackPath));
       await player.initialize();
@@ -244,8 +246,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void _updateProject(VideoProject next, {bool affectsPreview = true}) {
     if (mounted) {
       setState(() {
-        _project =
-            next.copyWith(modifiedAtMs: DateTime.now().millisecondsSinceEpoch);
+        _project = next.copyWith(
+          modifiedAtMs: DateTime.now().millisecondsSinceEpoch,
+        );
         if (affectsPreview && _gradedPlayer != null) {
           _gradedPreviewStale = true;
         }
@@ -300,11 +303,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final info = await VideoEditorBridge.importAsset(path);
     if (!mounted) return;
     if (info == null || info.durationUs <= 0) {
-      showZToast(
-        context,
-        context.l10n.videoUnsupportedCodec,
-        isError: true,
-      );
+      showZToast(context, context.l10n.videoUnsupportedCodec, isError: true);
       return;
     }
     final project = _project;
@@ -318,8 +317,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       assetDurationUs: info.durationUs,
     );
     _snapshotProject();
-    final next =
-        project.copyWith(clips: [...project.clips, clip]).normalizeTimeline();
+    final next = project
+        .copyWith(clips: [...project.clips, clip])
+        .normalizeTimeline();
     _updateProject(next);
     setState(() => _selectedClip = next.clips.length - 1);
     unawaited(_loadFrameStrip(force: true));
@@ -387,11 +387,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       graded.dispose();
       if (mounted) {
         setState(() => _buildingGradedPreview = false);
-        showZToast(
-          context,
-          '${l10n.videoProxyFailedToast}\n$e',
-          isError: true,
-        );
+        showZToast(context, '${l10n.videoProxyFailedToast}\n$e', isError: true);
       }
       return;
     }
@@ -409,11 +405,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _gradedPreviewStale = false;
       _buildingGradedPreview = false;
     });
-    showZToast(
-      context,
-      l10n.videoProxyReadyToast,
-      tone: ZStatusTone.success,
-    );
+    showZToast(context, l10n.videoProxyReadyToast, tone: ZStatusTone.success);
   }
 
   void _toggleGradedPreview() {
@@ -445,19 +437,18 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (!mounted) return;
     if (result == null) {
       setState(() => _exporting = false);
-      showZToast(
-        context,
-        l10n.videoExportFailedToast,
-        isError: true,
-      );
+      showZToast(context, l10n.videoExportFailedToast, isError: true);
       return;
     }
     final name = 'Zync_${DateTime.now().millisecondsSinceEpoch}.mp4';
     unawaited(VideoProjectStore.save(widget.path, project));
     _initialProject = project;
     _hadSavedProject = true;
-    final uri = await CameraNativeBridge.saveMediaToGallery(result.path, name,
-        subDir: AppSettings.instance.exportFolder);
+    final uri = await CameraNativeBridge.saveMediaToGallery(
+      result.path,
+      name,
+      subDir: AppSettings.instance.exportFolder,
+    );
     if (!mounted) return;
     setState(() => _exporting = false);
     final saveFailed = uri == null || uri.isEmpty;
@@ -486,8 +477,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         backgroundColor: zc.bg,
         appBar: AppBar(
           backgroundColor: zc.surface,
-          title: Text(widget.fileName,
-              maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: Text(
+            widget.fileName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
             IconButton(
               tooltip: l10n.commonUndo,
@@ -499,7 +493,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               onPressed: _redoStack.isEmpty ? null : _redo,
               icon: const Icon(Icons.redo),
             ),
-            if (isAdaptiveWide(context)) ...[
+            if (isAdaptiveTwoPane(context)) ...[
               IconButton(
                 tooltip: l10n.videoGeneratePreviewTooltip,
                 onPressed: _loading || _buildingGradedPreview
@@ -509,7 +503,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.auto_awesome_outlined),
               ),
               IconButton(
@@ -519,7 +514,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.file_upload_outlined),
               ),
             ] else
@@ -547,12 +543,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         body: SafeArea(
           child: Padding(
             padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom),
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
             child: _loading
                 ? _buildLoading(l10n)
                 : _error != null
-                    ? _buildError(zc)
-                    : _buildEditorBody(),
+                ? _buildError(zc)
+                : _buildEditorBody(),
           ),
         ),
       ),
@@ -629,14 +626,18 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _buildEditorBody() {
-    if (!isAdaptiveWide(context)) {
+    if (!isAdaptiveTwoPane(context)) {
       return Column(
         children: [
           _buildPreview(),
           _buildScrubber(),
           _buildTimeline(),
-          _buildTabs(),
-          Expanded(child: _buildPanel()),
+          Expanded(
+            child: ZWorkspaceInspector(
+              toolbar: _buildTabs(),
+              body: _buildPanel(),
+            ),
+          ),
         ],
       );
     }
@@ -656,11 +657,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         const VerticalDivider(width: 1),
         SizedBox(
           width: adaptiveSidePanelWidth(width),
-          child: Column(
-            children: [
-              _buildTabs(),
-              Expanded(child: _buildPanel()),
-            ],
+          child: ZWorkspaceInspector(
+            toolbar: _buildTabs(),
+            body: _buildPanel(),
           ),
         ),
       ],
@@ -674,28 +673,28 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _buildLoading(AppLocalizations l10n) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 14),
-            Text(l10n.videoGeneratingProxyOverlay),
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: _skipProxy,
-              icon: const Icon(Icons.fast_forward, size: 16),
-              label: Text(l10n.videoSkipProxyUseOriginal),
-            ),
-          ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 14),
+        Text(l10n.videoGeneratingProxyOverlay),
+        const SizedBox(height: 6),
+        TextButton.icon(
+          onPressed: _skipProxy,
+          icon: const Icon(Icons.fast_forward, size: 16),
+          label: Text(l10n.videoSkipProxyUseOriginal),
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _buildError(ZyncPalette zc) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(_error!, style: TextStyle(color: zc.danger)),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(_error!, style: TextStyle(color: zc.danger)),
+    ),
+  );
 
   Widget _buildPreview({bool fill = false}) {
     final player = _player;
@@ -716,8 +715,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               maxHeight: MediaQuery.sizeOf(context).height < 700 ? 220 : 300,
             ),
       child: AspectRatio(
-        aspectRatio:
-            player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
+        aspectRatio: player.value.aspectRatio == 0
+            ? 16 / 9
+            : player.value.aspectRatio,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -751,23 +751,25 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         backgroundColor: dark.bg.withValues(alpha: 0.64),
                         foregroundColor: dark.textPrimary,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                       ),
                       onPressed: _toggleGradedPreview,
                       icon: Icon(
                         _gradedPreviewStale
                             ? Icons.warning_amber
                             : (_showingGradedPreview
-                                ? Icons.compare
-                                : Icons.movie_filter_outlined),
+                                  ? Icons.compare
+                                  : Icons.movie_filter_outlined),
                         size: 14,
                       ),
                       label: Text(
                         _gradedPreviewStale
                             ? l10n.videoBadgePreviewStale
                             : (_showingGradedPreview
-                                ? l10n.videoToggleGradedPreview
-                                : l10n.videoToggleOriginalPreview),
+                                  ? l10n.videoToggleGradedPreview
+                                  : l10n.videoToggleOriginalPreview),
                         style: const TextStyle(fontSize: 11),
                       ),
                     ),
@@ -780,10 +782,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       foregroundColor: dark.textPrimary,
                     ),
                     onPressed: () => setState(
-                        () => _fullscreenPreview = !_fullscreenPreview),
-                    icon: Icon(_fullscreenPreview
-                        ? Icons.fullscreen_exit
-                        : Icons.fullscreen),
+                      () => _fullscreenPreview = !_fullscreenPreview,
+                    ),
+                    icon: Icon(
+                      _fullscreenPreview
+                          ? Icons.fullscreen_exit
+                          : Icons.fullscreen,
+                    ),
                   ),
                 ],
               ),
@@ -803,9 +808,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       }
                       setState(() {});
                     },
-                    icon: Icon(player.value.isPlaying
-                        ? Icons.pause
-                        : Icons.play_arrow),
+                    icon: Icon(
+                      player.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                    ),
                   ),
                 ],
               ),
@@ -897,7 +902,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _buildTabs() {
-    final zc = context.zc;
     final l10n = context.l10n;
     final labels = [
       l10n.videoTabTrim,
@@ -909,60 +913,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     ];
     const icons = [
       Icons.content_cut,
-      Icons.tune,
-      Icons.filter_vintage,
+      ZIcons.grade,
+      ZIcons.film,
       Icons.volume_up_outlined,
       Icons.monitor_heart_outlined,
-      Icons.file_upload_outlined,
+      ZIcons.export,
     ];
-    return SizedBox(
-      height: 48,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < labels.length; i++)
-              SizedBox(
-                width: 72,
-                child: InkWell(
-                  onTap: () => setState(() => _tab = i),
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: _tab == i ? zc.accent : ZSwatch.transparent,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          icons[i],
-                          size: 16,
-                          color: _tab == i ? zc.accent : zc.textSecondary,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          labels[i],
-                          style: TextStyle(
-                            fontSize: 11,
-                            color:
-                                _tab == i ? zc.textPrimary : zc.textSecondary,
-                            fontWeight:
-                                _tab == i ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    return ZToolRail<int>(
+      items: [
+        for (var i = 0; i < labels.length; i++)
+          ZToolItem(id: i, icon: icons[i], label: labels[i]),
+      ],
+      selected: _tab,
+      onSelect: (index) => setState(() => _tab = index),
     );
   }
 
@@ -1043,8 +1006,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 tooltip: l10n.videoMoveClipLater,
                 onPressed:
                     clipIndex >= 0 && clipIndex < project.clips.length - 1
-                        ? () => _moveClip(1)
-                        : null,
+                    ? () => _moveClip(1)
+                    : null,
                 icon: const Icon(Icons.arrow_forward),
               ),
               const Spacer(),
@@ -1064,11 +1027,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             min: 0,
             max: maxUs.toDouble().clamp(1, double.infinity),
             onChangeEnd: (_) => unawaited(_loadFrameStrip(force: true)),
-            onChanged: (v) => _updateClip(clip.copyWith(
-                sourceInUs: v.start.round(), sourceOutUs: v.end.round())),
+            onChanged: (v) => _updateClip(
+              clip.copyWith(
+                sourceInUs: v.start.round(),
+                sourceOutUs: v.end.round(),
+              ),
+            ),
           ),
           Text(
-              '${(start / 1000000).toStringAsFixed(1)}s — ${(end / 1000000).toStringAsFixed(1)}s'),
+            '${(start / 1000000).toStringAsFixed(1)}s — ${(end / 1000000).toStringAsFixed(1)}s',
+          ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -1102,16 +1070,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       ? 0
                       : (_player!.value.position.inMicroseconds);
                   _snapshotProject();
-                  _updateProject(_project!.copyWith(
-                    chapters: [
-                      ..._project!.chapters,
-                      ChapterMarker(
-                        timeUs: time,
-                        title: l10n.videoChapterDefaultTitle(
-                            _project!.chapters.length + 1),
-                      )
-                    ],
-                  ));
+                  _updateProject(
+                    _project!.copyWith(
+                      chapters: [
+                        ..._project!.chapters,
+                        ChapterMarker(
+                          timeUs: time,
+                          title: l10n.videoChapterDefaultTitle(
+                            _project!.chapters.length + 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
                 },
                 icon: const Icon(Icons.flag_outlined, size: 16),
                 label: Text(l10n.videoAddChapterButton),
@@ -1135,9 +1106,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 for (var i = 0; i < project.chapters.length; i++)
                   InputChip(
                     label: Text(
-                        '${project.chapters[i].title} · ${_formatDuration(project.chapters[i].timeUs ~/ 1000)}'),
+                      '${project.chapters[i].title} · ${_formatDuration(project.chapters[i].timeUs ~/ 1000)}',
+                    ),
                     onPressed: () => _player?.seekTo(
-                        Duration(microseconds: project.chapters[i].timeUs)),
+                      Duration(microseconds: project.chapters[i].timeUs),
+                    ),
                     onDeleted: () {
                       _snapshotProject();
                       final chapters = [...project.chapters]..removeAt(i);
@@ -1154,8 +1127,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// 用当前播放帧给预设面板做缩略图采样；失败时传 null，面板显示占位图。
   Future<GradeSample?> _sampleCurrentFrame() async {
-    final path =
-        _showingGradedPreview ? _gradedPlayerPath : (_proxyPath ?? widget.path);
+    final path = _showingGradedPreview
+        ? _gradedPlayerPath
+        : (_proxyPath ?? widget.path);
     if (path == null || path.isEmpty) return null;
     final position = _player?.value.position ?? Duration.zero;
     final key = '$path|${position.inSeconds}';
@@ -1166,8 +1140,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         timeUs: position.inMicroseconds,
         maxEdge: 96,
       );
-      final sample =
-          bytes == null ? null : await sampleGradePixelsFromJpeg(bytes);
+      final sample = bytes == null
+          ? null
+          : await sampleGradePixelsFromJpeg(bytes);
       _frameSampleKey = key;
       _frameSample = sample;
       return sample;
@@ -1217,76 +1192,96 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             onChanged: (value) => setState(() => _editingGlobalGrade = value),
           ),
           _slider(
-              l10n.adjExposure,
-              base.exposure,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(exposure: v)))),
+            l10n.adjExposure,
+            base.exposure,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(exposure: v)),
+            ),
+          ),
           _slider(
-              l10n.adjContrast,
-              base.contrast,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(contrast: v)))),
+            l10n.adjContrast,
+            base.contrast,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(contrast: v)),
+            ),
+          ),
           _slider(
-              l10n.adjSaturation,
-              base.saturation,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(saturation: v)))),
+            l10n.adjSaturation,
+            base.saturation,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(saturation: v)),
+            ),
+          ),
           _slider(
-              l10n.adjTemperature,
-              base.temperature,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(temperature: v)))),
+            l10n.adjTemperature,
+            base.temperature,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(temperature: v)),
+            ),
+          ),
           _slider(
-              l10n.adjTint,
-              base.tint,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(tint: v)))),
+            l10n.adjTint,
+            base.tint,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(tint: v)),
+            ),
+          ),
           const Divider(height: 18),
           _slider(
-              l10n.adjHighlights,
-              base.highlights,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(highlights: v)))),
+            l10n.adjHighlights,
+            base.highlights,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(highlights: v)),
+            ),
+          ),
           _slider(
-              l10n.adjShadows,
-              base.shadows,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(shadows: v)))),
+            l10n.adjShadows,
+            base.shadows,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(shadows: v)),
+            ),
+          ),
           _slider(
-              l10n.adjWhites,
-              base.whites,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(whites: v)))),
+            l10n.adjWhites,
+            base.whites,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(whites: v)),
+            ),
+          ),
           _slider(
-              l10n.adjBlacks,
-              base.blacks,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(blacks: v)))),
+            l10n.adjBlacks,
+            base.blacks,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(blacks: v)),
+            ),
+          ),
           _slider(
-              l10n.adjVibrance,
-              base.vibrance,
-              -100,
-              100,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(base: base.copyWith(vibrance: v)))),
+            l10n.adjVibrance,
+            base.vibrance,
+            -100,
+            100,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(base: base.copyWith(vibrance: v)),
+            ),
+          ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 6),
@@ -1296,42 +1291,57 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             ),
             children: [
               _slider(
-                  l10n.adjTexture,
-                  base.texture,
-                  -100,
-                  100,
-                  (v) => _updateCurrentGrade(
-                      grade.copyWith(base: base.copyWith(texture: v)))),
+                l10n.adjTexture,
+                base.texture,
+                -100,
+                100,
+                (v) => _updateCurrentGrade(
+                  grade.copyWith(base: base.copyWith(texture: v)),
+                ),
+              ),
               _slider(
-                  l10n.adjClarity,
-                  base.clarity,
-                  -100,
-                  100,
-                  (v) => _updateCurrentGrade(
-                      grade.copyWith(base: base.copyWith(clarity: v)))),
+                l10n.adjClarity,
+                base.clarity,
+                -100,
+                100,
+                (v) => _updateCurrentGrade(
+                  grade.copyWith(base: base.copyWith(clarity: v)),
+                ),
+              ),
               _slider(
-                  l10n.adjDehaze,
-                  base.dehaze,
-                  -100,
-                  100,
-                  (v) => _updateCurrentGrade(
-                      grade.copyWith(base: base.copyWith(dehaze: v)))),
+                l10n.adjDehaze,
+                base.dehaze,
+                -100,
+                100,
+                (v) => _updateCurrentGrade(
+                  grade.copyWith(base: base.copyWith(dehaze: v)),
+                ),
+              ),
               _slider(
-                  l10n.adjLensVignette,
-                  base.vignette,
-                  -100,
-                  100,
-                  (v) => _updateCurrentGrade(
-                      grade.copyWith(base: base.copyWith(vignette: v)))),
+                l10n.adjLensVignette,
+                base.vignette,
+                -100,
+                100,
+                (v) => _updateCurrentGrade(
+                  grade.copyWith(base: base.copyWith(vignette: v)),
+                ),
+              ),
               _slider(
-                  l10n.adjFilmGrain,
-                  base.grain,
-                  0,
-                  100,
-                  (v) => _updateCurrentGrade(
-                      grade.copyWith(base: base.copyWith(grain: v)))),
-              _slider(l10n.adjSharpening, grade.sharpening, 0, 100,
-                  (v) => _updateCurrentGrade(grade.copyWith(sharpening: v))),
+                l10n.adjFilmGrain,
+                base.grain,
+                0,
+                100,
+                (v) => _updateCurrentGrade(
+                  grade.copyWith(base: base.copyWith(grain: v)),
+                ),
+              ),
+              _slider(
+                l10n.adjSharpening,
+                grade.sharpening,
+                0,
+                100,
+                (v) => _updateCurrentGrade(grade.copyWith(sharpening: v)),
+              ),
             ],
           ),
           ExpansionTile(
@@ -1343,23 +1353,26 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             ),
             children: [
               _wheelGroup(
-                  l10n.adjShadows,
-                  grade.colorGrading.shadows,
-                  (wheel) => grade.copyWith(
-                      colorGrading:
-                          grade.colorGrading.copyWith(shadows: wheel))),
+                l10n.adjShadows,
+                grade.colorGrading.shadows,
+                (wheel) => grade.copyWith(
+                  colorGrading: grade.colorGrading.copyWith(shadows: wheel),
+                ),
+              ),
               _wheelGroup(
-                  l10n.adjMidtones,
-                  grade.colorGrading.midtones,
-                  (wheel) => grade.copyWith(
-                      colorGrading:
-                          grade.colorGrading.copyWith(midtones: wheel))),
+                l10n.adjMidtones,
+                grade.colorGrading.midtones,
+                (wheel) => grade.copyWith(
+                  colorGrading: grade.colorGrading.copyWith(midtones: wheel),
+                ),
+              ),
               _wheelGroup(
-                  l10n.adjHighlights,
-                  grade.colorGrading.highlights,
-                  (wheel) => grade.copyWith(
-                      colorGrading:
-                          grade.colorGrading.copyWith(highlights: wheel))),
+                l10n.adjHighlights,
+                grade.colorGrading.highlights,
+                (wheel) => grade.copyWith(
+                  colorGrading: grade.colorGrading.copyWith(highlights: wheel),
+                ),
+              ),
             ],
           ),
           if (isGlobal) ...[
@@ -1415,13 +1428,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         : _player!.value.position.inMicroseconds;
                     final value = _valueForParameter(base, _keyframeParameter);
                     final key = Keyframe(
-                        timeUs: time,
-                        value: value,
-                        interpolation: KeyframeInterpolation.easeInOut);
+                      timeUs: time,
+                      value: value,
+                      interpolation: KeyframeInterpolation.easeInOut,
+                    );
                     _snapshotProject();
-                    _updateClip(clip.copyWith(
+                    _updateClip(
+                      clip.copyWith(
                         keyframes: _upsertKeyframe(
-                            clip.keyframes, _keyframeParameter, key)));
+                          clip.keyframes,
+                          _keyframeParameter,
+                          key,
+                        ),
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.add, size: 16),
                   label: Text(l10n.videoAddKeyframeButton),
@@ -1435,7 +1455,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 child: Text(
                   l10n.videoKeyframeListHeader,
                   style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.bold),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               for (final track in clip.keyframes)
@@ -1514,8 +1536,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             child: OutlinedButton.icon(
               onPressed: _buildingGradedPreview ? null : _buildGradedPreview,
               icon: Icon(
-                  _gradedPreviewStale ? Icons.refresh : Icons.auto_awesome,
-                  size: 16),
+                _gradedPreviewStale ? Icons.refresh : Icons.auto_awesome,
+                size: 16,
+              ),
               label: Text(
                 _gradedPreviewStale
                     ? l10n.videoRefresh4sPreview
@@ -1528,11 +1551,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               isGlobal
-                  ? l10n.videoGlobalGradeStatusChip(grade.isDefault
-                      ? l10n.commonDefault
-                      : l10n.videoStatusEnabled)
-                  : l10n.videoKeyframeCountChip(clip.keyframes
-                      .fold<int>(0, (sum, e) => sum + e.keys.length)),
+                  ? l10n.videoGlobalGradeStatusChip(
+                      grade.isDefault
+                          ? l10n.commonDefault
+                          : l10n.videoStatusEnabled,
+                    )
+                  : l10n.videoKeyframeCountChip(
+                      clip.keyframes.fold<int>(
+                        0,
+                        (sum, e) => sum + e.keys.length,
+                      ),
+                    ),
               style: const TextStyle(fontSize: 11),
             ),
           ),
@@ -1541,8 +1570,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  Widget _wheelGroup(String label, ColorWheelAdjustment wheel,
-      ColorGrade Function(ColorWheelAdjustment) update) {
+  Widget _wheelGroup(
+    String label,
+    ColorWheelAdjustment wheel,
+    ColorGrade Function(ColorWheelAdjustment) update,
+  ) {
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1551,12 +1583,27 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           label,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
         ),
-        _slider(l10n.videoWheelHue(label), wheel.hue, -180, 180,
-            (v) => _updateCurrentGrade(update(wheel.copyWith(hue: v)))),
-        _slider(l10n.videoWheelSaturation(label), wheel.saturation, -100, 100,
-            (v) => _updateCurrentGrade(update(wheel.copyWith(saturation: v)))),
-        _slider(l10n.videoWheelLuma(label), wheel.luminance, -100, 100,
-            (v) => _updateCurrentGrade(update(wheel.copyWith(luminance: v)))),
+        _slider(
+          l10n.videoWheelHue(label),
+          wheel.hue,
+          -180,
+          180,
+          (v) => _updateCurrentGrade(update(wheel.copyWith(hue: v))),
+        ),
+        _slider(
+          l10n.videoWheelSaturation(label),
+          wheel.saturation,
+          -100,
+          100,
+          (v) => _updateCurrentGrade(update(wheel.copyWith(saturation: v))),
+        ),
+        _slider(
+          l10n.videoWheelLuma(label),
+          wheel.luminance,
+          -100,
+          100,
+          (v) => _updateCurrentGrade(update(wheel.copyWith(luminance: v))),
+        ),
       ],
     );
   }
@@ -1572,7 +1619,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       };
 
   List<KeyframeTrack> _upsertKeyframe(
-      List<KeyframeTrack> tracks, String parameter, Keyframe key) {
+    List<KeyframeTrack> tracks,
+    String parameter,
+    Keyframe key,
+  ) {
     final next = [...tracks];
     final index = next.indexWhere((e) => e.parameter == parameter);
     final keys = index < 0 ? <Keyframe>[] : [...next[index].keys];
@@ -1605,9 +1655,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             children: [
               Expanded(
                 child: InkWell(
-                  onTap: () => _player?.seekTo(Duration(
-                      microseconds:
-                          key.timeUs.clamp(minUs.toInt(), maxUs.toInt()))),
+                  onTap: () => _player?.seekTo(
+                    Duration(
+                      microseconds: key.timeUs.clamp(
+                        minUs.toInt(),
+                        maxUs.toInt(),
+                      ),
+                    ),
+                  ),
                   child: Text(
                     '${track.parameter} · ${_formatDuration(key.timeUs ~/ 1000)}',
                     style: const TextStyle(fontSize: 11),
@@ -1617,8 +1672,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               TextButton(
                 onPressed: () {
                   final tracks = [...clip.keyframes];
-                  final trackIndex =
-                      tracks.indexWhere((e) => e.parameter == track.parameter);
+                  final trackIndex = tracks.indexWhere(
+                    (e) => e.parameter == track.parameter,
+                  );
                   if (trackIndex < 0) return;
                   final keys = [...tracks[trackIndex].keys];
                   if (keyIndex < 0 || keyIndex >= keys.length) return;
@@ -1628,8 +1684,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     value: old.value,
                     interpolation:
                         old.interpolation == KeyframeInterpolation.linear
-                            ? KeyframeInterpolation.easeInOut
-                            : KeyframeInterpolation.linear,
+                        ? KeyframeInterpolation.easeInOut
+                        : KeyframeInterpolation.linear,
                   );
                   tracks[trackIndex] = tracks[trackIndex].copyWith(keys: keys);
                   _snapshotProject();
@@ -1646,8 +1702,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   final tracks = [...clip.keyframes];
-                  final trackIndex =
-                      tracks.indexWhere((e) => e.parameter == track.parameter);
+                  final trackIndex = tracks.indexWhere(
+                    (e) => e.parameter == track.parameter,
+                  );
                   if (trackIndex < 0) return;
                   final keys = [...tracks[trackIndex].keys];
                   if (keyIndex < 0 || keyIndex >= keys.length) return;
@@ -1655,8 +1712,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   if (keys.isEmpty) {
                     tracks.removeAt(trackIndex);
                   } else {
-                    tracks[trackIndex] =
-                        tracks[trackIndex].copyWith(keys: keys);
+                    tracks[trackIndex] = tracks[trackIndex].copyWith(
+                      keys: keys,
+                    );
                   }
                   _snapshotProject();
                   _updateClip(clip.copyWith(keyframes: tracks));
@@ -1673,8 +1731,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             onChangeEnd: (_) => _endSliderGesture(),
             onChanged: (value) {
               final tracks = [...clip.keyframes];
-              final trackIndex =
-                  tracks.indexWhere((e) => e.parameter == track.parameter);
+              final trackIndex = tracks.indexWhere(
+                (e) => e.parameter == track.parameter,
+              );
               if (trackIndex < 0) return;
               final keys = [...tracks[trackIndex].keys];
               if (keyIndex < 0 || keyIndex >= keys.length) return;
@@ -1745,11 +1804,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   onPressed: () {
                     final path = _lutDraft.trim();
                     _snapshotProject();
-                    _updateCurrentGrade(grade.copyWith(
+                    _updateCurrentGrade(
+                      grade.copyWith(
                         lut: LutRef(
-                            id: path,
-                            name: path.split(RegExp(r'[\\/]')).last,
-                            path: path)));
+                          id: path,
+                          name: path.split(RegExp(r'[\\/]')).last,
+                          path: path,
+                        ),
+                      ),
+                    );
                   },
                   child: Text(l10n.videoApplyLutAction),
                 ),
@@ -1767,12 +1830,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             ],
           ),
           _slider(
-              l10n.videoLutIntensityLabel,
-              grade.lut.strength,
-              0,
-              1,
-              (v) => _updateCurrentGrade(
-                  grade.copyWith(lut: grade.lut.copyWith(strength: v)))),
+            l10n.videoLutIntensityLabel,
+            grade.lut.strength,
+            0,
+            1,
+            (v) => _updateCurrentGrade(
+              grade.copyWith(lut: grade.lut.copyWith(strength: v)),
+            ),
+          ),
           const SizedBox(height: 8),
           if (_asset != null) _buildSourceColorCard(),
         ],
@@ -1818,8 +1883,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               const SizedBox(width: 6),
               Text(
                 l10n.videoSourceColorLabel(label),
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const Spacer(),
               Text(
@@ -1851,8 +1918,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final timeUs = player.value.position.inMicroseconds;
     try {
       final bytes = await VideoEditorBridge.captureFrame(path, timeUs: timeUs);
-      final data =
-          bytes == null ? null : await VideoScopeAnalyzer.analyze(bytes);
+      final data = bytes == null
+          ? null
+          : await VideoScopeAnalyzer.analyze(bytes);
       if (!mounted) return;
       setState(() {
         _scopeData = data;
@@ -1894,26 +1962,34 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             },
           ),
           _slider(
-              l10n.videoAudioVolume,
-              audio.volume,
-              0,
-              1,
-              (v) =>
-                  _updateClip(clip.copyWith(audio: audio.copyWith(volume: v)))),
+            l10n.videoAudioVolume,
+            audio.volume,
+            0,
+            1,
+            (v) => _updateClip(clip.copyWith(audio: audio.copyWith(volume: v))),
+          ),
           _slider(
-              l10n.videoAudioFadeIn,
-              audio.fadeInUs / 1000000,
-              0,
-              5,
-              (v) => _updateClip(clip.copyWith(
-                  audio: audio.copyWith(fadeInUs: (v * 1000000).round())))),
+            l10n.videoAudioFadeIn,
+            audio.fadeInUs / 1000000,
+            0,
+            5,
+            (v) => _updateClip(
+              clip.copyWith(
+                audio: audio.copyWith(fadeInUs: (v * 1000000).round()),
+              ),
+            ),
+          ),
           _slider(
-              l10n.videoAudioFadeOut,
-              audio.fadeOutUs / 1000000,
-              0,
-              5,
-              (v) => _updateClip(clip.copyWith(
-                  audio: audio.copyWith(fadeOutUs: (v * 1000000).round())))),
+            l10n.videoAudioFadeOut,
+            audio.fadeOutUs / 1000000,
+            0,
+            5,
+            (v) => _updateClip(
+              clip.copyWith(
+                audio: audio.copyWith(fadeOutUs: (v * 1000000).round()),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1994,11 +2070,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 selected: spec.height <= 1080 && spec.fps <= 30,
                 onSelected: (_) {
                   _snapshotProject();
-                  _updateProject(project.copyWith(
+                  _updateProject(
+                    project.copyWith(
                       exportSpec: spec
                           .copyWith1080p()
                           .copyWithFps(30)
-                          .copyWithBitrate(20000000)));
+                          .copyWithBitrate(20000000),
+                    ),
+                  );
                 },
               ),
               ChoiceChip(
@@ -2006,11 +2085,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 selected: spec.height >= 2160 && spec.fps <= 30,
                 onSelected: (_) {
                   _snapshotProject();
-                  _updateProject(project.copyWith(
+                  _updateProject(
+                    project.copyWith(
                       exportSpec: spec
                           .copyWith4K()
                           .copyWithFps(30)
-                          .copyWithBitrate(40000000)));
+                          .copyWithBitrate(40000000),
+                    ),
+                  );
                 },
               ),
               ChoiceChip(
@@ -2018,11 +2100,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 selected: spec.height >= 2160 && spec.fps > 30,
                 onSelected: (_) {
                   _snapshotProject();
-                  _updateProject(project.copyWith(
+                  _updateProject(
+                    project.copyWith(
                       exportSpec: spec
                           .copyWith4K()
                           .copyWithFps(60)
-                          .copyWithBitrate(80000000)));
+                          .copyWithBitrate(80000000),
+                    ),
+                  );
                 },
               ),
             ],
@@ -2050,7 +2135,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               if (value == null) return;
               _snapshotProject();
               _updateProject(
-                  project.copyWith(exportSpec: spec.copyWithCodec(value)));
+                project.copyWith(exportSpec: spec.copyWithCodec(value)),
+              );
             },
           ),
           dropdown<String>(
@@ -2063,10 +2149,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             onChanged: (value) {
               if (value == null) return;
               _snapshotProject();
-              _updateProject(project.copyWith(
+              _updateProject(
+                project.copyWith(
                   exportSpec: value == '4k'
                       ? spec.copyWith4K()
-                      : spec.copyWith1080p()));
+                      : spec.copyWith1080p(),
+                ),
+              );
             },
           ),
           dropdown<int>(
@@ -2081,8 +2170,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             onChanged: (value) {
               if (value == null) return;
               _snapshotProject();
-              _updateProject(project.copyWith(
-                  exportSpec: spec.copyWithFps(value.toDouble())));
+              _updateProject(
+                project.copyWith(
+                  exportSpec: spec.copyWithFps(value.toDouble()),
+                ),
+              );
             },
           ),
           dropdown<int>(
@@ -2090,8 +2182,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             value: spec.bitrate >= 80000000
                 ? 80000000
                 : spec.bitrate >= 40000000
-                    ? 40000000
-                    : 20000000,
+                ? 40000000
+                : 20000000,
             items: [
               DropdownMenuItem(
                 value: 20000000,
@@ -2110,7 +2202,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               if (value == null) return;
               _snapshotProject();
               _updateProject(
-                  project.copyWith(exportSpec: spec.copyWithBitrate(value)));
+                project.copyWith(exportSpec: spec.copyWithBitrate(value)),
+              );
             },
           ),
           const SizedBox(height: 8),
@@ -2149,8 +2242,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  Widget _slider(String label, double value, double min, double max,
-      ValueChanged<double> onChanged) {
+  Widget _slider(
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
+
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import 'core/constants/colors.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/settings_scope.dart';
 import 'core/utils/app_log_file_store.dart';
 import 'core/utils/app_log_manager.dart';
 import 'l10n/l10n.dart';
+import 'ui/design/brand_splash.dart';
 import 'ui/design/design.dart';
 import 'ui/onboarding/onboarding_flow.dart';
 import 'ui/root_scaffold.dart';
@@ -16,6 +20,7 @@ Future<void> main() async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      LucideIcons.forceCompileTimeTreeShaking();
 
       FlutterError.onError = (details) {
         FlutterError.presentError(details);
@@ -26,8 +31,11 @@ Future<void> main() async {
         );
       };
       PlatformDispatcher.instance.onError = (error, stack) {
-        AppLogManager.instance
-            .addError(error, stack, source: 'PlatformDispatcher');
+        AppLogManager.instance.addError(
+          error,
+          stack,
+          source: 'PlatformDispatcher',
+        );
         return true;
       };
       ErrorWidget.builder = (_) => const _ZyncErrorWidget();
@@ -64,11 +72,7 @@ class _ZyncErrorWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              Icons.error_outline,
-              color: ZyncPalette.dark.danger,
-              size: 32,
-            ),
+            Icon(Icons.error_outline, color: ZyncPalette.dark.danger, size: 32),
             const SizedBox(height: ZSpace.md),
             Text(
               l10n.errorScreenTitle,
@@ -132,21 +136,23 @@ class ZyncApp extends StatelessWidget {
               NativeLocaleBridge.sync(resolvedLocale);
               return child ?? const SizedBox.shrink();
             },
-            home: PageTransitionSwitcher(
-              duration: ZMotion.long,
-              transitionBuilder: (child, primary, secondary) {
-                return FadeThroughTransition(
-                  animation: primary,
-                  secondaryAnimation: secondary,
-                  fillColor: ZSwatch.transparent,
-                  child: child,
-                );
-              },
-              child: settings.onboardingCompleted
-                  ? const RootScaffold(key: ValueKey<String>('root_shell'))
-                  : const OnboardingFlow(
-                      key: ValueKey<String>('onboarding_flow'),
-                    ),
+            home: BrandSplash(
+              child: PageTransitionSwitcher(
+                duration: ZMotion.of(context, ZMotion.long),
+                transitionBuilder: (child, primary, secondary) {
+                  return FadeThroughTransition(
+                    animation: primary,
+                    secondaryAnimation: secondary,
+                    fillColor: ZSwatch.transparent,
+                    child: child,
+                  );
+                },
+                child: settings.onboardingCompleted
+                    ? const RootScaffold(key: ValueKey<String>('root_shell'))
+                    : const OnboardingFlow(
+                        key: ValueKey<String>('onboarding_flow'),
+                      ),
+              ),
             ),
           );
         },

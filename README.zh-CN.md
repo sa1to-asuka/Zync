@@ -16,10 +16,10 @@
 
 Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站应用，围绕尼康 Z 系列相机（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 等）打造从拍摄到出片的完整闭环：通过 Wi-Fi PTP/IP（支持相机热点 AP 与局域网 STA 模式）或 USB OTG PTP 直连相机，完成实时取景遥控、AI 构图指导、相册浏览与断点续传下载、208 套机内 `.NP3` 优化校准写入与 11 场景云端样片预览、16-Bit RAW 与 SpektraFilm 物理胶片调色、端侧 AI 精修消除工作室（人像 14 项频域精雕 / PatchMatch 与 LaMa 魔法消除 / 手推液化 / MODNet 与 BiRefNet 抠图虚化）、AI 智能识图调色、自由排版艺术水印与 JPG/NEF 混选拼图导出。全程无需厂商账号或专用闭源 SDK。
 
-Zync 3.6.0 升级了物理胶片模拟引擎（三层乳剂颗粒、四种扩散滤镜、印相曝光、相纸反光与扫描锐化，反转片默认底片直扫），同时修复了相机及已导出相册中照片与尼康 MP4/MOV 视频的拍摄日期及智能时区识别，优化了传输入队动画与缩略图缓存稳定性。
+Zync 4.0.0 全面更新手机和平板界面，采用玻璃质感的专业暗房设计，优化照片查看器与编辑工作台，并新增可保存的液态玻璃效果开关。
 
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`3.6.0+32`
+- 当前版本：`4.0.0+33`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -256,20 +256,20 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-3.6.0.apk
-Zync-release-3.6.0-arm64-v8a.apk
-Zync-release-3.6.0-armeabi-v7a.apk
-Zync-release-3.6.0.apk.sha256
-Zync-release-3.6.0-arm64-v8a.apk.sha256
-Zync-release-3.6.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.0.apk
+Zync-release-4.0.0-arm64-v8a.apk
+Zync-release-4.0.0-armeabi-v7a.apk
+Zync-release-4.0.0.apk.sha256
+Zync-release-4.0.0-arm64-v8a.apk.sha256
+Zync-release-4.0.0-armeabi-v7a.apk.sha256
 ```
 
 每个校验文件使用对应 APK 文件名：
 
 ```text
-<sha256>  Zync-release-3.6.0.apk
-<sha256>  Zync-release-3.6.0-arm64-v8a.apk
-<sha256>  Zync-release-3.6.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.0.apk
+<sha256>  Zync-release-4.0.0-arm64-v8a.apk
+<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。
@@ -394,6 +394,15 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material 动效转场组件库（FadeThrough / SharedAxis） | BSD-3-Clause |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android 端侧神经网络推理运行时（XNNPACK） | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | 离线 468 点 3D 人脸网格检测（驱动自然瘦脸、大眼、黑眼圈与牙齿精修） | Apache-2.0 |
+
+### 界面设计参考
+
+Zync 4.0.0 的界面设计参考了以下公开指南。
+
+- [Apple HIG — Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · 液态玻璃、内容层与控制层的视觉区分
+- [Apple HIG — Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) · 手机底部居中的悬浮页签与滚动内容
+- [Apple HIG — Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo) · 平板右侧纵向导航与独立控制区
+- [Android Developers — Canonical layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts) · 大屏相册列表与详情、编辑器画布与工具双栏
 
 应用内也可通过 **设置 → 关于 Zync → 项目与许可 → 开源致谢** 查看同一份致谢数据。当前未声明许可证的项目会如实标注，不会被描述为已开源许可。
 

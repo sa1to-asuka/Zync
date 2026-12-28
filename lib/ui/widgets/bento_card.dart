@@ -37,9 +37,9 @@ class ZBentoCard extends StatelessWidget {
     final zt = context.zt;
 
     return Opacity(
-      opacity: dimmed ? 0.55 : 1.0,
+      opacity: dimmed ? 0.78 : 1.0,
       child: ZCard(
-        elevated: true,
+        borderRadius: ZRadius.brLg,
         onTap: onTap,
         padding: const EdgeInsets.all(ZSpace.md),
         child: Column(
@@ -53,23 +53,27 @@ class ZBentoCard extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: accentColor.withAlpha(35),
-                    borderRadius: ZRadius.brSm,
+                    color: zc.surfaceHigh,
+                    borderRadius: ZRadius.brMd,
                   ),
-                  child: Icon(icon, color: accentColor, size: 20),
+                  child: Icon(icon, color: zc.textPrimary, size: 19),
                 ),
+                if (badgeText == null)
+                  Icon(ZIcons.chevronRight, size: 17, color: zc.textTertiary),
                 if (badgeText != null)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      color: accentColor,
+                      color: zc.accentContainer,
                       borderRadius: ZRadius.brPill,
                     ),
                     child: Text(
                       badgeText!,
                       style: TextStyle(
-                        color: zc.onAccent,
+                        color: zc.accent,
                         fontSize: 9.5,
                         fontWeight: FontWeight.bold,
                       ),
@@ -82,14 +86,20 @@ class ZBentoCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: zt.titleMedium,
+                  style: zt.titleMedium.copyWith(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: zt.caption.copyWith(color: zc.textSecondary),
+                  style: zt.caption.copyWith(
+                    color: zc.textSecondary,
+                    height: 1.25,
+                  ),
                   maxLines: subtitleMaxLines,
                   overflow: TextOverflow.ellipsis,
                 ),

@@ -44,21 +44,11 @@ class _NavTab {
   final IconData activeIcon;
   final String label;
 
-  /// 是否出现在手机底部胶囊栏。平板 Rail 始终显示全部页签。
-  final bool showInBottomBar;
-
-  const _NavTab(
-    this.icon,
-    this.activeIcon,
-    this.label, {
-    this.showInBottomBar = true,
-  });
+  const _NavTab(this.icon, this.activeIcon, this.label);
 }
 
 /// Zync 主界面自适应导航壳：
-/// - Compact (`< 600dp`): 底部悬浮胶囊导航栏 + 滑动高光指示器
-/// - Medium / Expanded (`600–1199dp`): 左侧精简 `NavigationRail`
-/// - Large (`>= 1200dp`): 可展开侧边栏（图标 + 标题 + 实时相机状态卡）
+/// 手机底部停靠，平板使用独立的右侧导航列。
 class RootScaffold extends StatefulWidget {
   const RootScaffold({super.key});
 
@@ -85,7 +75,7 @@ class _RootScaffoldState extends State<RootScaffold>
   ];
 
   int _currentIndex = 0;
-  bool? _manualSidebarExpanded;
+  bool _gallerySelecting = false;
   String? _liveViewSignature;
 
   late final NikonDriver _driver;
@@ -367,29 +357,20 @@ class _RootScaffoldState extends State<RootScaffold>
   List<_NavTab> _buildNavTabs(BuildContext context) {
     final l10n = context.l10n;
     return [
-      _NavTab(Icons.wifi_tethering, Icons.wifi_tethering, l10n.navConnect),
+      _NavTab(ZIcons.connect, ZIcons.connect, l10n.navConnect),
+      _NavTab(ZIcons.capture, ZIcons.capture, l10n.navCapture),
+      _NavTab(ZIcons.gallery, ZIcons.gallery, l10n.navGallery),
       _NavTab(
-        Icons.camera_outlined,
-        Icons.camera,
-        l10n.navCapture,
-        showInBottomBar: false,
+        ZIcons.pictureControl,
+        ZIcons.pictureControl,
+        l10n.navPictureControl,
       ),
-      _NavTab(
-        Icons.photo_library_outlined,
-        Icons.photo_library,
-        l10n.navGallery,
-      ),
-      _NavTab(Icons.palette_outlined, Icons.palette, l10n.navPictureControl),
-      _NavTab(
-        Icons.branding_watermark_outlined,
-        Icons.branding_watermark,
-        l10n.navWatermark,
-      ),
-      _NavTab(Icons.tune_outlined, Icons.tune, l10n.navSettings),
+      _NavTab(ZIcons.watermark, ZIcons.watermark, l10n.navWatermark),
+      _NavTab(ZIcons.settings, ZIcons.settings, l10n.navSettings),
     ];
   }
 
-  /// 切换页签的共用逻辑（底部导航与左侧导航栏一致）。
+  /// 切换页签的共用逻辑（底部导航与右侧导航栏一致）。
   void _onTabSelected(int index) {
     if (index == _currentIndex) return;
 
@@ -428,7 +409,7 @@ class _RootScaffoldState extends State<RootScaffold>
     }
   }
 
-  /// 系统返回（返回键 / 返回手势）的统一入口：手机底部导航与平板左侧导航栏行为一致。
+  /// 系统返回（返回键 / 返回手势）的统一入口：手机底部导航与平板右侧导航栏行为一致。
   bool _handleSystemBack() {
     final consumedByTab = switch (_currentIndex) {
       _connectTabIndex => _connectKey.currentState?.handleSystemBack() ?? false,
@@ -472,9 +453,6 @@ class _RootScaffoldState extends State<RootScaffold>
   @override
   Widget build(BuildContext context) {
     final zc = context.zc;
-    final zt = context.zt;
-    final zb = context.zb;
-    final l10n = context.l10n;
     final tabs = _buildNavTabs(context);
 
     final screens = [
@@ -553,6 +531,11 @@ class _RootScaffoldState extends State<RootScaffold>
       ),
       GalleryScreen(
         key: _galleryKey,
+        onSelectionModeChanged: (selecting) {
+          if (mounted && _gallerySelecting != selecting) {
+            setState(() => _gallerySelecting = selecting);
+          }
+        },
         driver: _driver,
         downloadManager: _downloadManager,
         shootAndTransferController: _shootAndTransferController,
@@ -619,151 +602,151 @@ class _RootScaffoldState extends State<RootScaffold>
       ),
     );
 
-    // 宽屏（>= 600dp）：左侧 NavigationRail（>= 1200dp 默认展开为 248dp 侧边栏）
-    if (isAdaptiveWide(context)) {
-      final isExpanded = _manualSidebarExpanded ?? zb.hasExpandableSidebar;
-      return _withSystemBackGuard(
-        Scaffold(
-          backgroundColor: zc.bg,
-          body: Row(
-            children: [
-              NavigationRail(
-                key: const ValueKey<String>('zync_nav_rail'),
-                backgroundColor: zc.surface,
-                selectedIndex: _currentIndex,
-                onDestinationSelected: _onTabSelected,
-                extended: isExpanded,
-                minWidth: 84,
-                minExtendedWidth: 248,
-                labelType: isExpanded
-                    ? NavigationRailLabelType.none
-                    : NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: ZSpace.md,
-                    horizontal: ZSpace.sm,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: zc.surfaceHigh,
-                          borderRadius: ZRadius.brSm,
-                          border: Border.all(color: zc.outline, width: 0.8),
-                        ),
-                        child: Image.asset(
-                          'assets/icons/zync_logo.png',
-                          errorBuilder: (ctx, err, stack) => Icon(
-                            Icons.camera_alt_outlined,
-                            color: zc.accent,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                      if (isExpanded) ...[
-                        const SizedBox(width: ZSpace.md),
-                        Text(
-                          'Zync',
-                          style: zt.headline.copyWith(letterSpacing: 0.4),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                trailing: Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: ZSpace.lg,
-                        left: ZSpace.sm,
-                        right: ZSpace.sm,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isExpanded) ...[
-                            _SidebarCameraStatusCard(
-                              driver: _driver,
-                              onTap: () => _onTabSelected(0),
-                            ),
-                            const SizedBox(height: ZSpace.md),
-                          ],
-                          ZIconButton(
-                            key: const ValueKey<String>(
-                              'zync_sidebar_toggle_button',
-                            ),
-                            icon: isExpanded
-                                ? Icons.keyboard_double_arrow_left_rounded
-                                : Icons.keyboard_double_arrow_right_rounded,
-                            tooltip: isExpanded
-                                ? l10n.sidebarCollapse
-                                : l10n.sidebarExpand,
-                            onTap: () {
-                              setState(() {
-                                _manualSidebarExpanded = !isExpanded;
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                destinations: [
-                  for (final tab in tabs)
-                    NavigationRailDestination(
-                      icon: Icon(tab.icon),
-                      selectedIcon: Icon(tab.activeIcon),
-                      label: Text(tab.label),
-                    ),
-                ],
-              ),
-              VerticalDivider(width: 1, thickness: 0.8, color: zc.outline),
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // 窄屏（< 600dp）：底部悬浮胶囊导航栏 + 滑动高光指示器
-    // 拍摄页在手机上占满全屏：底栏整条隐藏，退出后再出现。
-    final hideBottomBar = _currentIndex == _captureTabIndex;
-    final bottomTabs = tabs
-        .where((tab) => tab.showInBottomBar)
-        .toList(growable: false);
+    final wide = isAdaptiveWide(context);
+    final media = MediaQuery.of(context);
     final bottomIndex = _bottomToScreen.indexOf(_currentIndex);
-
+    final showBottomDock =
+        !wide &&
+        bottomIndex >= 0 &&
+        media.viewInsets.bottom == 0 &&
+        !(_currentIndex == _galleryTabIndex && _gallerySelecting);
     return _withSystemBackGuard(
       Scaffold(
         backgroundColor: zc.bg,
-        body: body,
-        bottomNavigationBar: hideBottomBar
-            ? null
-            : _FloatingPillBottomBar(
-                currentIndex: bottomIndex < 0 ? 0 : bottomIndex,
-                tabs: bottomTabs,
-                onTap: (localIndex) =>
-                    _onTabSelected(_bottomToScreen[localIndex]),
+        resizeToAvoidBottomInset: false,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MediaQuery.removePadding(
+                    context: context,
+                    removeRight: wide,
+                    child: ZDockInsets(
+                      bottom: showBottomDock ? 76 + media.padding.bottom : 0,
+                      child: body,
+                    ),
+                  ),
+                  if (showBottomDock)
+                    Positioned(
+                      left: media.padding.left + ZSpace.md,
+                      right: media.padding.right + ZSpace.md,
+                      bottom: media.padding.bottom + ZSpace.md,
+                      child: Align(
+                        alignment: Alignment.center,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 278),
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: true,
+                            child: _FloatingBottomDock(
+                              currentIndex: bottomIndex,
+                              manager: _downloadManager,
+                              tabs: [
+                                for (final index in _bottomToScreen)
+                                  tabs[index],
+                              ],
+                              onTap: (index) =>
+                                  _onTabSelected(_bottomToScreen[index]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
+            ),
+            if (wide) ...[
+              const VerticalDivider(width: 1),
+              ColoredBox(
+                color: zc.surface,
+                child: SafeArea(
+                  left: false,
+                  child: NavigationRail(
+                    key: const ValueKey('zync_right_rail'),
+                    minWidth: 64,
+                    backgroundColor: zc.surface,
+                    useIndicator: true,
+                    indicatorShape: const StadiumBorder(),
+                    labelType: NavigationRailLabelType.none,
+                    groupAlignment: -1,
+                    scrollable: true,
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: (index) {
+                      if (index != _currentIndex)
+                        HapticFeedback.selectionClick();
+                      _onTabSelected(index);
+                    },
+                    destinations: [
+                      for (final tab in tabs)
+                        NavigationRailDestination(
+                          icon: Tooltip(
+                            message: tab.label,
+                            excludeFromSemantics: true,
+                            child: _NavigationIcon(
+                              tab: tab,
+                              manager: _downloadManager,
+                            ),
+                          ),
+                          label: Text(tab.label),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _FloatingPillBottomBar extends StatelessWidget {
+class _NavigationIcon extends StatelessWidget {
+  const _NavigationIcon({
+    required this.tab,
+    required this.manager,
+    this.selected = false,
+    this.color,
+  });
+
+  final _NavTab tab;
+  final DownloadManager manager;
+  final bool selected;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(
+      selected ? tab.activeIcon : tab.icon,
+      size: selected ? 22 : 20,
+      color: color,
+    );
+    if (tab.icon != ZIcons.gallery) return icon;
+    return ListenableBuilder(
+      listenable: manager,
+      child: icon,
+      builder: (context, child) => Badge.count(
+        count: manager.pendingCount,
+        isLabelVisible: manager.pendingCount > 0,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _FloatingBottomDock extends StatelessWidget {
   final int currentIndex;
   final List<_NavTab> tabs;
+  final DownloadManager manager;
   final ValueChanged<int> onTap;
 
-  const _FloatingPillBottomBar({
+  const _FloatingBottomDock({
     required this.currentIndex,
     required this.tabs,
+    required this.manager,
     required this.onTap,
   });
 
@@ -774,149 +757,73 @@ class _FloatingPillBottomBar extends StatelessWidget {
     final count = tabs.length;
     final alignX = count > 1 ? -1.0 + (2.0 * currentIndex / (count - 1)) : 0.0;
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          ZSpace.lg,
-          ZSpace.xs,
-          ZSpace.lg,
-          ZSpace.sm,
-        ),
-        child: Container(
-          key: const ValueKey<String>('zync_floating_pill_nav'),
-          decoration: BoxDecoration(
-            color: zc.surface,
-            borderRadius: ZRadius.brPill,
-            border: Border.all(color: zc.outlineStrong, width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: zc.scrim.withAlpha(65),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+    return ZGlass.floating(
+      key: const ValueKey('zync_floating_pill_nav'),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 滑动胶囊高光指示器
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: AnimatedAlign(
+                duration: duration,
+                curve: ZMotion.springCurve,
+                alignment: Alignment(alignX, 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1.0 / count,
+                  heightFactor: 1.0,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: zc.accentContainer.withAlpha(155),
+                        border: Border.all(color: zc.glassBorderTop),
+                        borderRadius: ZRadius.brPill,
+                      ),
+                    ),
+                  ),
+                ),
               ),
+            ),
+          ),
+          BottomNavigationBar(
+            currentIndex: currentIndex,
+            onTap: (index) {
+              if (index != currentIndex) HapticFeedback.selectionClick();
+              onTap(index);
+            },
+            showSelectedLabels: false,
+            showUnselectedLabels: false,
+            backgroundColor: ZSwatch.transparent,
+            elevation: 0,
+            type: BottomNavigationBarType.fixed,
+            selectedItemColor: zc.accent,
+            unselectedItemColor: zc.textSecondary,
+            items: [
+              for (final tab in tabs)
+                BottomNavigationBarItem(
+                  icon: _NavigationIcon(
+                    tab: tab,
+                    manager: manager,
+                    color: zc.textSecondary,
+                  ),
+                  activeIcon: _NavigationIcon(
+                    tab: tab,
+                    manager: manager,
+                    selected: true,
+                    color: zc.accent,
+                  ),
+                  tooltip: tab.label,
+                  label: switch (tab.icon) {
+                    ZIcons.pictureControl => context.l10n.navColorShort,
+                    ZIcons.watermark => context.l10n.navStudioShort,
+                    _ => tab.label,
+                  },
+                ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: ZRadius.brPill,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // 滑动胶囊高光指示器
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(ZSpace.xs),
-                    child: AnimatedAlign(
-                      duration: duration,
-                      curve: ZMotion.emphasized,
-                      alignment: Alignment(alignX, 0),
-                      child: FractionallySizedBox(
-                        widthFactor: 1.0 / count,
-                        heightFactor: 1.0,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: zc.accentContainer.withAlpha(140),
-                            borderRadius: ZRadius.brPill,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                BottomNavigationBar(
-                  currentIndex: currentIndex,
-                  onTap: onTap,
-                  backgroundColor: ZSwatch.transparent,
-                  elevation: 0,
-                  type: BottomNavigationBarType.fixed,
-                  selectedFontSize: 11,
-                  unselectedFontSize: 11,
-                  selectedItemColor: zc.accent,
-                  unselectedItemColor: zc.textSecondary,
-                  items: [
-                    for (final tab in tabs)
-                      BottomNavigationBarItem(
-                        icon: Icon(tab.icon, size: 20),
-                        activeIcon: Icon(
-                          tab.activeIcon,
-                          size: 20,
-                          color: zc.accent,
-                        ),
-                        label: tab.label,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarCameraStatusCard extends StatelessWidget {
-  final NikonDriver driver;
-  final VoidCallback onTap;
-
-  const _SidebarCameraStatusCard({required this.driver, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final zc = context.zc;
-    final zt = context.zt;
-    final l10n = context.l10n;
-    final connected = driver.isConnected;
-    final model = driver.cameraModel.isNotEmpty
-        ? driver.cameraModel
-        : l10n.statusCameraDisconnected;
-
-    return ZCard(
-      key: const ValueKey<String>('zync_sidebar_camera_card'),
-      elevated: true,
-      padding: const EdgeInsets.all(ZSpace.md),
-      onTap: onTap,
-      child: SizedBox(
-        width: 212,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: connected ? zc.success : zc.textTertiary,
-                  ),
-                ),
-                const SizedBox(width: ZSpace.sm),
-                Expanded(
-                  child: Text(
-                    connected
-                        ? l10n.connectStateConnected
-                        : l10n.connectStateDisconnected,
-                    style: zt.caption.copyWith(
-                      color: connected ? zc.success : zc.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (connected)
-                  Text('${driver.batteryLevel}%', style: zt.numericSmall),
-              ],
-            ),
-            const SizedBox(height: ZSpace.xs),
-            Text(
-              model,
-              style: zt.title.copyWith(fontSize: 13),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

@@ -328,11 +328,8 @@ class _PhotoEditPreviewState extends State<PhotoEditPreview> {
     return Material(
       key: const ValueKey('photo-transform-shortcuts'),
       color: zc.surface.withAlpha(235),
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(ZRadius.sm),
-        side: BorderSide(color: zc.outline),
-      ),
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
       child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
     );
   }

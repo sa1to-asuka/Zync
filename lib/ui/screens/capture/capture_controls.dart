@@ -93,8 +93,9 @@ class _CaptureExposureSliderState extends State<CaptureExposureSlider> {
 
     final options = binding.options;
     final currentIndex = _currentIndex(binding);
-    final pendingIndex =
-        _pendingRaw == null ? -1 : options.indexOf(_pendingRaw!);
+    final pendingIndex = _pendingRaw == null
+        ? -1
+        : options.indexOf(_pendingRaw!);
     final baseIndex = pendingIndex >= 0 ? pendingIndex : currentIndex;
     final maxIndex = (options.length - 1).toDouble();
     final value = (_dragIndex ?? baseIndex.toDouble()).clamp(0.0, maxIndex);
@@ -120,20 +121,17 @@ class _CaptureExposureSliderState extends State<CaptureExposureSlider> {
           max: maxIndex <= 0 ? 1 : maxIndex,
           divisions: maxIndex <= 0 ? null : maxIndex.round(),
           label: valueText,
-          onChanged:
-              editable && maxIndex > 0 ? (v) => setState(() => _dragIndex = v) : null,
+          onChanged: editable && maxIndex > 0
+              ? (v) => setState(() => _dragIndex = v)
+              : null,
           onChangeEnd: editable && maxIndex > 0
-              ? (v) => _commit(
-                  options, v.round().clamp(0, options.length - 1))
+              ? (v) => _commit(options, v.round().clamp(0, options.length - 1))
               : null,
         ),
       ),
       trailing: editable
           ? null
-          : Text(
-              'LOCK',
-              style: zt.overline.copyWith(color: zc.textTertiary),
-            ),
+          : Text('LOCK', style: zt.overline.copyWith(color: zc.textTertiary)),
     );
   }
 }
@@ -220,15 +218,16 @@ class CaptureShutterButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: ZPressable(
+        pressedScale: 0.92,
         onTap: busy ? null : onTap,
         child: Container(
           width: size,
           height: size,
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: busy ? zc.surfaceHigh : zc.accent,
-            border: Border.all(color: zc.onAccent.withAlpha(60), width: 3),
+            border: Border.all(color: busy ? zc.outline : zc.accent, width: 2),
           ),
           child: busy
               ? Padding(
@@ -238,7 +237,22 @@ class CaptureShutterButton extends StatelessWidget {
                     color: zc.accent,
                   ),
                 )
-              : Icon(Icons.camera, color: zc.onAccent, size: size * 0.42),
+              : Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [zc.accent, zc.accentStrong],
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    ZIcons.capture,
+                    color: zc.onAccent,
+                    size: size * 0.38,
+                  ),
+                ),
         ),
       ),
     );
@@ -371,10 +385,7 @@ class CaptureIntervalBar extends StatelessWidget {
             onPressed: onPauseResume,
             child: Text(paused ? resumeLabel : pauseLabel),
           ),
-          TextButton(
-            onPressed: onStop,
-            child: Text(stopLabel),
-          ),
+          TextButton(onPressed: onStop, child: Text(stopLabel)),
         ],
       ),
     );
@@ -435,8 +446,7 @@ class CaptureModePill extends StatelessWidget {
                   label,
                   style: zt.caption.copyWith(
                     color: color,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ],
@@ -509,8 +519,9 @@ class CaptureRecordButton extends StatelessWidget {
               height: recording ? size * 0.30 : size * 0.46,
               decoration: BoxDecoration(
                 color: color,
-                borderRadius:
-                    BorderRadius.circular(recording ? 4 : size * 0.23),
+                borderRadius: BorderRadius.circular(
+                  recording ? 4 : size * 0.23,
+                ),
               ),
             ),
           ),
@@ -582,10 +593,7 @@ class CaptureRecordingBadge extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(
-              color: zc.danger,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: zc.danger, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
           Text(

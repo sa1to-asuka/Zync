@@ -1012,14 +1012,10 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
     if (!mounted) return;
     final zc = context.zc;
     final l10n = context.l10n;
-    await showModalBottomSheet<void>(
+    await showZSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: zc.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-      ),
       builder: (ctx) => ListenableBuilder(
         listenable: RetouchModelManager.instance,
         builder: (ctx, _) => SafeArea(

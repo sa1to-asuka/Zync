@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../palette.dart';
 import '../tokens.dart';
 
-/// 通用按压缩放 + 轻触觉反馈包装器（遵守系统“减少动画”设置）。
+/// 通用按压弹性缩放 + 轻触觉反馈包装器（遵守系统“减少动画”设置）。
 class ZPressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -18,7 +19,7 @@ class ZPressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.pressedScale = 0.97,
+    this.pressedScale = 0.965,
     this.enableHaptic = true,
     this.borderRadius,
     this.behavior = HitTestBehavior.opaque,
@@ -63,18 +64,28 @@ class _ZPressableState extends State<ZPressable> {
       child: AnimatedScale(
         scale: scale,
         duration: duration,
-        curve: ZMotion.emphasized,
+        curve: _pressed ? ZMotion.emphasized : ZMotion.springCurve,
         child: widget.child,
       ),
     );
   }
 }
 
-enum ZButtonVariant { filled, primary, tonal, secondary, outlined, ghost, danger }
+enum ZButtonVariant {
+  filled,
+  primary,
+  tonal,
+  secondary,
+  outlined,
+  ghost,
+  danger,
+  glass,
+  glassProminent,
+}
 
 enum ZButtonSize { sm, md, lg }
 
-/// Zync 2.0 统一按钮组件（替代 VantButton 与零散 ElevatedButton）。
+/// Zync 4.0 统一液态玻璃暗房按钮组件。
 class ZButton extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -88,6 +99,7 @@ class ZButton extends StatelessWidget {
   final bool loading;
   final VoidCallback? onTap;
   final VoidCallback? onPressed;
+  final bool darkSurface;
 
   const ZButton({
     super.key,
@@ -103,12 +115,13 @@ class ZButton extends StatelessWidget {
     this.loading = false,
     this.onTap,
     this.onPressed,
+    this.darkSurface = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final zc = context.zc;
-    final zt = context.zt;
+    final zc = darkSurface ? ZyncPalette.dark : context.zc;
+    final zt = zc.typography;
     final effectiveLoading = isLoading || loading;
     final effectiveBlock = isBlock || expanded;
     final effectiveOnTap = onTap ?? onPressed;
@@ -116,54 +129,62 @@ class ZButton extends StatelessWidget {
 
     final (Color bg, Color fg, Color? borderColor) = switch (variant) {
       ZButtonVariant.filled ||
-      ZButtonVariant.primary =>
-        (zc.accent, zc.onAccent, null),
+      ZButtonVariant.primary => (zc.accent, zc.onAccent, null),
       ZButtonVariant.tonal ||
-      ZButtonVariant.secondary =>
-        (zc.accentContainer, zc.accent, null),
-      ZButtonVariant.outlined => (
-          zc.surface,
-          zc.textPrimary,
-          zc.outline,
-        ),
+      ZButtonVariant.secondary => (zc.accentContainer, zc.accent, null),
+      ZButtonVariant.outlined => (zc.surface, zc.textPrimary, zc.outline),
       ZButtonVariant.ghost => (Colors.transparent, zc.textSecondary, null),
-      ZButtonVariant.danger => (zc.danger, const Color(0xFFFFFFFF), null),
+      ZButtonVariant.danger => (
+        zc.danger,
+        zc.isDark ? ZSwatch.pureBlack : ZSwatch.pureWhite,
+        null,
+      ),
+      ZButtonVariant.glass => (
+        zc.surfaceHigh.withAlpha(zc.isDark ? 210 : 236),
+        zc.textPrimary,
+        zc.glassBorderTop,
+      ),
+      ZButtonVariant.glassProminent => (
+        zc.accent,
+        zc.onAccent,
+        zc.glassBorderTop,
+      ),
     };
 
-    final (EdgeInsets padding, double iconSize, TextStyle textStyle) =
-        switch (size) {
+    final (
+      EdgeInsets padding,
+      double iconSize,
+      TextStyle textStyle,
+    ) = switch (size) {
       ZButtonSize.sm => (
-          const EdgeInsets.symmetric(horizontal: ZSpace.md, vertical: ZSpace.sm),
-          15.0,
-          zt.caption.copyWith(fontWeight: FontWeight.w600, fontSize: 12),
-        ),
+        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        15.0,
+        zt.caption.copyWith(fontWeight: FontWeight.w600, fontSize: 12.5),
+      ),
       ZButtonSize.md => (
-          const EdgeInsets.symmetric(
-            horizontal: ZSpace.lg,
-            vertical: ZSpace.md,
-          ),
-          17.0,
-          zt.label,
-        ),
+        const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        17.0,
+        zt.label,
+      ),
       ZButtonSize.lg => (
-          const EdgeInsets.symmetric(
-            horizontal: ZSpace.xl,
-            vertical: 14.0,
-          ),
-          19.0,
-          zt.headline.copyWith(fontSize: 15),
-        ),
+        const EdgeInsets.symmetric(horizontal: 22, vertical: 14.0),
+        19.0,
+        zt.headline.copyWith(fontSize: 15),
+      ),
     };
 
-    final radius = isRound
+    final isGlass =
+        variant == ZButtonVariant.glass ||
+        variant == ZButtonVariant.glassProminent;
+    final radius = (isRound || isGlass)
         ? ZRadius.brPill
-        : (size == ZButtonSize.sm ? ZRadius.brSm : ZRadius.brMd);
+        : (size == ZButtonSize.sm ? ZRadius.brMd : ZRadius.brLg);
 
     final effectiveBg = enabled
         ? bg
         : (variant == ZButtonVariant.ghost
-            ? Colors.transparent
-            : zc.surfaceHighest);
+              ? Colors.transparent
+              : zc.surfaceHighest);
     final effectiveFg = enabled ? fg : zc.textTertiary;
 
     final content = Row(
@@ -217,7 +238,7 @@ class ZButton extends StatelessWidget {
             border: borderColor != null
                 ? Border.all(
                     color: enabled ? borderColor : zc.outlineVariant,
-                    width: 1,
+                    width: 0.9,
                   )
                 : null,
           ),
@@ -237,6 +258,8 @@ class ZIconButton extends StatelessWidget {
   final double iconSize;
   final bool isSelected;
   final bool isTonal;
+  final bool isGlass;
+  final bool darkSurface;
   final Color? color;
   final Widget? badge;
 
@@ -249,24 +272,29 @@ class ZIconButton extends StatelessWidget {
     this.iconSize = 20,
     this.isSelected = false,
     this.isTonal = false,
+    this.isGlass = false,
+    this.darkSurface = false,
     this.color,
     this.badge,
   });
 
   @override
   Widget build(BuildContext context) {
-    final zc = context.zc;
+    final zc = darkSurface ? ZyncPalette.dark : context.zc;
     final enabled = onTap != null;
     final bg = isSelected
         ? zc.accentContainer
-        : (isTonal ? zc.surfaceHigh : Colors.transparent);
+        : (isGlass
+              ? zc.surfaceHigh.withAlpha(zc.isDark ? 196 : 228)
+              : (isTonal ? zc.surfaceHigh : Colors.transparent));
     final fg = !enabled
         ? zc.textTertiary
         : (color ?? (isSelected ? zc.accent : zc.textPrimary));
+    final radius = isGlass ? ZRadius.brPill : ZRadius.brMd;
 
     Widget button = ZPressable(
       onTap: onTap,
-      borderRadius: ZRadius.brMd,
+      borderRadius: radius,
       child: AnimatedContainer(
         duration: ZMotion.of(context, ZMotion.short),
         width: size,
@@ -274,21 +302,18 @@ class ZIconButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: ZRadius.brMd,
+          borderRadius: radius,
           border: isSelected
               ? Border.all(color: zc.accent.withAlpha(110), width: 1)
-              : null,
+              : (isGlass
+                    ? Border.all(color: zc.glassBorderTop, width: 0.85)
+                    : null),
         ),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
             Icon(icon, size: iconSize, color: fg),
-            if (badge != null)
-              Positioned(
-                right: -4,
-                top: -4,
-                child: badge!,
-              ),
+            if (badge != null) Positioned(right: -4, top: -4, child: badge!),
           ],
         ),
       ),

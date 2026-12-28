@@ -15,16 +15,19 @@ void main() {
       find.byType(BottomNavigationBar),
     );
     expect(bottomBar.items.length, 5);
-    expect(
-      bottomBar.items.map((e) => e.label).toList(),
-      ['连接', '相机相册', '色彩优化', '水印工坊', '设置'],
-    );
+    expect(bottomBar.items.map((e) => e.label).toList(), [
+      '连接',
+      '相机相册',
+      '色彩优化',
+      '水印工坊',
+      '设置',
+    ]);
 
     IndexedStack stack() =>
         tester.widget<IndexedStack>(find.byType(IndexedStack));
 
     // 底栏第 2 个位置 → screens 索引 2（拍摄台占了索引 1）。
-    await tester.tap(find.text('相机相册'));
+    await tester.tap(find.byTooltip('相机相册').hitTestable());
     await tester.pump(const Duration(milliseconds: 200));
     expect(stack().index, 2);
   });
@@ -37,13 +40,15 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RootScaffold()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.destinations.length, 6);
-
-    final labels =
-        rail.destinations.map((d) => (d.label as Text).data).toList();
-    expect(labels,
-        ['连接', '拍摄台', '相机相册', '色彩优化', '水印工坊', '设置']);
+    final nav = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(nav.destinations.map((item) => (item.label as Text).data), [
+      '连接',
+      '拍摄台',
+      '相机相册',
+      '色彩优化',
+      '水印工坊',
+      '设置',
+    ]);
   });
 
   testWidgets('从主页磁贴进入拍摄页时手机底栏隐藏', (tester) async {
@@ -65,7 +70,6 @@ void main() {
     IndexedStack stack() =>
         tester.widget<IndexedStack>(find.byType(IndexedStack));
     expect(stack().index, 1);
-    expect(find.byType(BottomNavigationBar), findsNothing,
-        reason: '拍摄页应占满全屏');
+    expect(find.byType(BottomNavigationBar), findsNothing, reason: '拍摄页应占满全屏');
   });
 }

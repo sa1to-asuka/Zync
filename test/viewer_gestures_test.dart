@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:zync/core/settings/app_settings.dart';
-import 'package:zync/ui/design/theme.dart';
+import 'package:zync/ui/design/design.dart';
 import 'package:zync/core/utils/lru_image_cache.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
 import 'package:zync/protocol/camera_driver.dart';
@@ -113,6 +113,9 @@ TransformationController _transformController(WidgetTester tester) => tester
 double _scale(WidgetTester tester) =>
     _transformController(tester).value.getMaxScaleOnAxis();
 
+double? _page(WidgetTester tester) =>
+    tester.widget<PageView>(find.byType(PageView)).controller!.page;
+
 Future<void> _doubleTapAt(WidgetTester tester, Offset position) async {
   await tester.tapAt(position);
   await tester.pump(const Duration(milliseconds: 60));
@@ -184,7 +187,7 @@ void main() {
     await tester.pumpWidget(localViewer());
     await tester.tap(find.text('打开大图'));
     await _settle(tester, 20);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
 
     await tester.fling(
       find.byType(InteractiveViewer).first,
@@ -193,7 +196,7 @@ void main() {
     );
     await _settle(tester, 20);
 
-    expect(find.text('2 / 2'), findsOneWidget, reason: '未放大时水平滑动必须仍然翻页');
+    expect(_page(tester), 1, reason: '未放大时水平滑动必须仍然翻页');
     expect(tester.takeException(), isNull);
   });
 
@@ -354,7 +357,7 @@ void main() {
     await left.moveBy(const Offset(0, 170));
     await left.up();
     await _settle(tester, 15);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
   });
 
   testWidgets('放大后横向拖动只移动照片，双击还原后可翻页', (tester) async {
@@ -370,12 +373,12 @@ void main() {
     final start = controller.value.getTranslation().x;
     await tester.flingFrom(const Offset(350, 400), const Offset(-290, 0), 1200);
     await _settle(tester, 18);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
     expect(controller.value.getTranslation().x, lessThan(start - 50));
     await _doubleTapAt(tester, center);
     await tester.flingFrom(const Offset(350, 400), const Offset(-290, 0), 1200);
     await _settle(tester, 18);
-    expect(find.text('2 / 2'), findsOneWidget);
+    expect(_page(tester), 1);
   });
 
   testWidgets('双指以触点为中心缩放，松开一指能继续平移，松手后可再次缩小', (tester) async {
@@ -409,7 +412,7 @@ void main() {
     await b.up();
     await _settle(tester, 10);
     expect(_scale(tester), closeTo(1, 0.01));
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
   });
 
   testWidgets('照片超过最大倍率后仅短暂弹性放大，松手回到上限', (tester) async {
@@ -472,6 +475,11 @@ void main() {
 
     const layerKey = ValueKey<String>('photo-detail-tile-layer');
     expect(find.byKey(layerKey), findsOneWidget);
+    final visibleTiles = find.descendant(
+      of: find.byKey(layerKey),
+      matching: find.byType(RawImage),
+    );
+    expect(visibleTiles, findsOneWidget);
     final controller = _transformController(tester);
 
     final pan = await tester.startGesture(center);
@@ -488,6 +496,7 @@ void main() {
 
     await _doubleTapAt(tester, center);
     expect(_scale(tester), closeTo(1, 0.01));
+    expect(visibleTiles, findsNothing);
 
     final pageDrag = await tester.startGesture(center);
     await pageDrag.moveBy(const Offset(-60, 0));
@@ -501,12 +510,14 @@ void main() {
     await pageDrag.up();
     await _settle(tester, 25);
 
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
     expect(
       find.byKey(layerKey),
       findsOneWidget,
       reason: '页面弹回原图后必须恢复分块图层，不能永久停留在隐藏状态',
     );
+    await _doubleTapAt(tester, center);
+    expect(visibleTiles, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -535,11 +546,23 @@ void main() {
     await tester.tap(find.text('打开大图'));
     await _settle(tester, 18);
     final center = tester.getCenter(find.byType(InteractiveViewer));
-    for (final visible in [false, true]) {
+    expect(find.byIcon(ZIcons.back).hitTestable(), findsNothing);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
+      Colors.black,
+    );
+    for (final visible in [true, false, true]) {
       await tester.tapAt(center);
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.byIcon(Icons.close), visible ? findsOneWidget : findsNothing);
-      expect(find.text('1 / 2'), visible ? findsOneWidget : findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byIcon(ZIcons.back).hitTestable(),
+        visible ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byIcon(Icons.screen_rotation_outlined).hitTestable(),
+        visible ? findsOneWidget : findsNothing,
+      );
     }
     final pull = await tester.startGesture(center);
     await pull.moveBy(const Offset(0, 170));
@@ -547,13 +570,55 @@ void main() {
     await pull.moveTo(center.translate(0, -5));
     await pull.up();
     await _settle(tester, 12);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(_page(tester), 0);
     final drag = await tester.startGesture(center);
     await drag.moveBy(const Offset(-250, 0));
     await tester.pump();
     await drag.cancel();
     await _settle(tester, 12);
     expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
+  });
+
+  testWidgets('横屏切换沿用手机操作栏，退出后释放方向锁定', (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final orientations = <Object?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') {
+        orientations.add(call.arguments);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(localViewer());
+    await tester.tap(find.text('打开大图'));
+    await _settle(tester, 18);
+    await tester.tapAt(const Offset(200, 450));
+    await _settle(tester, 24);
+    final rotate = find.byIcon(Icons.screen_rotation_outlined);
+    await tester.tap(rotate);
+    expect(orientations.single, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+
+    tester.view.physicalSize = const Size(900, 400);
+    await _settle(tester, 10);
+    final dock = tester.getRect(find.byKey(const ValueKey('viewerBottomDock')));
+    expect(dock.center.dx, closeTo(450, 1));
+    expect(_page(tester), 0);
+    await tester.tap(rotate);
+    expect(orientations.last, ['DeviceOrientation.portraitUp']);
+    await tester.tap(find.byIcon(ZIcons.back));
+    await _settle(tester, 18);
+    expect(orientations.last, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('横图保持垂直居中，双击平滑放大且拖到边缘能立即反向', (tester) async {
@@ -623,7 +688,11 @@ void main() {
     await first.up();
     await second.up();
     await tester.pump(const Duration(milliseconds: 350));
-    final exportButton = find.byIcon(Icons.download_outlined);
+    final exportButton = find.byIcon(ZIcons.download).hitTestable();
+    expect(exportButton, findsNothing);
+    await tester.tapAt(const Offset(200, 400));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(exportButton, findsOneWidget, reason: '相机大图应提供「导出这张」入口');
 
     await tester.tap(exportButton);
@@ -647,7 +716,26 @@ void main() {
     );
     await _settle(tester, 20);
 
-    expect(find.byIcon(Icons.download_outlined), findsNothing);
+    await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byIcon(ZIcons.share).hitTestable(), findsOneWidget);
+    expect(find.byIcon(ZIcons.download), findsNothing);
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_rounded).hitTestable(), findsOneWidget);
+    expect(
+      AppSettings.instance.isGalleryPhotoFavorite(
+        items.first.file.absolute.path,
+      ),
+      isTrue,
+    );
+    await tester.tap(find.byIcon(Icons.favorite_rounded));
+    await tester.pumpAndSettle();
+    expect(
+      find.byIcon(Icons.favorite_border_rounded).hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

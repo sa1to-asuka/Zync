@@ -14,6 +14,18 @@ if (hasReleaseKeystore) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
+// Package native libraries only for ABIs with a Flutter runtime in this APK.
+val targetPlatforms = providers.gradleProperty("target-platform").orNull?.split(',')
+val nativeLibrariesToExclude = if (targetPlatforms == null) {
+    emptyList()
+} else {
+    mapOf(
+        "android-arm" to "armeabi-v7a",
+        "android-arm64" to "arm64-v8a",
+        "android-x64" to "x86_64",
+    ).filterKeys { it !in targetPlatforms }.values.map { "lib/$it/**" }
+}
+
 android {
     namespace = "com.zync.app"
     compileSdk = 36
@@ -54,6 +66,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            excludes.addAll(nativeLibrariesToExclude)
         }
     }
 

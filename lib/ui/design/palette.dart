@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+
 import 'tokens.dart';
 
-/// Zync 2.0 专业暗房风（Pro Darkroom）语义调色板。
+/// Zync 4.0 工作台语义调色板。
 ///
-/// 采用中性石墨灰层级底色 + 低饱和品牌青绿（Muted Teal）单一强调色，
-/// 实现 [ThemeExtension] 并支持 [lerp]，使明暗主题切换时全界面色彩平滑插值过渡。
+/// 石墨与暖白构成界面表面，低饱和靛色标记交互状态。
+/// 通过 [ThemeExtension] 与 [lerp] 支持明暗主题过渡。
 @immutable
 class ZyncPalette extends ThemeExtension<ZyncPalette> {
   final Brightness brightness;
@@ -79,27 +80,27 @@ class ZyncPalette extends ThemeExtension<ZyncPalette> {
   Color get primaryDark => accentStrong;
   Color get textInverse => onAccent;
 
-  /// 深色主题：中性石墨暗房底 + 低饱和青绿强调色。
+  /// 深色主题：中性石墨暗房底与雾靛强调色。
   static const ZyncPalette dark = ZyncPalette(
     brightness: Brightness.dark,
-    bg: Color(0xFF0E0F11),
-    surface: Color(0xFF16181B),
-    surfaceHigh: Color(0xFF1E2125),
-    surfaceHighest: Color(0xFF272A2F),
-    outline: Color(0xFF2E3237),
-    outlineVariant: Color(0xFF23262A),
-    textPrimary: Color(0xFFEDEFF2),
-    textSecondary: Color(0xFFA3A9B1),
-    textTertiary: Color(0xFF7B828C),
-    accent: Color(0xFF5BBFB0),
-    accentStrong: Color(0xFF3E9E90),
-    accentContainer: Color(0xFF1A3632),
-    onAccent: Color(0xFF06201C),
+    bg: Color(0xFF101113),
+    surface: Color(0xFF18191C),
+    surfaceHigh: Color(0xFF202125),
+    surfaceHighest: Color(0xFF2B2C31),
+    outline: Color(0xFF3A3B41),
+    outlineVariant: Color(0xFF2A2B30),
+    textPrimary: Color(0xFFF4F3F1),
+    textSecondary: Color(0xFFC2C0C4),
+    textTertiary: Color(0xFFA3A1A9),
+    accent: Color(0xFFC6CCF0),
+    accentStrong: Color(0xFFAEB8E6),
+    accentContainer: Color(0xFF34394F),
+    onAccent: Color(0xFF20253E),
     success: Color(0xFF5FCB8A),
     warning: Color(0xFFE6B35A),
     danger: Color(0xFFE86A6A),
     info: Color(0xFF5CA8E6),
-    canvas: Color(0xFF18191C),
+    canvas: Color(0xFF161616),
     channelRed: Color(0xFFE86A6A),
     channelGreen: Color(0xFF5FCB8A),
     channelBlue: Color(0xFF5CA8E6),
@@ -107,31 +108,31 @@ class ZyncPalette extends ThemeExtension<ZyncPalette> {
     overlayScrim: Color(0xB307080A),
   );
 
-  /// 浅色主题：中性柔灰纸感底 + 深青绿强调色。
+  /// 浅色主题：暖白纸感底与深靛强调色。
   static const ZyncPalette light = ZyncPalette(
     brightness: Brightness.light,
-    bg: Color(0xFFF5F6F7),
+    bg: Color(0xFFF4F3F0),
     surface: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFEFF1F3),
-    surfaceHighest: Color(0xFFE5E8EB),
-    outline: Color(0xFFDADEE2),
-    outlineVariant: Color(0xFFE8EBED),
-    textPrimary: Color(0xFF15181B),
-    textSecondary: Color(0xFF4F565E),
-    textTertiary: Color(0xFF687078),
-    accent: Color(0xFF237A6E),
-    accentStrong: Color(0xFF195E55),
-    accentContainer: Color(0xFFD6ECE8),
+    surfaceHigh: Color(0xFFECEBE8),
+    surfaceHighest: Color(0xFFE3E2E0),
+    outline: Color(0xFFD2D0CE),
+    outlineVariant: Color(0xFFE3E1DE),
+    textPrimary: Color(0xFF1D1D21),
+    textSecondary: Color(0xFF535259),
+    textTertiary: Color(0xFF66646D),
+    accent: Color(0xFF454E7A),
+    accentStrong: Color(0xFF353D64),
+    accentContainer: Color(0xFFE1E5F5),
     onAccent: Color(0xFFFFFFFF),
     success: Color(0xFF1D7A46),
     warning: Color(0xFF9E5F08),
     danger: Color(0xFFB83232),
     info: Color(0xFF1E6BB8),
-    canvas: Color(0xFFE8EAED),
+    canvas: Color(0xFFE9E9E9),
     channelRed: Color(0xFFD14343),
     channelGreen: Color(0xFF238A52),
     channelBlue: Color(0xFF2472C8),
-    channelLuma: Color(0xFF4F565E),
+    channelLuma: Color(0xFF535259),
     overlayScrim: Color(0x800E1013),
   );
 
@@ -163,11 +164,53 @@ class ZyncPalette extends ThemeExtension<ZyncPalette> {
           ),
         ];
 
+  /// 液态玻璃表面着色与发丝高光边框令牌（深浅双主题统一计算）。
+  Color get glassTint =>
+      isDark ? const Color(0xFF24252A) : const Color(0xFFFFFFFF);
+
+  Color get glassSurfaceOpaque =>
+      isDark ? const Color(0xFF24252A) : const Color(0xFFFAF9F7);
+
+  Color get glassHighlight =>
+      isDark ? const Color(0x28FFFFFF) : const Color(0xE6FFFFFF);
+
+  Color get glassBorderTop =>
+      isDark ? const Color(0x48FFFFFF) : const Color(0xEBFFFFFF);
+
+  Color get glassBorderBottom =>
+      isDark ? const Color(0x21FFFFFF) : const Color(0x331D1D21);
+
+  List<BoxShadow> get glassShadow => isDark
+      ? const [
+          BoxShadow(
+            color: Color(0x7A000000),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Color(0x26000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x1A1D1D21),
+            blurRadius: 22,
+            offset: Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Color(0x0D1D1D21),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ];
+
   ZType get typography => ZType.fromColors(
-        textPrimary: textPrimary,
-        textSecondary: textSecondary,
-        textTertiary: textTertiary,
-      );
+    textPrimary: textPrimary,
+    textSecondary: textSecondary,
+    textTertiary: textTertiary,
+  );
 
   @override
   ZyncPalette copyWith({
@@ -327,18 +370,12 @@ abstract final class ZSwatch {
   static Color fromRgb(int r, int g, int b) => Color.fromARGB(255, r, g, b);
 }
 
-/// 胶片模拟面板的固定材质色（金属片轴、暗盒高光、暗房配光）。
+/// 胶片底片卡的品牌识别色。
 abstract final class ZFilmSwatch {
-  static const Color spoolMetal = Color(0xFF9AA3AD);
-  static const Color spoolShadow = Color(0xFF4A5158);
-  static const Color canisterHighlight = Color(0x33FFFFFF);
-  static const Color canisterEdge = Color(0x66000000);
-  static const Color labelShadow = Color(0x22000000);
-  static const Color darkroomRed = Color(0xFFB3261E);
-  static const Color paperWhite = Color(0xFFF3EFE6);
-  static const Color filmBase = Color(0xFF2A1C12);
-  static const Color enlargerAmber = Color(0xFFFFB74D);
-  static const Color enlargerMagenta = Color(0xFFE91E63);
+  static const Color kodak = Color(0xFFD0A14B);
+  static const Color fujifilm = Color(0xFF649879);
+  static const Color cineStill = Color(0xFFC8736B);
+  static const Color ilford = Color(0xFF8D939D);
 }
 
 /// 精修画布涂抹遮罩、液化矢量与放大镜浮窗固定色板。

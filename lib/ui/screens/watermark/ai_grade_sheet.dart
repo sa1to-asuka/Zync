@@ -35,14 +35,15 @@ Future<String?> showAiGradeModal({
   required ImageColorStats stats,
   required ValueChanged<AiGradeApplyPayload> onPreviewPayload,
   required Future<void> Function(AiGradeApplyPayload payload, String name)
-      onSavePreset,
+  onSavePreset,
   ValueChanged<bool>? onToggleCompareOriginal,
   PhotoMetadata? metadata,
   List<SpektraStockInfo>? spektraStocks,
   bool preResizedJpeg = false,
 }) {
   final zc = context.zc;
-  final isWide = context.zb.isTwoPane || MediaQuery.sizeOf(context).width >= 640;
+  final isWide =
+      context.zb.isTwoPane || MediaQuery.sizeOf(context).width >= 640;
 
   if (isWide) {
     return showDialog<String>(
@@ -75,14 +76,11 @@ Future<String?> showAiGradeModal({
     );
   }
 
-  return showModalBottomSheet<String>(
+  return showZSheet<String>(
+    dark: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: zc.surfaceElevated,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-    ),
     builder: (_) => AiGradeSheet(
       imageBytes: imageBytes,
       stats: stats,
@@ -106,7 +104,7 @@ class AiGradeSheet extends StatefulWidget {
   final List<SpektraStockInfo>? spektraStocks;
   final ValueChanged<AiGradeApplyPayload> onPreviewPayload;
   final Future<void> Function(AiGradeApplyPayload payload, String name)
-      onSavePreset;
+  onSavePreset;
   final ValueChanged<bool>? onToggleCompareOriginal;
   final bool isDialog;
   final bool autoRunOnOpen;
@@ -197,8 +195,9 @@ class _AiGradeSheetState extends State<AiGradeSheet> {
         v.adjustments,
         _intensity,
       ),
-      effectiveRecipeIntensity:
-          (v.recipeIntensity * _intensity).clamp(0.0, 1.0).toDouble(),
+      effectiveRecipeIntensity: (v.recipeIntensity * _intensity)
+          .clamp(0.0, 1.0)
+          .toDouble(),
     );
   }
 
@@ -605,7 +604,9 @@ class _AiGradeSheetState extends State<AiGradeSheet> {
                           children: [
                             for (var i = 0; i < _bundle!.variants.length; i++)
                               Padding(
-                                padding: const EdgeInsets.only(bottom: ZSpace.xs),
+                                padding: const EdgeInsets.only(
+                                  bottom: ZSpace.xs,
+                                ),
                                 child: _VariantCard(
                                   variant: _bundle!.variants[i],
                                   selected: i == _selectedIndex,
@@ -618,7 +619,11 @@ class _AiGradeSheetState extends State<AiGradeSheet> {
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (var i = 0; i < _bundle!.variants.length; i++) ...[
+                          for (
+                            var i = 0;
+                            i < _bundle!.variants.length;
+                            i++
+                          ) ...[
                             if (i > 0) const SizedBox(width: ZSpace.sm),
                             Expanded(
                               child: _VariantCard(
@@ -726,10 +731,7 @@ class _AiGradeSheetState extends State<AiGradeSheet> {
     );
 
     if (widget.isDialog) {
-      return Padding(
-        padding: const EdgeInsets.all(ZSpace.lg),
-        child: body,
-      );
+      return Padding(padding: const EdgeInsets.all(ZSpace.lg), child: body);
     }
 
     return SafeArea(
@@ -773,11 +775,11 @@ class _VariantCard extends StatelessWidget {
   });
 
   AiSvgIconKind _iconForKind(AiGradeRecipeKind kind) => switch (kind) {
-        AiGradeRecipeKind.filter => AiSvgIconKind.masterFilter,
-        AiGradeRecipeKind.spektraFilm => AiSvgIconKind.filmRoll,
-        AiGradeRecipeKind.builtinPreset => AiSvgIconKind.presetSliders,
-        AiGradeRecipeKind.customAdjustments => AiSvgIconKind.sparkleAperture,
-      };
+    AiGradeRecipeKind.filter => AiSvgIconKind.masterFilter,
+    AiGradeRecipeKind.spektraFilm => AiSvgIconKind.filmRoll,
+    AiGradeRecipeKind.builtinPreset => AiSvgIconKind.presetSliders,
+    AiGradeRecipeKind.customAdjustments => AiSvgIconKind.sparkleAperture,
+  };
 
   String _kindLabel(AppLocalizations l10n, AiGradeRecipeKind kind) =>
       switch (kind) {

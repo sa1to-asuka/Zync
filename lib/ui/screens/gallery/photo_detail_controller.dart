@@ -54,11 +54,13 @@ class PhotoDetailController extends ChangeNotifier {
   final Map<String, PhotoTile> _tiles = <String, PhotoTile>{};
   final Set<String> _loadingTiles = <String>{};
   final List<_QueuedTile> _tileQueue = <_QueuedTile>[];
-  int _activeTileLoads = 0;
+  _QueuedTile? _activeTile;
   Set<String> _wantedKeys = <String>{};
+  Map<String, PhotoTile> _displayedTiles = <String, PhotoTile>{};
   Future<void>? _inspectionTail;
 
-  List<PhotoTile> get tiles => List<PhotoTile>.unmodifiable(_tiles.values);
+  List<PhotoTile> get tiles =>
+      List<PhotoTile>.unmodifiable(_displayedTiles.values);
   bool get ready => status == PhotoDetailStatus.ready && _source != null;
   bool get loading => status == PhotoDetailStatus.loading;
   bool get failed => status == PhotoDetailStatus.failed;
@@ -69,6 +71,7 @@ class PhotoDetailController extends ChangeNotifier {
     identity = nextIdentity;
     _generation++;
     _tiles.clear();
+    _displayedTiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
     _wantedKeys = <String>{};
@@ -89,8 +92,7 @@ class PhotoDetailController extends ChangeNotifier {
       return true;
     }
     final running = _inspectionTail;
-    if (status == PhotoDetailStatus.loading &&
-        running != null) {
+    if (status == PhotoDetailStatus.loading && running != null) {
       _fitOnReady = _fitOnReady || fitToPixels;
       await running;
       return ready;
@@ -99,6 +101,7 @@ class PhotoDetailController extends ChangeNotifier {
     _fitOnReady = fitToPixels;
     final generation = ++_generation;
     _tiles.clear();
+    _displayedTiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
     _wantedKeys = <String>{};
@@ -189,6 +192,7 @@ class PhotoDetailController extends ChangeNotifier {
     if (status != PhotoDetailStatus.loading) return;
     _generation++;
     _tiles.clear();
+    _displayedTiles.clear();
     _loadingTiles.clear();
     _tileQueue.clear();
     _wantedKeys = <String>{};
@@ -206,15 +210,25 @@ class PhotoDetailController extends ChangeNotifier {
     final image = imageSize!;
     final visible = sourceRect.intersect(Offset.zero & image);
     if (visible.isEmpty) return;
-    final margin = _tileSize * 0.35;
-    final expanded = visible.inflate(margin).intersect(Offset.zero & image);
-    // Never downsample above 100%. When the photo is zoomed out, choose the
-    // smallest power-of-two sample that still produces at least one decoded
-    // pixel per screen physical pixel. This keeps memory bounded without
-    // throwing away detail precisely while the user is zooming in.
+    // Choose the initial sample from the number of screen pixels per source
+    // pixel. At 100% and above, start with full-resolution tiles.
     var sample = 1;
     while (sample < 8 && physicalPixelsPerSourcePixel * sample < 1.0) {
       sample *= 2;
+    }
+    // Keep the current level through minor changes near a sample boundary.
+    if (sample < _sample && physicalPixelsPerSourcePixel * _sample < 1.08) {
+      sample = _sample;
+    }
+    if (sample > _sample && physicalPixelsPerSourcePixel * _sample > 0.92) {
+      sample = _sample;
+    }
+    // On a large viewport the finer grid may not fit the tile budget.
+    // Decode a complete coarser level to avoid permanent low-detail patches.
+    var wanted = _requestsFor(visible, image, sample);
+    while (wanted.length > _maxTiles) {
+      sample *= 2;
+      wanted = _requestsFor(visible, image, sample);
     }
     if (sample != _sample) {
       _generation++;
@@ -224,23 +238,6 @@ class PhotoDetailController extends ChangeNotifier {
       _tileQueue.clear();
       _wantedKeys = <String>{};
     }
-    final wanted = <_TileRequest>[];
-    final grid = _tileSize * sample;
-    final firstX = (expanded.left.floor() ~/ grid) * grid;
-    final firstY = (expanded.top.floor() ~/ grid) * grid;
-    for (var y = firstY; y < expanded.bottom; y += grid) {
-      for (var x = firstX; x < expanded.right; x += grid) {
-        final rect = Rect.fromLTRB(
-          x.toDouble(),
-          y.toDouble(),
-          math.min(image.width, (x + grid).toDouble()),
-          math.min(image.height, (y + grid).toDouble()),
-        );
-        if (visible.overlaps(rect)) {
-          wanted.add(_TileRequest(rect, sample));
-        }
-      }
-    }
     final center = visible.center;
     wanted.sort((a, b) {
       final da = (a.rect.center - center).distanceSquared;
@@ -248,9 +245,7 @@ class PhotoDetailController extends ChangeNotifier {
       return da.compareTo(db);
     });
     final keys = wanted.map((request) => request.key).toSet();
-    final tileCountBeforePrune = _tiles.length;
     _tiles.removeWhere((key, _) => !keys.contains(key));
-    final removedTiles = _tiles.length != tileCountBeforePrune;
     _tileQueue.removeWhere(
       (queued) =>
           queued.generation != _generation ||
@@ -259,22 +254,51 @@ class PhotoDetailController extends ChangeNotifier {
     _loadingTiles.removeWhere(
       (key) =>
           !keys.contains(key) &&
-          !_tileQueue.any((queued) => queued.request.key == key),
+          !(_activeTile?.generation == _generation &&
+              _activeTile?.request.key == key),
     );
     _wantedKeys = keys;
+    for (final key in keys) {
+      final displayed = _displayedTiles[key];
+      if (displayed != null) _tiles[key] = displayed;
+    }
     for (final request in wanted) {
-      if (_tiles.length + _loadingTiles.length >= _maxTiles) break;
       if (_tiles.containsKey(request.key) || !_loadingTiles.add(request.key)) {
         continue;
       }
       _tileQueue.add(_QueuedTile(_generation, request));
     }
     _pumpTileQueue();
-    if (removedTiles) _notify();
+    _publishCompleteTiles();
+  }
+
+  List<_TileRequest> _requestsFor(Rect visible, Size image, int sample) {
+    final grid = _tileSize * sample;
+    return [
+      for (
+        var y = (visible.top.floor() ~/ grid) * grid;
+        y < visible.bottom;
+        y += grid
+      )
+        for (
+          var x = (visible.left.floor() ~/ grid) * grid;
+          x < visible.right;
+          x += grid
+        )
+          _TileRequest(
+            Rect.fromLTRB(
+              x.toDouble(),
+              y.toDouble(),
+              math.min(image.width, (x + grid).toDouble()),
+              math.min(image.height, (y + grid).toDouble()),
+            ),
+            sample,
+          ),
+    ];
   }
 
   void _pumpTileQueue() {
-    if (_activeTileLoads > 0 || _tileQueue.isEmpty) return;
+    if (_activeTile != null || _tileQueue.isEmpty) return;
     final queued = _tileQueue.removeAt(0);
     if (!_isCurrent(queued.generation) ||
         !_wantedKeys.contains(queued.request.key)) {
@@ -282,10 +306,10 @@ class PhotoDetailController extends ChangeNotifier {
       scheduleMicrotask(_pumpTileQueue);
       return;
     }
-    _activeTileLoads++;
+    _activeTile = queued;
     unawaited(
       _loadTile(queued.generation, queued.request).whenComplete(() {
-        _activeTileLoads--;
+        _activeTile = null;
         _pumpTileQueue();
       }),
     );
@@ -313,6 +337,15 @@ class PhotoDetailController extends ChangeNotifier {
       sample: request.sample,
       bytes: bytes,
     );
+    _publishCompleteTiles();
+  }
+
+  void _publishCompleteTiles() {
+    if (_tiles.length != _wantedKeys.length ||
+        mapEquals(_displayedTiles, _tiles)) {
+      return;
+    }
+    _displayedTiles = Map.of(_tiles);
     _notify();
   }
 

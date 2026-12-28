@@ -1,5 +1,6 @@
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_scope.dart';
 import '../../engine/ai/ai_provider_config.dart';
@@ -15,10 +16,7 @@ import '../widgets/ai_api_key_guide.dart';
 class OnboardingFlow extends StatefulWidget {
   final VoidCallback? onCompleted;
 
-  const OnboardingFlow({
-    super.key,
-    this.onCompleted,
-  });
+  const OnboardingFlow({super.key, this.onCompleted});
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
@@ -55,7 +53,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget build(BuildContext context) {
     final settings = SettingsScope.of(context);
     final zc = context.zc;
-    final zt = context.zt;
+
     final l10n = context.l10n;
     final isTwoPane = MediaQuery.sizeOf(context).width >= 760;
     final motionDuration = ZMotion.of(context, ZMotion.medium);
@@ -101,33 +99,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   // 顶栏：品牌徽标 + 步骤计数 + 跳过按钮
                   Row(
                     children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: zc.surfaceHigh,
-                          borderRadius: ZRadius.brSm,
-                          border: Border.all(color: zc.outline, width: 0.8),
-                        ),
-                        child: Image.asset(
-                          'assets/icons/zync_logo.png',
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.camera_alt_outlined,
-                            size: 20,
-                            color: zc.accent,
-                          ),
-                        ),
+                      Image.asset(
+                        'assets/icons/zync_logo.png',
+                        width: 40,
+                        height: 40,
                       ),
-                      const SizedBox(width: ZSpace.sm),
-                      Text(
-                        'Zync',
-                        style: zt.headline.copyWith(letterSpacing: 0.3),
-                      ),
-                      const SizedBox(width: ZSpace.sm),
-                      ZTag(
-                        text: l10n.onboardingStepOf(_step + 1, _totalSteps),
-                      ),
+                      const SizedBox(width: 8),
+                      ZWordmark(width: 65, color: zc.textPrimary),
+                      const SizedBox(width: 12),
+                      ZTag(text: l10n.onboardingStepOf(_step + 1, _totalSteps)),
                       const Spacer(),
                       if (_step < _totalSteps - 1)
                         ZButton(
@@ -152,7 +132,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                               const SizedBox(width: ZSpace.xxl),
                               Expanded(
                                 flex: 6,
-                                child: SingleChildScrollView(child: stepContent),
+                                child: SingleChildScrollView(
+                                  child: stepContent,
+                                ),
                               ),
                             ],
                           )
@@ -169,57 +151,62 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   ),
                   const SizedBox(height: ZSpace.md),
                   // 底栏：步骤胶囊指示器 + 上一步 / 下一步
-                  Row(
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < _totalSteps; i++)
-                            AnimatedContainer(
-                              duration: ZMotion.of(context, ZMotion.short),
-                              curve: ZMotion.emphasized,
-                              margin: const EdgeInsets.only(right: 6),
-                              width: i == _step ? 24 : 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: i == _step
-                                    ? zc.accent
-                                    : zc.surfaceHighest,
-                                borderRadius: ZRadius.brPill,
+                  ZGlassDock(
+                    padding: const EdgeInsets.all(6),
+                    child: Row(
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < _totalSteps; i++)
+                              AnimatedContainer(
+                                duration: ZMotion.of(context, ZMotion.short),
+                                curve: ZMotion.emphasized,
+                                margin: const EdgeInsets.only(right: 6),
+                                width: i == _step ? 24 : 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: i == _step
+                                      ? zc.accent
+                                      : zc.surfaceHighest,
+                                  borderRadius: ZRadius.brPill,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                      const Spacer(),
-                      if (_step > 0) ...[
-                        ZButton(
-                          key: const ValueKey<String>('onboarding_back_btn'),
-                          label: l10n.onboardingBack,
-                          variant: ZButtonVariant.outlined,
-                          onTap: () => _goToStep(_step - 1),
+                          ],
                         ),
-                        const SizedBox(width: ZSpace.sm),
+                        const Spacer(),
+                        if (_step > 0) ...[
+                          ZButton(
+                            key: const ValueKey<String>('onboarding_back_btn'),
+                            label: l10n.onboardingBack,
+                            variant: ZButtonVariant.outlined,
+                            onTap: () => _goToStep(_step - 1),
+                          ),
+                          const SizedBox(width: ZSpace.sm),
+                        ],
+                        ZButton(
+                          key: const ValueKey<String>('onboarding_next_btn'),
+                          variant: ZButtonVariant.glassProminent,
+                          size: ZButtonSize.sm,
+                          label: _step < _totalSteps - 1
+                              ? l10n.onboardingNext
+                              : l10n.onboardingStart,
+                          icon: _step < _totalSteps - 1
+                              ? null
+                              : Icons.check_rounded,
+                          trailingIcon: _step < _totalSteps - 1
+                              ? Icons.arrow_forward_rounded
+                              : null,
+                          onTap: () {
+                            if (_step < _totalSteps - 1) {
+                              _goToStep(_step + 1);
+                            } else {
+                              _complete(settings);
+                            }
+                          },
+                        ),
                       ],
-                      ZButton(
-                        key: const ValueKey<String>('onboarding_next_btn'),
-                        label: _step < _totalSteps - 1
-                            ? l10n.onboardingNext
-                            : l10n.onboardingStart,
-                        icon: _step < _totalSteps - 1
-                            ? null
-                            : Icons.check_rounded,
-                        trailingIcon: _step < _totalSteps - 1
-                            ? Icons.arrow_forward_rounded
-                            : null,
-                        onTap: () {
-                          if (_step < _totalSteps - 1) {
-                            _goToStep(_step + 1);
-                          } else {
-                            _complete(settings);
-                          }
-                        },
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -244,25 +231,25 @@ class _StepHeaderPanel extends StatelessWidget {
 
     final (IconData icon, String title, String subtitle) = switch (step) {
       0 => (
-          Icons.translate_rounded,
-          l10n.onboardingLangTitle,
-          l10n.onboardingLangSubtitle,
-        ),
+        Icons.translate_rounded,
+        l10n.onboardingLangTitle,
+        l10n.onboardingLangSubtitle,
+      ),
       1 => (
-          Icons.contrast_rounded,
-          l10n.onboardingThemeTitle,
-          l10n.onboardingThemeSubtitle,
-        ),
+        Icons.contrast_rounded,
+        l10n.onboardingThemeTitle,
+        l10n.onboardingThemeSubtitle,
+      ),
       2 => (
-          Icons.settings_input_antenna_rounded,
-          l10n.onboardingConnTitle,
-          l10n.onboardingConnSubtitle,
-        ),
+        Icons.settings_input_antenna_rounded,
+        l10n.onboardingConnTitle,
+        l10n.onboardingConnSubtitle,
+      ),
       _ => (
-          Icons.vpn_key_outlined,
-          l10n.onboardingAiTitle,
-          l10n.onboardingAiSubtitle,
-        ),
+        Icons.vpn_key_outlined,
+        l10n.onboardingAiTitle,
+        l10n.onboardingAiSubtitle,
+      ),
     };
 
     return AnimatedSwitcher(
@@ -393,11 +380,7 @@ class _AppearanceStep extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.landscape_outlined,
-                      size: 28,
-                      color: zc.accent,
-                    ),
+                    Icon(Icons.landscape_outlined, size: 28, color: zc.accent),
                     const SizedBox(width: ZSpace.md),
                     Expanded(
                       child: Text(
@@ -485,9 +468,7 @@ class _WorkflowStep extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(title, style: zt.label),
-                          ),
+                          Expanded(child: Text(title, style: zt.label)),
                           ZTag(text: tag),
                         ],
                       ),
@@ -558,9 +539,7 @@ class _AiApiKeyStep extends StatelessWidget {
               isBlock: true,
               onTap: () => Navigator.of(ctx).push(
                 MaterialPageRoute<void>(
-                  settings: const RouteSettings(
-                    name: AiSettingsPage.routeName,
-                  ),
+                  settings: const RouteSettings(name: AiSettingsPage.routeName),
                   builder: (_) => const AiSettingsPage(),
                 ),
               ),

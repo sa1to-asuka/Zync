@@ -1597,12 +1597,8 @@ extension _WatermarkScreenGradePanel on WatermarkScreenState {
   Future<void> _showPresetActions(ColorGradePreset preset) async {
     final l = context.l10n;
     final zc = context.zc;
-    await showModalBottomSheet<void>(
+    await showZSheet<void>(
       context: context,
-      backgroundColor: zc.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-      ),
       builder: (sheetContext) {
         return SafeArea(
           child: Column(

@@ -15,13 +15,10 @@ Future<String?> showWatermarkFontStoreSheet(
   BuildContext context, {
   required String currentFontId,
 }) {
-  return showModalBottomSheet<String>(
+  return showZSheet<String>(
+    dark: context.zc.isDark,
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.zc.surfaceHigh,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(ZRadius.lg)),
-    ),
     builder: (ctx) => _WatermarkFontStoreSheet(currentFontId: currentFontId),
   );
 }
@@ -271,7 +268,11 @@ class _WatermarkFontStoreSheetState extends State<_WatermarkFontStoreSheet> {
               if (entry.source == WatermarkFontSource.cloudStore ||
                   entry.source == WatermarkFontSource.localImport)
                 IconButton(
-                  icon: Icon(Icons.delete_outline, size: 18, color: zc.textTertiary),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: zc.textTertiary,
+                  ),
                   onPressed: () => _manager.deleteFont(entry.id),
                 ),
               ZTag(

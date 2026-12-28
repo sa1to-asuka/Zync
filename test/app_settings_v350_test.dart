@@ -80,6 +80,74 @@ void main() {
     expect(settings.notifyDownloads, isFalse);
   });
 
+  test('液态玻璃偏好保存、迁移缺省与分组恢复', () async {
+    final settings = AppSettings.instance;
+    expect(settings.liquidGlassEnabled, AppSettings.defaultLiquidGlassEnabled);
+    await settings.load(source: preferences);
+    expect(settings.liquidGlassEnabled, AppSettings.defaultLiquidGlassEnabled);
+    settings.setLiquidGlassEnabled(false);
+    settings.setReduceMotion(true);
+    await settings.save();
+    settings.resetForTest();
+    await settings.load(source: preferences);
+    expect(settings.liquidGlassEnabled, isFalse);
+    expect(settings.reduceMotion, isTrue);
+    settings.resetGallery();
+    expect(settings.reduceMotion, isTrue);
+    expect(settings.liquidGlassEnabled, isFalse);
+    settings.resetForTest();
+    expect(settings.liquidGlassEnabled, AppSettings.defaultLiquidGlassEnabled);
+  });
+
+  test('开屏每天一次以本地日历为准，重启后保留播放日期和频次', () async {
+    await preferences.writeAsString('{"themeMode":"light"}');
+    final settings = AppSettings.instance;
+    await settings.load(source: preferences);
+    expect(settings.splashAnimationFrequency, SplashAnimationFrequency.daily);
+    final first = DateTime(2026, 12, 28, 23, 59);
+    final next = DateTime(2026, 12, 29);
+    expect(settings.claimSplashAnimation(first), isTrue);
+    expect(settings.claimSplashAnimation(first), isFalse);
+    await settings.save();
+
+    settings.resetForTest();
+    await settings.load(source: preferences);
+    expect(settings.claimSplashAnimation(first), isFalse);
+    expect(settings.claimSplashAnimation(next), isTrue);
+
+    settings.setSplashAnimationFrequency(SplashAnimationFrequency.everyLaunch);
+    expect(settings.claimSplashAnimation(next), isTrue);
+    expect(settings.claimSplashAnimation(next), isTrue);
+    settings.setSplashAnimationFrequency(SplashAnimationFrequency.off);
+    await settings.save();
+
+    settings.resetForTest();
+    await settings.load(source: preferences);
+    expect(settings.splashAnimationFrequency, SplashAnimationFrequency.off);
+    expect(
+      settings.claimSplashAnimation(next.add(const Duration(days: 1))),
+      isFalse,
+    );
+  });
+
+  test('已导出照片收藏按照片保存，取消收藏和重启后状态一致', () async {
+    final settings = AppSettings.instance;
+    await settings.load(source: preferences);
+    settings.setGalleryPhotoFavorite('photo-a', true);
+    settings.setGalleryPhotoFavorite('photo-b', true);
+    settings.setGalleryPhotoFavorite('photo-a', false);
+    await settings.save();
+
+    settings.resetForTest();
+    expect(settings.isGalleryPhotoFavorite('photo-b'), isFalse);
+    await settings.load(source: preferences);
+    expect(settings.isGalleryPhotoFavorite('photo-a'), isFalse);
+    expect(settings.isGalleryPhotoFavorite('photo-b'), isTrue);
+    settings.resetGallery();
+    expect(settings.isGalleryPhotoFavorite('photo-b'), isTrue);
+    await settings.save();
+  });
+
   test('从 3.4.1 迁移时继承布局、筛选、连接和边拍边传偏好', () async {
     await preferences.writeAsString(
       jsonEncode(<String, Object>{

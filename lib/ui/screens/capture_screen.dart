@@ -222,8 +222,7 @@ class CaptureScreenState extends State<CaptureScreen> {
   /// 机身拨杆随时可能被拨动，`0xD1A6` 必须持续回读，否则界面会一直停在进页面时的模式。
   void _startMovieModePolling() {
     _movieModeTimer?.cancel();
-    _movieModeTimer =
-        Timer.periodic(const Duration(seconds: 2), (_) async {
+    _movieModeTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       if (!_connected || !mounted) return;
       // 启停与封盘期间不插队，避免和 0x920A/0x920B 抢同一个通道。
       if (widget.movieController.phase != MovieRecordingPhase.idle) return;
@@ -253,8 +252,9 @@ class CaptureScreenState extends State<CaptureScreen> {
 
   Future<void> _refreshOrientation() async {
     try {
-      final data = await widget.driver
-          .fetchDevicePropValue(PtpOpCodes.nikonPropCameraOrientation);
+      final data = await widget.driver.fetchDevicePropValue(
+        PtpOpCodes.nikonPropCameraOrientation,
+      );
       if (data.isEmpty) return;
       final raw = data.length >= 4
           ? ByteData.sublistView(data).getUint32(0, Endian.little)
@@ -286,7 +286,8 @@ class CaptureScreenState extends State<CaptureScreen> {
             builder: (ctx) => ZDialog(
               title: l10n.captureUnconfirmedTitle,
               message: l10n.captureUnconfirmedBody(
-                  widget.captureController.confirmTimeout.inSeconds),
+                widget.captureController.confirmTimeout.inSeconds,
+              ),
               confirmLabel: l10n.commonGotIt,
               onConfirm: () => Navigator.of(ctx).pop(),
             ),
@@ -482,8 +483,10 @@ class CaptureScreenState extends State<CaptureScreen> {
     final lang = L10n.current.localeName;
 
     if (_videoMode) {
-      _toast(EngineL10n.sequenceNeedsPhotoMode(L10n.current.localeName),
-          isError: true);
+      _toast(
+        EngineL10n.sequenceNeedsPhotoMode(L10n.current.localeName),
+        isError: true,
+      );
       return;
     }
     final config = await showBracketConfigSheet(context);
@@ -522,8 +525,10 @@ class CaptureScreenState extends State<CaptureScreen> {
       return;
     }
     if (_videoMode) {
-      _toast(EngineL10n.sequenceNeedsPhotoMode(L10n.current.localeName),
-          isError: true);
+      _toast(
+        EngineL10n.sequenceNeedsPhotoMode(L10n.current.localeName),
+        isError: true,
+      );
       return;
     }
     final config = await showFocusStackConfigSheet(context);
@@ -547,8 +552,10 @@ class CaptureScreenState extends State<CaptureScreen> {
       return;
     }
     if (widget.focusStackController.captureFailed) {
-      _toast(EngineL10n.focusCaptureFailed(L10n.current.localeName),
-          isError: true);
+      _toast(
+        EngineL10n.focusCaptureFailed(L10n.current.localeName),
+        isError: true,
+      );
       return;
     }
     await _offerComposite(
@@ -616,8 +623,10 @@ class CaptureScreenState extends State<CaptureScreen> {
     final frames = <img.Image>[];
     for (final file in sources) {
       if (!mounted) return;
-      final temp = await widget.downloadManager
-          .downloadToTemp(file, suffix: '_seq');
+      final temp = await widget.downloadManager.downloadToTemp(
+        file,
+        suffix: '_seq',
+      );
       if (temp == null) continue;
       try {
         var bytes = await temp.readAsBytes();
@@ -654,7 +663,8 @@ class CaptureScreenState extends State<CaptureScreen> {
     try {
       final dir = await getTemporaryDirectory();
       final now = DateTime.now();
-      final stamp = '${now.year}'
+      final stamp =
+          '${now.year}'
           '${now.month.toString().padLeft(2, '0')}'
           '${now.day.toString().padLeft(2, '0')}_'
           '${now.hour.toString().padLeft(2, '0')}'
@@ -748,8 +758,9 @@ class CaptureScreenState extends State<CaptureScreen> {
       }
     }
 
-    AppLogManager.instance
-        .add('[probe] ${found.length} props: ${found.join(' | ')}');
+    AppLogManager.instance.add(
+      '[probe] ${found.length} props: ${found.join(' | ')}',
+    );
     if (wasActive && mounted) await live.start();
     if (mounted) {
       _toast(
@@ -778,11 +789,15 @@ class CaptureScreenState extends State<CaptureScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(EngineL10n.hdrTitle(lang),
-                  style: zt.title.copyWith(color: zc.textPrimary)),
+              Text(
+                EngineL10n.hdrTitle(lang),
+                style: zt.title.copyWith(color: zc.textPrimary),
+              ),
               const SizedBox(height: ZSpace.xs),
-              Text(EngineL10n.hdrSubtitle(lang),
-                  style: zt.caption.copyWith(color: zc.textSecondary)),
+              Text(
+                EngineL10n.hdrSubtitle(lang),
+                style: zt.caption.copyWith(color: zc.textSecondary),
+              ),
               const SizedBox(height: ZSpace.md),
               for (final ev in <int?>[null, 1, 2, 3])
                 ZTile(
@@ -795,8 +810,10 @@ class CaptureScreenState extends State<CaptureScreen> {
                   onTap: () => Navigator.of(ctx).pop(ev ?? 0),
                 ),
               const SizedBox(height: ZSpace.xs),
-              Text(EngineL10n.hdrKeepsOriginals(lang),
-                  style: zt.caption.copyWith(color: zc.textSecondary)),
+              Text(
+                EngineL10n.hdrKeepsOriginals(lang),
+                style: zt.caption.copyWith(color: zc.textSecondary),
+              ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
@@ -848,7 +865,9 @@ class CaptureScreenState extends State<CaptureScreen> {
       );
     }
 
-    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final wide =
+        context.zb.isTwoPane ||
+        (context.zb.isWide && MediaQuery.sizeOf(context).height < 520);
 
     return Scaffold(
       backgroundColor: zc.bg,
@@ -879,7 +898,7 @@ class CaptureScreenState extends State<CaptureScreen> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: ZSpace.md),
-            child: _buildViewfinder(),
+            child: ZPreviewFrame(child: _buildViewfinder()),
           ),
         ),
         _buildPhoneDeck(),
@@ -934,11 +953,7 @@ class CaptureScreenState extends State<CaptureScreen> {
       _ => l10n.captureLiveViewIdle,
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ZSpace.md,
-        vertical: ZSpace.sm,
-      ),
+    return ZGlassBar(
       child: Row(
         children: <Widget>[
           if (showClose)
@@ -1114,16 +1129,18 @@ class CaptureScreenState extends State<CaptureScreen> {
                       child: IgnorePointer(
                         child: CaptureRecordingBadge(
                           label: EngineL10n.movieRecording(
-                              L10n.current.localeName),
+                            L10n.current.localeName,
+                          ),
                           elapsed: widget.movieController.elapsedLabel,
                           leftLevel: liveView.audioPeakLeft,
                           rightLevel: liveView.audioPeakRight,
                           finalizingLabel:
                               widget.movieController.phase ==
-                                      MovieRecordingPhase.finalizing
-                                  ? EngineL10n.movieFinalizingHint(
-                                      L10n.current.localeName)
-                                  : null,
+                                  MovieRecordingPhase.finalizing
+                              ? EngineL10n.movieFinalizingHint(
+                                  L10n.current.localeName,
+                                )
+                              : null,
                         ),
                       ),
                     ),
@@ -1178,11 +1195,12 @@ class CaptureScreenState extends State<CaptureScreen> {
                             driver: widget.driver,
                             onFocusAtNormalized: _focusAtNormalized,
                           ),
-                          onFocusSubject: widget.driver.supportsTapToFocus &&
+                          onFocusSubject:
+                              widget.driver.supportsTapToFocus &&
                                   res.effectiveCropRect != null
                               ? () => _focusAtNormalized(
-                                    res.effectiveCropRect!.center,
-                                  )
+                                  res.effectiveCropRect!.center,
+                                )
                               : null,
                           onClose: _aiCoachController.clear,
                         );
@@ -1205,16 +1223,12 @@ class CaptureScreenState extends State<CaptureScreen> {
     final l10n = context.l10n;
     final interval = widget.intervalController;
 
-    return Container(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(
         ZSpace.md,
         ZSpace.sm,
         ZSpace.md,
         ZSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: zc.surface,
-        border: Border(top: BorderSide(color: zc.outline, width: 0.8)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1246,8 +1260,9 @@ class CaptureScreenState extends State<CaptureScreen> {
                       child: CaptureExposureSlider(
                         parameter: _expandedParameter!,
                         label: _parameterLabel(l10n, _expandedParameter!),
-                        binding: widget.exposureController
-                            .bindingOf(_expandedParameter!),
+                        binding: widget.exposureController.bindingOf(
+                          _expandedParameter!,
+                        ),
                         onApply: (value) =>
                             _applyParameter(_expandedParameter!, value),
                       ),
@@ -1255,14 +1270,19 @@ class CaptureScreenState extends State<CaptureScreen> {
             ),
           ],
           const SizedBox(height: ZSpace.sm),
-          _buildFocusControls(compact: true),
+          ZGlassDock(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ZSpace.xs,
+              vertical: ZSpace.xs,
+            ),
+            child: _buildFocusControls(compact: true),
+          ),
         ],
       ),
     );
   }
 
-  bool get _videoMode =>
-      widget.movieController.mode == CameraCaptureMode.video;
+  bool get _videoMode => widget.movieController.mode == CameraCaptureMode.video;
 
   Widget _buildSequenceProgress() {
     final zc = context.zc;
@@ -1299,7 +1319,8 @@ class CaptureScreenState extends State<CaptureScreen> {
 
   Widget _buildModeRow() {
     final l10n = L10n.current.localeName;
-    final busy = widget.intervalController.isActive ||
+    final busy =
+        widget.intervalController.isActive ||
         widget.captureController.isBusy ||
         widget.movieController.phase != MovieRecordingPhase.idle;
 
@@ -1367,8 +1388,7 @@ class CaptureScreenState extends State<CaptureScreen> {
     await movie.refresh();
     if (!mounted) return;
     final live = widget.liveViewController;
-    final staleSession =
-        live.isActive && _liveViewStartedInMode != movie.mode;
+    final staleSession = live.isActive && _liveViewStartedInMode != movie.mode;
     if (!live.isActive || staleSession) {
       if (live.isActive) await live.stop();
       if (!mounted) return;
@@ -1382,8 +1402,9 @@ class CaptureScreenState extends State<CaptureScreen> {
     if (!mounted) return;
     if (ok) return;
 
-    AppLogManager.instance
-        .add('[movie] start recording failed: ${movie.lastError ?? 'n/a'}');
+    AppLogManager.instance.add(
+      '[movie] start recording failed: ${movie.lastError ?? 'n/a'}',
+    );
     final prohibition = movie.prohibition;
     if (prohibition.needsPhysicalLever ||
         movie.mode == CameraCaptureMode.lockedByPhysicalLever) {
@@ -1400,13 +1421,17 @@ class CaptureScreenState extends State<CaptureScreen> {
   }
 
   Widget _intervalBar(
-      IntervalShootingController interval, AppLocalizations l10n) {
+    IntervalShootingController interval,
+    AppLocalizations l10n,
+  ) {
     final config = interval.config;
     return CaptureIntervalBar(
       progressText: config == null || config.shotCount == 0
           ? l10n.captureIntervalProgressUnlimited(interval.shotsAttempted)
           : l10n.captureIntervalProgress(
-              interval.shotsAttempted, config.shotCount),
+              interval.shotsAttempted,
+              config.shotCount,
+            ),
       nextText: interval.state == IntervalShootingState.waiting
           ? l10n.captureIntervalNextIn(_formatRemaining(interval.remaining))
           : null,
@@ -1446,8 +1471,8 @@ class CaptureScreenState extends State<CaptureScreen> {
                               setState(() {
                                 _expandedParameter =
                                     _expandedParameter == parameter
-                                        ? null
-                                        : parameter;
+                                    ? null
+                                    : parameter;
                               });
                             },
                     ),
@@ -1496,7 +1521,8 @@ class CaptureScreenState extends State<CaptureScreen> {
                 ? EngineL10n.movieRecording(L10n.current.localeName)
                 : EngineL10n.captureVideoMode(L10n.current.localeName),
             recording: movie.phase == MovieRecordingPhase.recording,
-            busy: movie.phase == MovieRecordingPhase.starting ||
+            busy:
+                movie.phase == MovieRecordingPhase.starting ||
                 movie.phase == MovieRecordingPhase.stopping ||
                 movie.phase == MovieRecordingPhase.finalizing,
             onTap: _toggleRecording,
@@ -1550,11 +1576,16 @@ class CaptureScreenState extends State<CaptureScreen> {
             children: <Widget>[
               CaptureModePill(
                 videoMode: _videoMode,
-                enabled: widget.driver.supportsRemoteCapture &&
+                enabled:
+                    widget.driver.supportsRemoteCapture &&
                     widget.movieController.phase == MovieRecordingPhase.idle &&
                     !widget.intervalController.isActive,
-                photoLabel: EngineL10n.capturePhotoMode(L10n.current.localeName),
-                videoLabel: EngineL10n.captureVideoMode(L10n.current.localeName),
+                photoLabel: EngineL10n.capturePhotoMode(
+                  L10n.current.localeName,
+                ),
+                videoLabel: EngineL10n.captureVideoMode(
+                  L10n.current.localeName,
+                ),
                 onChanged: _toggleMovieMode,
               ),
             ],
@@ -1602,7 +1633,8 @@ class CaptureScreenState extends State<CaptureScreen> {
               ZTile(
                 title: l10n.captureIntervalStart,
                 subtitle: l10n.captureIntervalSeconds(
-                    AppSettings.instance.intervalDefaultSeconds),
+                  AppSettings.instance.intervalDefaultSeconds,
+                ),
                 leadingIcon: Icons.timer_outlined,
                 isLink: true,
                 onTap: _openIntervalSheet,
@@ -1636,7 +1668,9 @@ class CaptureScreenState extends State<CaptureScreen> {
               ),
               ZTile(
                 title: EngineL10n.focusStackTitle(L10n.current.localeName),
-                subtitle: EngineL10n.focusStackSubtitle(L10n.current.localeName),
+                subtitle: EngineL10n.focusStackSubtitle(
+                  L10n.current.localeName,
+                ),
                 leadingIcon: Icons.blur_circular_outlined,
                 isLink: true,
                 onTap: _sequenceBusy ? null : _openFocusStackSheet,
@@ -1675,9 +1709,8 @@ class CaptureScreenState extends State<CaptureScreen> {
           icon: Icons.straighten,
           label: l10n.captureGuideLines,
           active: settings.liveViewGuideLines,
-          onTap: () => settings.updateLiveView(
-            guideLines: !settings.liveViewGuideLines,
-          ),
+          onTap: () =>
+              settings.updateLiveView(guideLines: !settings.liveViewGuideLines),
         ),
         _OverlayToggle(
           icon: Icons.blur_on,
@@ -1697,9 +1730,8 @@ class CaptureScreenState extends State<CaptureScreen> {
           icon: Icons.bar_chart,
           label: l10n.captureOverlayHistogram,
           active: settings.liveViewHistogram,
-          onTap: () => settings.updateLiveView(
-            histogram: !settings.liveViewHistogram,
-          ),
+          onTap: () =>
+              settings.updateLiveView(histogram: !settings.liveViewHistogram),
         ),
       ],
     );
@@ -1827,7 +1859,11 @@ class _FramePainter extends CustomPainter {
     final frame = frames.value;
     if (frame == null) return;
     final src = Rect.fromLTWH(
-        0, 0, frame.width.toDouble(), frame.height.toDouble());
+      0,
+      0,
+      frame.width.toDouble(),
+      frame.height.toDouble(),
+    );
     canvas.drawImageRect(
       frame.image,
       src,
@@ -1922,10 +1958,7 @@ class _ParameterChipButton extends StatelessWidget {
                   style: zt.caption.copyWith(color: zc.textSecondary),
                 ),
                 const SizedBox(width: ZSpace.xs),
-                Text(
-                  value,
-                  style: zt.label.copyWith(color: zc.textPrimary),
-                ),
+                Text(value, style: zt.label.copyWith(color: zc.textPrimary)),
               ],
             ),
           ),

@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
+
 import '../design/tokens.dart';
 
 export '../design/tokens.dart' show ZBreakpoint;
 
 /// 宽屏（平板横/竖屏、大屏手机、分屏）判定断点，单位 dp。
-/// 窗口宽度达到该值即启用左侧导航栏等大屏布局。
+/// 窗口宽度达到该值即启用右侧导航栏等大屏布局。
 const double kAdaptiveRailBreakpoint = 600;
 
 /// 双栏布局（平板横屏、展开态）判定断点，单位 dp。
 const double kAdaptiveTwoPaneBreakpoint = 840;
 
-/// 桌面级/大平板可展开侧边栏断点，单位 dp。
+/// 桌面级/大平板宽度断点，单位 dp。
 const double kAdaptiveLargeSidebarBreakpoint = 1200;
 
 /// 当前窗口是否属于宽屏形态（>= 600dp）。
-bool isAdaptiveWide(BuildContext context) =>
-    ZBreakpoint.of(context).isWide;
+bool isAdaptiveWide(BuildContext context) => ZBreakpoint.of(context).isWide;
 
 /// 当前窗口是否属于双栏形态（>= 840dp）。
 bool isAdaptiveTwoPane(BuildContext context) =>
@@ -35,11 +35,7 @@ class AdaptiveContent extends StatelessWidget {
   final Widget child;
   final double maxWidth;
 
-  const AdaptiveContent({
-    super.key,
-    required this.child,
-    this.maxWidth = 720,
-  });
+  const AdaptiveContent({super.key, required this.child, this.maxWidth = 720});
 
   @override
   Widget build(BuildContext context) {

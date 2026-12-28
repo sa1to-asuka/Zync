@@ -25,11 +25,10 @@ class FullScreenLocalImageViewer extends StatefulWidget {
       _FullScreenLocalImageViewerState();
 }
 
-class _FullScreenLocalImageViewerState
-    extends State<FullScreenLocalImageViewer> {
+class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
+    with _PhotoViewerPresentation<FullScreenLocalImageViewer> {
   late final PageController _pageController;
   late int _currentIndex;
-  bool _showControls = true;
 
   /// 可删除的可变副本（widget.items 是只读快照）。
   late final List<ExportedMediaItem> _items;
@@ -42,6 +41,9 @@ class _FullScreenLocalImageViewerState
     _pageController = PageController(initialPage: widget.initialIndex);
   }
 
+  String _favoriteKey(ExportedMediaItem item) =>
+      item.mediaUri ?? item.file.absolute.path;
+
   /// 删除当前这张（仅本地相册，不影响相机存储卡）。
   Future<void> _handleDeleteCurrent() async {
     if (_items.isEmpty) return;
@@ -50,41 +52,7 @@ class _FullScreenLocalImageViewerState
     final l10n = context.l10n;
 
     if (AppSettings.instance.confirmDelete) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) {
-          final zc = ctx.zc;
-          final zt = ctx.zt;
-          return AlertDialog(
-            backgroundColor: zc.surfaceElevated,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(ZRadius.lg),
-              side: BorderSide(color: zc.outline, width: 0.8),
-            ),
-            title: Text(l10n.galleryDeleteSingleTitle, style: zt.titleMedium),
-            content: Text(
-              l10n.galleryDeleteSingleBody(item.fileName),
-              style: zt.bodySmall.copyWith(color: zc.textSecondary),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(
-                  l10n.commonCancel,
-                  style: zt.labelLarge.copyWith(color: zc.textSecondary),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(
-                  l10n.commonDelete,
-                  style: zt.labelLarge.copyWith(color: zc.danger),
-                ),
-              ),
-            ],
-          );
-        },
-      );
+      final confirmed = await _confirmViewerDelete(context, item.fileName);
       if (confirmed != true || !mounted) return;
     }
 
@@ -100,6 +68,8 @@ class _FullScreenLocalImageViewerState
       );
       return;
     }
+
+    AppSettings.instance.setGalleryPhotoFavorite(_favoriteKey(item), false);
 
     setState(() {
       _items.removeAt(index);
@@ -188,6 +158,32 @@ class _FullScreenLocalImageViewerState
     }
   }
 
+  Future<void> _share(ExportedMediaItem item) async {
+    try {
+      final file = await ExportHistoryManager().ensureLocalFile(item);
+      if (!mounted) return;
+      final shared = await CameraNativeBridge.shareFile(
+        file.path,
+        title: item.fileName,
+      );
+      if (!shared && mounted) {
+        showZToast(
+          context,
+          context.l10n.galleryShareFailed,
+          tone: ZStatusTone.danger,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        showZToast(
+          context,
+          context.l10n.galleryLocalUnreadableToast('$error'),
+          tone: ZStatusTone.danger,
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = ZyncPalette.dark;
@@ -207,228 +203,91 @@ class _FullScreenLocalImageViewerState
 
     final curItem = _items[_currentIndex.clamp(0, _items.length - 1)];
     final totalCount = _items.length;
+    final favoriteKey = _favoriteKey(curItem);
+    final favorited = AppSettings.instance.isGalleryPhotoFavorite(favoriteKey);
 
-    return Scaffold(
-      backgroundColor: dark.bg,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. 暗房画布全屏滑动预览
-          Positioned.fill(
-            child: _ZoomablePhoto(
-              key: ValueKey(_items.length),
-              pages: _pageController,
-              onTap: () => setState(() => _showControls = !_showControls),
-              controls: _showControls,
-              local: curItem,
-              child: PageView.builder(
-                physics: const NeverScrollableScrollPhysics(),
-                controller: _pageController,
-                itemCount: totalCount,
-                onPageChanged: (idx) => setState(() => _currentIndex = idx),
-                itemBuilder: (context, index) {
-                  final old = _items[index];
-                  final item =
-                      ExportHistoryManager().items.where((e) {
-                        return e.mediaUri == old.mediaUri &&
-                            e.fileName == old.fileName;
-                      }).firstOrNull ??
-                      old;
-                  return ExportedMediaImage(
-                    key: ValueKey(item.mediaUri ?? item.file.path),
-                    item: item,
-                    fit: BoxFit.contain,
-                    cacheWidth: _viewerPreviewCacheWidth(context),
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.broken_image,
-                      color: dark.textTertiary,
-                      size: 64,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-
-          // 2. 顶部编号/总编号
-          if (_showControls)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 12,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: dark.scrim,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: dark.outline, width: 0.8),
-                  ),
-                  child: Text(
-                    '${_currentIndex + 1} / $totalCount',
-                    style: TextStyle(
-                      color: dark.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace',
-                      letterSpacing: 1.0,
-                    ),
-                  ),
+    return photoCanvas([
+      // 1. 暗房画布全屏滑动预览
+      Positioned.fill(
+        child: _ZoomablePhoto(
+          key: ValueKey(_items.length),
+          pages: _pageController,
+          onTap: toggleControls,
+          controls: controlsVisible,
+          local: curItem,
+          child: PageView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            controller: _pageController,
+            itemCount: totalCount,
+            onPageChanged: (idx) => setState(() => _currentIndex = idx),
+            itemBuilder: (context, index) {
+              final old = _items[index];
+              final item =
+                  ExportHistoryManager().items.where((e) {
+                    return e.mediaUri == old.mediaUri &&
+                        e.fileName == old.fileName;
+                  }).firstOrNull ??
+                  old;
+              return ExportedMediaImage(
+                key: ValueKey(item.mediaUri ?? item.file.path),
+                item: item,
+                fit: BoxFit.contain,
+                cacheWidth: _viewerPreviewCacheWidth(context),
+                errorBuilder: (_, __, ___) => Icon(
+                  Icons.broken_image,
+                  color: dark.textTertiary,
+                  size: 64,
                 ),
-              ),
+              );
+            },
+          ),
+        ),
+      ),
+
+      _ViewerChrome(
+        visible: controlsVisible,
+        name: curItem.fileName,
+        pageLabel: '${_currentIndex + 1} / $totalCount',
+        date: curItem.galleryTime,
+        onToggleLandscape: toggleLandscape,
+        onDelete: _handleDeleteCurrent,
+        actions: [
+          if (!_hasWidePhotoChrome(context))
+            _ViewerAction(
+              ZIcons.share,
+              l10n.pcShareAction,
+              () => _share(curItem),
             ),
-
-          // 3. 操作栏：宽屏（平板 / 横屏）竖排在右侧，窄屏保持底部横条
-          if (_showControls)
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
-                  final bar = _buildControlBar(curItem, vertical: wide);
-                  return wide
-                      ? Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 16),
-                            child: bar,
-                          ),
-                        )
-                      : Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              0,
-                              16,
-                              MediaQuery.of(context).padding.bottom + 12,
-                            ),
-                            child: bar,
-                          ),
-                        );
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 查看器操作栏：宽屏竖排在右侧，窄屏保持底部横条。
-  Widget _buildControlBar(ExportedMediaItem curItem, {required bool vertical}) {
-    final dark = ZyncPalette.dark;
-    final l10n = context.l10n;
-
-    final close = GestureDetector(
-      onTap: () => Navigator.pop(context),
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: dark.surfaceElevated.withAlpha(220),
-          borderRadius: BorderRadius.circular(ZRadius.md),
-          border: Border.all(color: dark.outline, width: 0.8),
-        ),
-        child: Icon(Icons.close, color: dark.textPrimary, size: 20),
-      ),
-    );
-
-    final delete = GestureDetector(
-      onTap: _handleDeleteCurrent,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: dark.surfaceElevated.withAlpha(220),
-          borderRadius: BorderRadius.circular(ZRadius.md),
-          border: Border.all(color: dark.outline, width: 0.8),
-        ),
-        child: Icon(Icons.delete_outline, color: dark.danger, size: 20),
-      ),
-    );
-
-    final edit = GestureDetector(
-      onTap: () => _handleOpenEditor(curItem),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: dark.surfaceElevated.withAlpha(220),
-          borderRadius: BorderRadius.circular(ZRadius.md),
-          border: Border.all(color: dark.outlineStrong, width: 0.8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.tune, color: dark.textPrimary, size: 16),
-            const SizedBox(width: 6),
-            Text(
+          if (curItem.isJpeg || curItem.isPng)
+            _ViewerAction(
+              ZIcons.edit,
               l10n.commonEdit,
-              style: TextStyle(
-                color: dark.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
+              () => _handleOpenEditor(curItem),
             ),
-          ],
-        ),
-      ),
-    );
-
-    final palette = GestureDetector(
-      onTap: () => _handleOpenFilter(curItem),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: dark.accent,
-          borderRadius: BorderRadius.circular(ZRadius.md),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.palette_outlined, color: dark.onAccent, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              l10n.galleryActionGradeShort,
-              style: TextStyle(
-                color: dark.onAccent,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
+          _ViewerAction(
+            ZIcons.grade,
+            l10n.galleryActionGradeShort,
+            () => _handleOpenFilter(curItem),
+          ),
+          if (!_hasWidePhotoChrome(context))
+            _ViewerAction(
+              favorited
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              favorited
+                  ? l10n.galleryUnfavoritePhoto
+                  : l10n.galleryFavoritePhoto,
+              () => setState(() {
+                AppSettings.instance.setGalleryPhotoFavorite(
+                  favoriteKey,
+                  !favorited,
+                );
+              }),
+              selected: favorited,
             ),
-          ],
-        ),
-      ),
-    );
-
-    final canEdit = curItem.isJpeg || curItem.isPng;
-    if (vertical) {
-      return Column(
-        key: const ValueKey('adaptiveGalleryToolbar'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          close,
-          const SizedBox(height: 10),
-          delete,
-          if (canEdit) ...[const SizedBox(height: 10), edit],
-          const SizedBox(height: 10),
-          palette,
         ],
-      );
-    }
-    return Row(
-      children: [
-        close,
-        const SizedBox(width: 10),
-        delete,
-        const Spacer(),
-        if (canEdit) ...[edit, const SizedBox(width: 10)],
-        palette,
-      ],
-    );
+      ),
+    ]);
   }
 }
 
@@ -534,7 +393,7 @@ class _FullScreenExportedVideoViewerState
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.zc;
+    const dark = ZyncPalette.dark;
     final l10n = context.l10n;
 
     return Scaffold(
@@ -578,10 +437,8 @@ class _FullScreenExportedVideoViewerState
                     border: Border.all(color: dark.outline, width: 0.8),
                   ),
                   child: Icon(
-                    _controller!.value.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    color: dark.onAccent,
+                    _controller!.value.isPlaying ? ZIcons.pause : ZIcons.play,
+                    color: dark.textPrimary,
                     size: 34,
                   ),
                 ),
@@ -589,222 +446,183 @@ class _FullScreenExportedVideoViewerState
             ),
 
           // 顶部标题栏
-          AnimatedPositioned(
-            duration: ZMotion.fast,
-            top: _showControls ? 0 : -90,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.of(context).padding.top + 8,
-                16,
-                12,
-              ),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [dark.scrim.withAlpha(200), ZSwatch.transparent],
-                ),
-              ),
-              child: Row(
-                children: [
-                  ZIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: MaterialLocalizations.of(context)
-                        .backButtonTooltip,
-                    onTap: () => Navigator.pop(context),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.item.fileName,
-                      style: TextStyle(
-                        color: dark.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 8,
+            left: 16 + MediaQuery.paddingOf(context).left,
+            right: 16 + MediaQuery.paddingOf(context).right,
+            child: ZReveal(
+              visible: _showControls,
+              offset: const Offset(0, -0.15),
+              child: ZGlassBar(
+                dark: true,
+                child: Row(
+                  children: [
+                    ZIconButton(
+                      darkSurface: true,
+                      size: 44,
+                      icon: ZIcons.back,
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      onTap: () => Navigator.pop(context),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.item.fileName,
+                        style: TextStyle(
+                          color: dark.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  if (_localFile != null)
-                    ZButton(
-                      label: l10n.videoEnterEditor,
-                      icon: Icons.movie_creation_outlined,
-                      size: ZButtonSize.sm,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => VideoEditorScreen(
-                              path: _localFile!.path,
-                              fileName: widget.item.fileName,
+                    if (_localFile != null)
+                      ZButton(
+                        label: l10n.videoEnterEditor,
+                        darkSurface: true,
+                        variant: ZButtonVariant.glassProminent,
+                        icon: ZIcons.film,
+                        size: ZButtonSize.sm,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => VideoEditorScreen(
+                                path: _localFile!.path,
+                                fileName: widget.item.fileName,
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-
-          // 底部控制条
-          AnimatedPositioned(
-            duration: ZMotion.fast,
-            bottom: _showControls ? 0 : -100,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                MediaQuery.of(context).padding.bottom + 12,
-              ),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [dark.scrim.withAlpha(220), ZSwatch.transparent],
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_controller != null &&
-                      _controller!.value.isInitialized) ...[
-                    Row(
-                      children: [
-                        Text(
-                          _formatDuration(_controller!.value.position),
-                          style: TextStyle(
-                            color: dark.textPrimary,
-                            fontSize: 11,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              trackHeight: 3.0,
-                              activeTrackColor: dark.accent,
-                              inactiveTrackColor: dark.outline,
-                              thumbColor: dark.accent,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 6,
-                              ),
-                              overlayShape: SliderComponentShape.noOverlay,
-                            ),
-                            child: Slider(
-                              value: _controller!.value.position.inMilliseconds
-                                  .toDouble()
-                                  .clamp(
-                                    0.0,
-                                    _controller!.value.duration.inMilliseconds
-                                        .toDouble(),
-                                  ),
-                              max: _controller!.value.duration.inMilliseconds
-                                  .toDouble(),
-                              onChanged: (val) {
-                                _controller?.seekTo(
-                                  Duration(milliseconds: val.round()),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        Text(
-                          _formatDuration(_controller!.value.duration),
-                          style: TextStyle(
-                            color: dark.textSecondary,
-                            fontSize: 11,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      ZIconButton(
-                        icon: (_controller?.value.isPlaying ?? false)
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        tooltip: (_controller?.value.isPlaying ?? false)
-                            ? l10n.videoPause
-                            : l10n.videoPlay,
-                        onTap: _togglePlayPause,
-                      ),
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 12,
+            left: 16 + MediaQuery.paddingOf(context).left,
+            right: 16 + MediaQuery.paddingOf(context).right,
+            child: ZReveal(
+              visible: _showControls,
+              child: ZGlassDock(
+                dark: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_controller != null &&
+                        _controller!.value.isInitialized) ...[
                       Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (_localFile != null)
-                            ZIconButton(
-                              icon: Icons.ios_share_rounded,
-                              tooltip: l10n.pcShareAction,
-                              onTap: () {
-                                CameraNativeBridge.shareFile(
-                                  _localFile!.path,
-                                  title: widget.item.fileName,
-                                );
-                              },
+                          Text(
+                            _formatDuration(_controller!.value.position),
+                            style: TextStyle(
+                              color: dark.textPrimary,
+                              fontSize: 11,
+                              fontFamily: 'monospace',
                             ),
-                          const SizedBox(width: 8),
-                          ZIconButton(
-                            icon: Icons.delete_outline_rounded,
-                            tooltip: l10n.commonDelete,
-                            onTap: () async {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  backgroundColor: dark.surfaceElevated,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      ZRadius.lg,
-                                    ),
-                                    side: BorderSide(
-                                      color: dark.outline,
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  title: Text(l10n.galleryDeleteSingleTitle),
-                                  content: Text(
-                                    l10n.galleryDeleteSingleBody(
-                                      widget.item.fileName,
-                                    ),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, false),
-                                      child: Text(l10n.commonCancel),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: Text(
-                                        l10n.commonDelete,
-                                        style: TextStyle(color: dark.danger),
-                                      ),
-                                    ),
-                                  ],
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3.0,
+                                activeTrackColor: dark.accent,
+                                inactiveTrackColor: dark.outline,
+                                thumbColor: dark.accent,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
                                 ),
-                              );
-                              if (confirmed == true && mounted) {
-                                await widget.onDelete?.call(widget.item);
-                                if (mounted) Navigator.pop(context);
-                              }
-                            },
+                                overlayShape: SliderComponentShape.noOverlay,
+                              ),
+                              child: Slider(
+                                value: _controller!
+                                    .value
+                                    .position
+                                    .inMilliseconds
+                                    .toDouble()
+                                    .clamp(
+                                      0.0,
+                                      _controller!.value.duration.inMilliseconds
+                                          .toDouble(),
+                                    ),
+                                max: _controller!.value.duration.inMilliseconds
+                                    .toDouble(),
+                                onChanged: (val) {
+                                  _controller?.seekTo(
+                                    Duration(milliseconds: val.round()),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _formatDuration(_controller!.value.duration),
+                            style: TextStyle(
+                              color: dark.textSecondary,
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 6),
                     ],
-                  ),
-                ],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        ZIconButton(
+                          darkSurface: true,
+                          size: 44,
+                          icon: (_controller?.value.isPlaying ?? false)
+                              ? ZIcons.pause
+                              : ZIcons.play,
+                          tooltip: (_controller?.value.isPlaying ?? false)
+                              ? l10n.videoPause
+                              : l10n.videoPlay,
+                          onTap: _togglePlayPause,
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_localFile != null)
+                              ZIconButton(
+                                darkSurface: true,
+                                size: 44,
+                                icon: ZIcons.share,
+                                tooltip: l10n.pcShareAction,
+                                onTap: () {
+                                  CameraNativeBridge.shareFile(
+                                    _localFile!.path,
+                                    title: widget.item.fileName,
+                                  );
+                                },
+                              ),
+                            const SizedBox(width: 8),
+                            ZIconButton(
+                              darkSurface: true,
+                              size: 44,
+                              icon: ZIcons.delete,
+                              tooltip: l10n.commonDelete,
+                              onTap: () async {
+                                final confirmed = await _confirmViewerDelete(
+                                  context,
+                                  widget.item.fileName,
+                                );
+                                if (confirmed == true && mounted) {
+                                  await widget.onDelete?.call(widget.item);
+                                  if (mounted) Navigator.pop(context);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

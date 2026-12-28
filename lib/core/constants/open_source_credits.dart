@@ -401,9 +401,44 @@ const List<OpenSourceCredit> openSourceRuntimeCredits = [
     url: 'https://developers.google.com/ml-kit/vision/face-mesh-detection',
     license: 'Apache-2.0',
   ),
+  OpenSourceCredit(
+    name: 'Lucide Icons',
+    description: '现代极简细线开源矢量图标集',
+    url: 'https://lucide.dev',
+    license: 'ISC',
+  ),
+];
+
+/// Published design guidelines credited separately from bundled dependencies.
+const List<OpenSourceCredit> designReferenceCredits = [
+  OpenSourceCredit(
+    name: 'Apple HIG — Materials',
+    description: '液态玻璃、内容层与控制层的视觉区分',
+    url: 'https://developer.apple.com/design/human-interface-guidelines/materials',
+    license: '设计参考',
+  ),
+  OpenSourceCredit(
+    name: 'Apple HIG — Tab bars',
+    description: '手机底部居中的悬浮页签与滚动内容',
+    url: 'https://developer.apple.com/design/human-interface-guidelines/tab-bars',
+    license: '设计参考',
+  ),
+  OpenSourceCredit(
+    name: 'Apple HIG — Designing for iPhone Duo',
+    description: '平板右侧纵向导航与独立控制区',
+    url: 'https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo',
+    license: '设计参考',
+  ),
+  OpenSourceCredit(
+    name: 'Android Developers — Canonical layouts',
+    description: '大屏相册列表与详情、编辑器画布与工具双栏',
+    url: 'https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts',
+    license: '设计参考',
+  ),
 ];
 
 const List<OpenSourceCredit> openSourceCredits = [
   ...openSourceProjectCredits,
   ...openSourceRuntimeCredits,
+  ...designReferenceCredits,
 ];

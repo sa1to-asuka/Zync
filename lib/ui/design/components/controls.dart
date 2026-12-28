@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../palette.dart';
 import '../tokens.dart';
 
@@ -9,11 +10,7 @@ class ZSegment<T> {
   final String label;
   final IconData? icon;
 
-  const ZSegment({
-    required this.value,
-    required this.label,
-    this.icon,
-  });
+  const ZSegment({required this.value, required this.label, this.icon});
 }
 
 /// Zync 2.0 滑动胶囊分段选择器（支持图标+文字、平滑滑动选中指示器）。
@@ -43,23 +40,25 @@ class ZSegmented<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: zc.surfaceHighest,
-        borderRadius: ZRadius.brMd,
-        border: Border.all(color: zc.outlineVariant, width: 0.8),
+        color: zc.surfaceHigh.withAlpha(zc.isDark ? 210 : 230),
+        borderRadius: ZRadius.brPill,
+        border: Border.all(color: zc.outline, width: 0.8),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final count = segments.length;
           final hasBoundedWidth =
               isExpanded && constraints.maxWidth.isFinite && count > 0;
-          final itemWidth = hasBoundedWidth ? constraints.maxWidth / count : null;
+          final itemWidth = hasBoundedWidth
+              ? constraints.maxWidth / count
+              : null;
 
           return Stack(
             children: [
               if (hasBoundedWidth && itemWidth != null)
                 AnimatedPositioned(
                   duration: duration,
-                  curve: ZMotion.emphasized,
+                  curve: ZMotion.springCurve,
                   left: selectedIndex * itemWidth,
                   top: 0,
                   bottom: 0,
@@ -67,15 +66,14 @@ class ZSegmented<T> extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: zc.surface,
-                      borderRadius: ZRadius.brSm,
-                      border: Border.all(color: zc.outline, width: 0.8),
+                      borderRadius: ZRadius.brPill,
+                      border: Border.all(color: zc.glassBorderTop, width: 0.85),
                       boxShadow: zc.cardShadow,
                     ),
                   ),
                 ),
               Row(
-                mainAxisSize:
-                    isExpanded ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   for (var i = 0; i < count; i++)
                     Expanded(
@@ -96,9 +94,9 @@ class ZSegmented<T> extends StatelessWidget {
                           decoration: !hasBoundedWidth && i == selectedIndex
                               ? BoxDecoration(
                                   color: zc.surface,
-                                  borderRadius: ZRadius.brSm,
+                                  borderRadius: ZRadius.brPill,
                                   border: Border.all(
-                                    color: zc.outline,
+                                    color: zc.glassBorderTop,
                                     width: 0.8,
                                   ),
                                 )
@@ -209,9 +207,7 @@ class ZSlider extends StatelessWidget {
     final displayValue = valueText ?? _formatDefault(clamped);
 
     return Padding(
-      padding: EdgeInsets.symmetric(
-        vertical: dense ? ZSpace.xxs : ZSpace.xs,
-      ),
+      padding: EdgeInsets.symmetric(vertical: dense ? ZSpace.xxs : ZSpace.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -237,8 +233,7 @@ class ZSlider extends StatelessWidget {
                     Icon(
                       icon,
                       size: dense ? 13 : 14,
-                      color:
-                          _isModified ? zc.accent : zc.textTertiary,
+                      color: _isModified ? zc.accent : zc.textTertiary,
                     ),
                     const SizedBox(width: ZSpace.xs),
                   ],
@@ -250,8 +245,9 @@ class ZSlider extends StatelessWidget {
                       style: zt.caption.copyWith(
                         fontSize: 12,
                         color: _isModified ? zc.textPrimary : zc.textSecondary,
-                        fontWeight:
-                            _isModified ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: _isModified
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                     ),
                   ),

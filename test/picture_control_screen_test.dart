@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zync/core/settings/app_settings.dart';
@@ -13,12 +14,12 @@ import 'package:zync/ui/screens/settings_screen.dart';
 import 'package:zync/ui/screens/watermark_screen.dart';
 
 Widget _app(Widget child) => MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      home: child,
-    );
+  theme: ZyncTheme.lightTheme,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('zh'),
+  home: child,
+);
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 40; i++) {
@@ -58,19 +59,13 @@ void main() {
     await tester.pumpWidget(_app(const SettingsScreen()));
     await tester.pumpAndSettle();
     final settingsTitleTopLeft = tester.getTopLeft(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('系统设置'),
-      ),
+      find.descendant(of: find.byType(AppBar), matching: find.text('系统设置')),
     );
 
     await tester.pumpWidget(_app(const WatermarkScreen()));
     await _settle(tester);
     final watermarkTitleTopLeft = tester.getTopLeft(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('水印工坊'),
-      ),
+      find.descendant(of: find.byType(AppBar), matching: find.text('水印工坊')),
     );
 
     expect(
@@ -80,8 +75,7 @@ void main() {
     );
   });
 
-  testWidgets('RootScaffold 底部包含 5 个导航项（拍摄台改为全屏入口）',
-      (tester) async {
+  testWidgets('RootScaffold 底部包含 5 个导航项（拍摄台改为全屏入口）', (tester) async {
     tester.view.physicalSize = const Size(430, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -94,14 +88,18 @@ void main() {
       find.byType(BottomNavigationBar),
     );
     expect(bottomBar.items.length, 5);
-    expect(
-      bottomBar.items.map((e) => e.label).toList(),
-      ['连接', '相机相册', '色彩优化', '水印工坊', '设置'],
-    );
+    expect(bottomBar.items.map((e) => e.label).toList(), [
+      '连接',
+      '相机相册',
+      '色彩优化',
+      '水印工坊',
+      '设置',
+    ]);
   });
 
-  testWidgets('平板模式色彩优化页：支持单列滚动条列表与自适应高度分页切换，且包含内置与 Timor88 社区配方',
-      (tester) async {
+  testWidgets('平板模式色彩优化页：支持单列滚动条列表与自适应高度分页切换，且包含内置与 Timor88 社区配方', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -113,6 +111,10 @@ void main() {
     await tester.pumpWidget(_app(PictureControlScreen(driver: driver)));
     await _settle(tester);
     expect(tester.takeException(), isNull);
+    final canvas = tester.getSize(
+      find.byKey(const ValueKey('pictureControlComparisonCanvas')),
+    );
+    expect(canvas.aspectRatio, closeTo(16 / 9, .001));
 
     // 验证已加载内置经典配方与 Timor88 配方
     expect(PictureControlStore.instance.items.length, greaterThanOrEqualTo(8));
@@ -134,6 +136,25 @@ void main() {
     await tester.tap(slotsTab);
     await tester.pumpAndSettle();
     expect(find.text('尚未连接尼康相机'), findsOneWidget);
+  });
+
+  testWidgets('手机色彩对比保持 16:9 并用满画布可用宽度', (tester) async {
+    tester.view.physicalSize = const Size(400, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final driver = NikonDriver();
+    addTearDown(driver.dispose);
+
+    await tester.pumpWidget(_app(PictureControlScreen(driver: driver)));
+    await _settle(tester);
+
+    final canvas = tester.getRect(
+      find.byKey(const ValueKey('pictureControlComparisonCanvas')),
+    );
+    expect(canvas.size.aspectRatio, closeTo(16 / 9, .001));
+    expect(canvas.width, greaterThan(360));
+    expect(canvas.center.dx, closeTo(200, .001));
+    expect(tester.takeException(), isNull);
   });
 
   test('内置配方库分类与 GitHub 云端 11 场景样片清单完整性校验', () {
@@ -202,8 +223,9 @@ void main() {
     await tester.tap(landscapeScene);
     await tester.pumpAndSettle();
 
-    final state =
-        tester.state<PictureControlScreenState>(find.byType(PictureControlScreen));
+    final state = tester.state<PictureControlScreenState>(
+      find.byType(PictureControlScreen),
+    );
     expect(state.selectedSceneIdForTesting, 'landscape');
 
     // 挑选列表中的其他预设，验证场景依然锁定为用户选择的「风景」，绝不被强制跳走

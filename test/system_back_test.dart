@@ -28,8 +28,9 @@ class _OneItemDriver extends FakeDriver {
   );
 
   @override
-  Future<List<int>> listObjectHandles([int? storageId]) async =>
-      <int>[item.handle];
+  Future<List<int>> listObjectHandles([int? storageId]) async => <int>[
+    item.handle,
+  ];
 
   @override
   Future<CameraFileItem?> getObjectInfo(int handle) async =>
@@ -53,10 +54,10 @@ Uint8List _pngBytes() {
 Future<void> _pressSystemBack(WidgetTester tester) async {
   await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .handlePlatformMessage(
-    'flutter/navigation',
-    const JSONMethodCodec().encodeMethodCall(const MethodCall('popRoute')),
-    (_) {},
-  );
+        'flutter/navigation',
+        const JSONMethodCodec().encodeMethodCall(const MethodCall('popRoute')),
+        (_) {},
+      );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 16));
 }
@@ -64,9 +65,6 @@ Future<void> _pressSystemBack(WidgetTester tester) async {
 int _bottomNavIndex(WidgetTester tester) => tester
     .widget<BottomNavigationBar>(find.byType(BottomNavigationBar))
     .currentIndex;
-
-int? _railIndex(WidgetTester tester) =>
-    tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex;
 
 void main() {
   testWidgets('手机：非首页 Tab 按返回回到首页，而不是退出应用', (tester) async {
@@ -77,7 +75,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RootScaffold()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.text('相机相册'));
+    await tester.tap(find.byTooltip('相机相册').hitTestable());
     await tester.pump(const Duration(milliseconds: 200));
     expect(_bottomNavIndex(tester), 1);
 
@@ -88,7 +86,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('平板：左侧导航下按返回同样回到首页', (tester) async {
+  testWidgets('平板：右侧导航下按返回同样回到首页', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -96,13 +94,16 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RootScaffold()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.text('水印工坊'));
+    int? selected() => tester
+        .widget<NavigationRail>(find.byType(NavigationRail))
+        .selectedIndex;
+    await tester.tap(find.byTooltip('水印工坊').hitTestable().first);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(_railIndex(tester), 4);
+    expect(selected(), 4);
 
     await _pressSystemBack(tester);
 
-    expect(_railIndex(tester), 0, reason: '宽屏返回同样先回首页');
+    expect(selected(), 0, reason: '宽屏返回同样先回首页');
     expect(tester.takeException(), isNull);
   });
 
@@ -121,9 +122,9 @@ void main() {
     final rect = tester.getRect(hint);
     expect(rect.bottom, greaterThan(0));
     expect(
-        rect.top,
-        lessThan(
-            tester.view.physicalSize.height / tester.view.devicePixelRatio));
+      rect.top,
+      lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio),
+    );
     expect(find.byType(BottomNavigationBar), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -141,9 +142,10 @@ void main() {
           .setMockMethodCallHandler(paths, (call) async => directory.path);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(native, (call) async {
-        if (call.method == 'listSavedMedia') return <Map<String, dynamic>>[];
-        return null;
-      });
+            if (call.method == 'listSavedMedia')
+              return <Map<String, dynamic>>[];
+            return null;
+          });
     });
 
     tearDown(() {
@@ -162,32 +164,38 @@ void main() {
       final driver = _OneItemDriver();
       final downloads = DownloadManager(driver: driver);
       final shoot = ShootAndTransferController(
-          driver: driver, downloadManager: downloads);
+        driver: driver,
+        downloadManager: downloads,
+      );
       addTearDown(() {
         shoot.dispose();
         downloads.dispose();
       });
 
-      await tester.pumpWidget(MaterialApp(
-        theme: ZyncTheme.lightTheme,
-        home: GalleryScreen(
-          driver: driver,
-          downloadManager: downloads,
-          shootAndTransferController: shoot,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ZyncTheme.lightTheme,
+          home: GalleryScreen(
+            driver: driver,
+            downloadManager: downloads,
+            shootAndTransferController: shoot,
+          ),
         ),
-      ));
+      );
 
       final card = find.byKey(const ValueKey<String>('DSC_0001'));
       for (var i = 0; i < 80 && card.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 60));
         await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
         await tester.pump();
       }
       expect(card, findsOneWidget);
 
-      final state =
-          tester.state<GalleryScreenState>(find.byType(GalleryScreen));
+      final state = tester.state<GalleryScreenState>(
+        find.byType(GalleryScreen),
+      );
       expect(state.handleSystemBack(), isFalse, reason: '未进入多选时不该消费返回');
 
       // 长按进入多选
@@ -199,8 +207,11 @@ void main() {
 
       expect(state.handleSystemBack(), isTrue, reason: '多选态应由相册自行消费返回');
       await tester.pump();
-      expect(find.textContaining('已选择 0 组媒体'), findsOneWidget,
-          reason: '已退出多选：选择计数归零');
+      expect(
+        find.textContaining('已选择 0 组媒体'),
+        findsOneWidget,
+        reason: '已退出多选：选择计数归零',
+      );
       expect(find.text('取消'), findsNothing, reason: '多选态 AppBar 的取消入口应收起');
       expect(find.byType(GalleryScreen), findsOneWidget, reason: '相册仍应停留在原页面');
       expect(tester.takeException(), isNull);

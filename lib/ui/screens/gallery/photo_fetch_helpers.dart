@@ -39,6 +39,7 @@ Future<CameraExif?> _readCameraExif(
   CameraFileItem item,
   bool Function() active, {
   bool background = false,
+  bool includeDimensions = false,
 }) {
   final key = cameraCacheKey(item.storageId, item.handle);
   return CameraExif.read(
@@ -52,6 +53,7 @@ Future<CameraExif?> _readCameraExif(
       isActive: active,
     ),
     active,
+    includeDimensions: includeDimensions,
   );
 }
 

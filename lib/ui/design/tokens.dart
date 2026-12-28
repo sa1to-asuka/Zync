@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/settings/app_settings.dart';
+
 /// Zync 2.0 专业暗房风（Pro Darkroom）全局间距 Token。
 abstract final class ZSpace {
   static const double xxs = 2.0;
@@ -52,11 +54,30 @@ abstract final class ZMotion {
   static const Curve emphasizedDecelerate = Cubic(0.05, 0.7, 0.1, 1.0);
   static const Curve emphasizedAccelerate = Cubic(0.3, 0.0, 0.8, 0.15);
   static const Curve standard = Curves.easeOutCubic;
+  static const Curve springCurve = Cubic(0.22, 1.08, 0.36, 1.0);
+
+  /// 60/120fps 物理弹簧参数（Liquid Glass 交互与浮层停靠）。
+  static const SpringDescription springSnappy = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 32.0,
+  );
+  static const SpringDescription springGentle = SpringDescription(
+    mass: 1.0,
+    stiffness: 260.0,
+    damping: 26.0,
+  );
+  static const SpringDescription springSheet = SpringDescription(
+    mass: 1.0,
+    stiffness: 340.0,
+    damping: 34.0,
+  );
 
   /// 当系统开启“减少动画”时返回 [Duration.zero]，保证零动画干扰。
   static Duration of(BuildContext context, [Duration duration = medium]) {
     final media = MediaQuery.maybeOf(context);
-    if (media != null && media.disableAnimations) {
+    if ((media != null && media.disableAnimations) ||
+        AppSettings.instance.reduceMotion) {
       return Duration.zero;
     }
     return duration;
@@ -68,7 +89,8 @@ abstract final class ZMotion {
   /// 是否在当前上下文禁用动画。
   static bool isDisabled(BuildContext context) {
     final media = MediaQuery.maybeOf(context);
-    return media?.disableAnimations ?? false;
+    return (media?.disableAnimations ?? false) ||
+        AppSettings.instance.reduceMotion;
   }
 }
 
@@ -77,13 +99,13 @@ enum ZBreakpoint {
   /// 手机竖屏 (< 600dp)：底部悬浮胶囊导航栏。
   compact,
 
-  /// 小平板 / 大折叠屏展开 / 手机横屏 (600–839dp)：左侧 NavigationRail。
+  /// 小平板 / 大折叠屏展开 / 手机横屏 (600–839dp)：右侧 NavigationRail。
   medium,
 
-  /// 平板竖屏 / 中等横屏 (840–1199dp)：左侧 NavigationRail + 双栏内容。
+  /// 平板竖屏 / 中等横屏 (840–1199dp)：右侧 NavigationRail + 双栏内容。
   expanded,
 
-  /// 平板横屏 / 桌面级大屏 (>= 1200dp)：可展开侧边栏（图标+文字+连接状态卡）。
+  /// 平板横屏 / 桌面级大屏 (>= 1200dp)：右侧 NavigationRail 与宽工作区。
   large;
 
   static ZBreakpoint ofWidth(double width) {
@@ -117,10 +139,10 @@ class ZType {
   final TextStyle numericSmall;
 
   TextStyle get overline => caption.copyWith(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.0,
-      );
+    fontSize: 10.5,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.0,
+  );
 
   TextStyle get titleMedium => headline;
   TextStyle get titleSmall => label.copyWith(fontSize: 14);

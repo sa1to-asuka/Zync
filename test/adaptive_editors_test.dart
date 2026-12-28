@@ -10,6 +10,7 @@ import 'package:zync/engine/transfer/export_history_manager.dart';
 import 'package:zync/ui/screens/collage_screen.dart';
 import 'package:zync/ui/screens/photo_editor_screen.dart';
 import 'package:zync/ui/screens/watermark_screen.dart';
+import 'package:zync/ui/widgets/photo_edit_preview.dart';
 import 'package:zync/ui/widgets/photo_edit_tools.dart';
 
 const _sidePanel = ValueKey('adaptiveSidePanel');
@@ -105,6 +106,26 @@ void main() {
     expect(find.byKey(_sidePanel), findsOneWidget);
     final panel = tester.getRect(find.byKey(_sidePanel));
     expect(panel.width, inInclusiveRange(300, 400));
+
+    final shortcuts = find.byKey(const ValueKey('photo-transform-shortcuts'));
+    final surface = tester.widget<Material>(shortcuts);
+    expect(surface.elevation, 0);
+    expect((surface.shape as StadiumBorder).side, BorderSide.none);
+    final controller = tester.widget<PhotoEditPreview>(
+      find.byType(PhotoEditPreview),
+    ).controller;
+    for (final (icon, angle) in [
+      (Icons.rotate_left, -90),
+      (Icons.rotate_right, 0),
+      (Icons.rotate_right, 90),
+      (Icons.restart_alt, 0),
+    ]) {
+      await tester.tap(
+        find.descendant(of: shortcuts, matching: find.byIcon(icon)),
+      );
+      await tester.pump();
+      expect(controller.value.rotationDegrees, angle);
+    }
 
     // 六个工具按钮都在侧栏内（宽屏为 3x2 网格）。
     for (final name in ['rotate', 'flip', 'perspective', 'distort', 'free', 'crop']) {

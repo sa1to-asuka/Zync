@@ -58,9 +58,13 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 10)));
     }
 
-    final button = find.text('RAW 调色');
+    final button = find.byTooltip('RAW 调色').hitTestable();
     expect(find.text('RAW 原片'), findsNothing);
     expect(find.text('原片 100%'), findsNothing);
+    expect(button, findsNothing);
+    await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(button, findsOneWidget);
     await tester.tap(button);
     await tester.pump();

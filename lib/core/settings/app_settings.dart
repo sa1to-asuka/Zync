@@ -54,6 +54,10 @@ class AppSettings extends ChangeNotifier {
   static const bool defaultPowerProtectionEnabled = true;
   static const int defaultPowerThreshold = 15;
   static const AppThemeMode defaultThemeMode = AppThemeMode.system;
+  static const bool defaultLiquidGlassEnabled = true;
+  static const bool defaultReduceMotion = false;
+  static const SplashAnimationFrequency defaultSplashAnimationFrequency =
+      SplashAnimationFrequency.daily;
   static const AppLanguage defaultLanguage = AppLanguage.system;
   static const bool defaultOnboardingCompleted = false;
   static const String currentAiGuideVersion = '3.0.1';
@@ -139,6 +143,11 @@ class AppSettings extends ChangeNotifier {
   bool powerProtectionEnabled = defaultPowerProtectionEnabled;
   int powerThreshold = defaultPowerThreshold;
   AppThemeMode themeMode = defaultThemeMode;
+  bool liquidGlassEnabled = defaultLiquidGlassEnabled;
+  bool reduceMotion = defaultReduceMotion;
+  SplashAnimationFrequency splashAnimationFrequency =
+      defaultSplashAnimationFrequency;
+  int? _lastSplashAnimationDay;
   AppLanguage language = defaultLanguage;
   bool onboardingCompleted = defaultOnboardingCompleted;
   String aiGuidePromptVersion = defaultAiGuidePromptVersion;
@@ -217,6 +226,7 @@ class AppSettings extends ChangeNotifier {
     recentExportFolders = List<String>.of(defaultRecentExportFolders);
   });
   String galleryFilter = defaultGalleryFilter;
+  final Set<String> _galleryFavoriteKeys = {};
   int cameraGalleryZoomTier = defaultGalleryZoomTier;
   int exportedGalleryZoomTier = defaultGalleryZoomTier;
 
@@ -352,6 +362,17 @@ class AppSettings extends ChangeNotifier {
         _readInt(m, 'powerThreshold', defaultPowerThreshold),
       );
       themeMode = parseThemeMode(m['themeMode']);
+      liquidGlassEnabled = _readBool(
+        m,
+        'liquidGlassEnabled',
+        defaultLiquidGlassEnabled,
+      );
+      reduceMotion = _readBool(m, 'reduceMotion', defaultReduceMotion);
+      splashAnimationFrequency = SplashAnimationFrequency.values.firstWhere(
+        (frequency) => frequency.name == m['splashAnimationFrequency'],
+        orElse: () => defaultSplashAnimationFrequency,
+      );
+      _lastSplashAnimationDay = _readNullableInt(m, 'lastSplashAnimationDay');
       language = AppLanguage.parse(m['language']);
       onboardingCompleted = _readBool(
         m,
@@ -539,6 +560,13 @@ class AppSettings extends ChangeNotifier {
       galleryFilter = _normalizeGalleryFilter(
         _readString(m, 'galleryFilter', defaultGalleryFilter),
       );
+      final favoriteKeys = m['galleryFavoriteKeys'];
+      _galleryFavoriteKeys.clear();
+      if (favoriteKeys is List) {
+        _galleryFavoriteKeys.addAll(
+          favoriteKeys.whereType<String>().where((key) => key.isNotEmpty),
+        );
+      }
       cameraGalleryZoomTier = _readInt(
         m,
         'cameraGalleryZoomTier',
@@ -631,6 +659,10 @@ class AppSettings extends ChangeNotifier {
           'powerProtectionEnabled': powerProtectionEnabled,
           'powerThreshold': powerThreshold,
           'themeMode': themeMode.name,
+          'liquidGlassEnabled': liquidGlassEnabled,
+          'reduceMotion': reduceMotion,
+          'splashAnimationFrequency': splashAnimationFrequency.name,
+          'lastSplashAnimationDay': _lastSplashAnimationDay,
           'language': language.name,
           'onboardingCompleted': onboardingCompleted,
           'aiGuidePromptVersion': aiGuidePromptVersion,
@@ -686,6 +718,7 @@ class AppSettings extends ChangeNotifier {
           'notifyDownloads': notifyDownloads,
           'galleryFilter': galleryFilter,
           'cameraGalleryZoomTier': cameraGalleryZoomTier,
+          'galleryFavoriteKeys': _galleryFavoriteKeys.toList(),
           'exportedGalleryZoomTier': exportedGalleryZoomTier,
           'liveViewFpsCap': liveViewFpsCap,
           'liveViewAutoStart': liveViewAutoStart,
@@ -1148,6 +1181,40 @@ class AppSettings extends ChangeNotifier {
     _scheduleSave();
   }
 
+  void setReduceMotion(bool value) {
+    if (value == reduceMotion) return;
+    reduceMotion = value;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void setSplashAnimationFrequency(SplashAnimationFrequency value) {
+    if (value == splashAnimationFrequency) return;
+    splashAnimationFrequency = value;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  /// Reserves today's reveal when it is about to play on a cold start.
+  bool claimSplashAnimation(DateTime now) {
+    if (splashAnimationFrequency == SplashAnimationFrequency.off) return false;
+    final local = now.toLocal();
+    final day = local.year * 10000 + local.month * 100 + local.day;
+    if (_lastSplashAnimationDay == day) {
+      return splashAnimationFrequency == SplashAnimationFrequency.everyLaunch;
+    }
+    _lastSplashAnimationDay = day;
+    _scheduleSave();
+    return true;
+  }
+
+  void setLiquidGlassEnabled(bool value) {
+    if (value == liquidGlassEnabled) return;
+    liquidGlassEnabled = value;
+    notifyListeners();
+    _scheduleSave();
+  }
+
   void setLanguage(AppLanguage value) {
     if (value == language) return;
     language = value;
@@ -1193,6 +1260,18 @@ class AppSettings extends ChangeNotifier {
     final normalized = _normalizeGalleryFilter(trimmed);
     if (normalized == galleryFilter) return;
     galleryFilter = normalized;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  bool isGalleryPhotoFavorite(String key) => _galleryFavoriteKeys.contains(key);
+
+  void setGalleryPhotoFavorite(String key, bool favored) {
+    if (key.isEmpty) return;
+    final changed = favored
+        ? _galleryFavoriteKeys.add(key)
+        : _galleryFavoriteKeys.remove(key);
+    if (!changed) return;
     notifyListeners();
     _scheduleSave();
   }
@@ -1347,6 +1426,10 @@ class AppSettings extends ChangeNotifier {
   @visibleForTesting
   void resetForTest() {
     galleryRevision = 0;
+    liquidGlassEnabled = defaultLiquidGlassEnabled;
+    reduceMotion = defaultReduceMotion;
+    splashAnimationFrequency = defaultSplashAnimationFrequency;
+    _lastSplashAnimationDay = null;
     rememberLayout = true;
     rememberFilter = true;
     fixedCameraTier = 0;
@@ -1390,6 +1473,7 @@ class AppSettings extends ChangeNotifier {
     onboardingCompleted = defaultOnboardingCompleted;
     aiGuidePromptVersion = defaultAiGuidePromptVersion;
     galleryFilter = defaultGalleryFilter;
+    _galleryFavoriteKeys.clear();
     cameraGalleryZoomTier = defaultGalleryZoomTier;
     exportedGalleryZoomTier = defaultGalleryZoomTier;
     L10n.syncWithLocale(const Locale('zh'));
@@ -1514,3 +1598,5 @@ class AppSettings extends ChangeNotifier {
 
 /// 外观模式：跟随系统、浅色、深色。
 enum AppThemeMode { system, light, dark }
+
+enum SplashAnimationFrequency { everyLaunch, daily, off }

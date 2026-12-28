@@ -202,7 +202,9 @@ extension _GalleryCards on GalleryScreenState {
     return SizedBox(
       height: tier.headerHeight,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: isDense ? 10 : 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: _usesLandscapeInspector ? ZSpace.lg : (isDense ? 10 : 14),
+        ),
         child: Row(
           children: [
             Expanded(
@@ -816,18 +818,13 @@ extension _GalleryCards on GalleryScreenState {
               )
             : null;
 
-        final primaryButton = ElevatedButton(
+        final primaryButton = ZButton(
           key: _transferOrigin,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: zc.accent,
-            foregroundColor: zc.onAccent,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-          ),
-          onPressed: selectedCount > 0
+          label: l10n.gallerySyncToPhoneButton,
+          icon: ZIcons.download,
+          size: ZButtonSize.sm,
+          variant: ZButtonVariant.glassProminent,
+          onTap: selectedCount > 0
               ? _handleExport
               : () {
                   if (!_isSelectionMode) {
@@ -835,10 +832,6 @@ extension _GalleryCards on GalleryScreenState {
                   }
                   showZToast(context, l10n.galleryLongPressSelectHint);
                 },
-          child: Text(
-            l10n.gallerySyncToPhoneButton,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-          ),
         );
 
         final closeButton = (_isSelectionMode || selectedCount > 0)
@@ -861,20 +854,9 @@ extension _GalleryCards on GalleryScreenState {
               )
             : null;
 
-        final card = Container(
+        final card = ZGlassDock(
+          vertical: wide,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: zc.surfaceHigh,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: zc.outlineStrong, width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: zc.scrim,
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
           child: wide
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -894,20 +876,20 @@ extension _GalleryCards on GalleryScreenState {
                     primaryButton,
                   ],
                 )
-              : Row(
-                  children: [
-                    Expanded(child: summary),
-                    if (collageButton != null) ...[
-                      const SizedBox(width: 6),
-                      collageButton,
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: double.infinity),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      summary,
+                      if (collageButton != null) collageButton,
+                      primaryButton,
+                      if (closeButton != null) closeButton,
                     ],
-                    const SizedBox(width: 6),
-                    primaryButton,
-                    if (closeButton != null) ...[
-                      const SizedBox(width: 4),
-                      closeButton,
-                    ],
-                  ],
+                  ),
                 ),
         );
 
@@ -1036,20 +1018,9 @@ extension _GalleryCards on GalleryScreenState {
           },
         );
 
-        final card = Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: zc.surfaceHigh,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: zc.outlineStrong, width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: zc.scrim,
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
+        final card = ZGlassDock(
+          vertical: wide,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: wide
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1065,14 +1036,15 @@ extension _GalleryCards on GalleryScreenState {
                     primaryButton,
                   ],
                 )
-              : Row(
-                  children: [
-                    Expanded(child: summary),
-                    const SizedBox(width: 6),
-                    primaryButton,
-                    const SizedBox(width: 4),
-                    closeButton,
-                  ],
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: double.infinity),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [summary, primaryButton, closeButton],
+                  ),
                 ),
         );
 
@@ -1295,7 +1267,11 @@ extension _GalleryCards on GalleryScreenState {
                   return;
                 }
                 if (!_isLocalSelectionMode) {
-                  _openFullScreenLocalPreview(index, flatItems);
+                  if (_showsInspector) {
+                    _refresh(() => _inspectedExport = item.fileName);
+                  } else {
+                    _openFullScreenLocalPreview(index, flatItems);
+                  }
                   return;
                 }
                 HapticFeedback.selectionClick();
@@ -1320,7 +1296,15 @@ extension _GalleryCards on GalleryScreenState {
           decoration: BoxDecoration(
             color: zc.surfaceHigh,
             borderRadius: BorderRadius.circular(tier.cornerRadius),
-            border: isSelected ? Border.all(color: zc.accent, width: 2) : null,
+            border:
+                isSelected ||
+                    (!isPreview &&
+                        !isDense &&
+                        _showsInspector &&
+                        !_isLocalSelectionMode &&
+                        _inspectedExport == item.fileName)
+                ? Border.all(color: zc.accent, width: 2)
+                : null,
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -1483,6 +1467,8 @@ extension _GalleryCards on GalleryScreenState {
                 }
                 if (_isSelectionMode) {
                   _toggleSelectGroup(group.baseName);
+                } else if (_showsInspector) {
+                  _refresh(() => _inspectedCameraItem = group.baseName);
                 } else if (group.isVideo) {
                   _openVideoEditor(group);
                 } else {
@@ -1499,7 +1485,15 @@ extension _GalleryCards on GalleryScreenState {
           decoration: BoxDecoration(
             color: zc.surfaceHigh,
             borderRadius: BorderRadius.circular(tier.cornerRadius),
-            border: isSelected ? Border.all(color: zc.accent, width: 2) : null,
+            border:
+                isSelected ||
+                    (!isPreview &&
+                        !isDense &&
+                        _showsInspector &&
+                        !_isSelectionMode &&
+                        _inspectedCameraItem == group.baseName)
+                ? Border.all(color: zc.accent, width: 2)
+                : null,
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(

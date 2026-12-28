@@ -25,23 +25,52 @@ class TransferCenterScreen extends StatelessWidget {
         return Scaffold(
           backgroundColor: zc.bg,
           appBar: AppBar(title: Text(l10n.transferCenterTitle)),
-          body: AdaptiveContent(
-            child: tasks.isEmpty
-                ? ZEmptyState(
-                    icon: Icons.swap_vert_circle_outlined,
-                    title: l10n.transferEmptyTitle,
-                    subtitle: l10n.transferEmptySubtitle,
-                  )
-                : ListView(
-                    padding: const EdgeInsets.only(bottom: ZSpace.xl),
-                    children: <Widget>[
+          body: tasks.isEmpty
+              ? ZEmptyState(
+                  icon: ZIcons.transfer,
+                  title: l10n.transferEmptyTitle,
+                  subtitle: l10n.transferEmptySubtitle,
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final overview = [
                       _buildReconnectBanner(context),
                       _buildSummary(context),
-                      Divider(height: 1, color: zc.outlineVariant),
-                      ..._buildSections(context),
-                    ],
-                  ),
-          ),
+                    ];
+                    final sections = _buildSections(context);
+                    if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: (constraints.maxWidth * .38).clamp(
+                              320.0,
+                              480.0,
+                            ),
+                            child: ListView(children: overview),
+                          ),
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.only(bottom: ZSpace.xl),
+                              children: sections,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return AdaptiveContent(
+                      child: ListView(
+                        padding: const EdgeInsets.only(bottom: ZSpace.xl),
+                        children: [
+                          ...overview,
+                          Divider(height: 1, color: zc.outlineVariant),
+                          ...sections,
+                        ],
+                      ),
+                    );
+                  },
+                ),
         );
       },
     );
@@ -123,7 +152,9 @@ class TransferCenterScreen extends StatelessWidget {
         ZSpace.lg,
         ZSpace.md,
       ),
-      child: ZCard(
+      child: ZGlass(
+        radius: 26,
+        padding: const EdgeInsets.all(ZSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -134,7 +165,10 @@ class TransferCenterScreen extends StatelessWidget {
               children: <Widget>[
                 Text(
                   '${manager.completedCount} / ${manager.totalCount}',
-                  style: zt.numeric.copyWith(fontSize: 16),
+                  style: zt.numeric.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 if (active > 0)
                   ZTag(
@@ -176,7 +210,7 @@ class TransferCenterScreen extends StatelessWidget {
                 tween: Tween<double>(begin: 0, end: manager.progress),
                 builder: (context, value, _) => LinearProgressIndicator(
                   value: value,
-                  minHeight: 6,
+                  minHeight: 8,
                   backgroundColor: zc.surfaceHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(zc.accent),
                 ),
@@ -198,16 +232,14 @@ class TransferCenterScreen extends StatelessWidget {
                   label: manager.isManualPaused
                       ? l10n.transferResumeAll
                       : l10n.transferPauseAll,
-                  icon: manager.isManualPaused
-                      ? Icons.play_arrow_rounded
-                      : Icons.pause_rounded,
+                  icon: manager.isManualPaused ? ZIcons.play : ZIcons.pause,
                   variant: ZButtonVariant.outlined,
                   size: ZButtonSize.sm,
                   onTap: manager.toggleManualPause,
                 ),
                 ZButton(
                   label: l10n.transferRetryFailed,
-                  icon: Icons.refresh_rounded,
+                  icon: ZIcons.refresh,
                   variant: ZButtonVariant.outlined,
                   size: ZButtonSize.sm,
                   onTap: failed > 0 ? manager.retryAllFailed : null,
@@ -453,7 +485,7 @@ class TransferCenterScreen extends StatelessWidget {
         add(Icons.vertical_align_top, l10n.queueNext, () {
           manager.prioritizeTask(task);
         });
-        add(Icons.pause_rounded, l10n.queuePause, () {
+        add(ZIcons.pause, l10n.queuePause, () {
           manager.pauseTask(task);
         });
         add(Icons.close, l10n.commonCancel, () {
@@ -463,7 +495,7 @@ class TransferCenterScreen extends StatelessWidget {
         if (task.cancelRequested) {
           add(Icons.hourglass_bottom_rounded, l10n.commonCancel, null);
         } else {
-          add(Icons.pause_rounded, l10n.queuePause, () {
+          add(ZIcons.pause, l10n.queuePause, () {
             manager.pauseTask(task);
           });
           add(Icons.close, l10n.commonCancel, () {
@@ -471,21 +503,21 @@ class TransferCenterScreen extends StatelessWidget {
           });
         }
       case DownloadTaskStatus.paused:
-        add(Icons.play_arrow_rounded, l10n.queueResume, () {
+        add(ZIcons.play, l10n.queueResume, () {
           manager.resumeTask(task);
         });
         add(Icons.close, l10n.commonCancel, () {
           manager.cancelTask(task);
         });
       case DownloadTaskStatus.pausedWaitingReconnect:
-        add(Icons.refresh_rounded, l10n.commonRetry, () {
+        add(ZIcons.refresh, l10n.commonRetry, () {
           manager.retryTask(task);
         });
         add(Icons.close, l10n.commonCancel, () {
           manager.cancelTask(task);
         });
       case DownloadTaskStatus.failed:
-        add(Icons.refresh_rounded, l10n.commonRetry, () {
+        add(ZIcons.refresh, l10n.commonRetry, () {
           manager.retryTask(task);
         });
         add(Icons.close, l10n.commonRemove, () {

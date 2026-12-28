@@ -89,8 +89,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     _staSubMode = settings.staSubMode == 'hotspot'
         ? StaSubMode.hotspot
         : StaSubMode.router;
-    _lanIp =
-        normalizeIpv4(settings.staHostForSubMode(_staSubMode.name)) ?? '';
+    _lanIp = normalizeIpv4(settings.staHostForSubMode(_staSubMode.name)) ?? '';
     _refreshWifiStatus();
     _refreshUsbDevices();
   }
@@ -110,10 +109,10 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
   }
 
   static LinkMethod _methodFromSetting(String value) => switch (value) {
-        'lan' => LinkMethod.lan,
-        'usb' => LinkMethod.usb,
-        _ => LinkMethod.hotspot,
-      };
+    'lan' => LinkMethod.lan,
+    'usb' => LinkMethod.usb,
+    _ => LinkMethod.hotspot,
+  };
 
   String get _lang => L10n.current.localeName;
 
@@ -199,11 +198,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
 
     try {
       await CameraNativeBridge.bindCameraWifi(targetHost: targetIp);
-      await widget.driver.connect(
-        targetIp,
-        port: targetPort,
-        onLog: _addLog,
-      );
+      await widget.driver.connect(targetIp, port: targetPort, onLog: _addLog);
       AppSettings.instance.setLastLinkMethod('hotspot');
       widget.onConnected();
       if (mounted) Navigator.of(context).pop();
@@ -303,8 +298,9 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
       final reason = diagnoseStaScanMiss(
         staSubMode: _staSubMode.name,
         wifiConnected: scanRes.wifiConnected || _wifiInfo.connected,
-        wifiSsid:
-            scanRes.wifiSsid.isNotEmpty ? scanRes.wifiSsid : _wifiInfo.ssid,
+        wifiSsid: scanRes.wifiSsid.isNotEmpty
+            ? scanRes.wifiSsid
+            : _wifiInfo.ssid,
         wifiGateway: scanRes.wifiGateway.isNotEmpty
             ? scanRes.wifiGateway
             : _wifiInfo.gateway,
@@ -315,14 +311,16 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
       diagMsg = switch (reason) {
         StaScanMissReason.onCameraAccessPoint =>
           EngineL10n.linkStaDiagOnCameraAp(_lang),
-        StaScanMissReason.noLocalNetwork =>
-          EngineL10n.linkStaDiagNoNetwork(_staSubMode.name, _lang),
+        StaScanMissReason.noLocalNetwork => EngineL10n.linkStaDiagNoNetwork(
+          _staSubMode.name,
+          _lang,
+        ),
         StaScanMissReason.silentOrIsolatedNetwork =>
           EngineL10n.linkStaDiagSilentNetwork(_lang),
-        StaScanMissReason.hostsVisibleNoPtp =>
-          EngineL10n.linkStaDiagHostsNoPtp(_lang),
-        StaScanMissReason.cameraNotFound =>
-          EngineL10n.linkLanScanFailed(_lang),
+        StaScanMissReason.hostsVisibleNoPtp => EngineL10n.linkStaDiagHostsNoPtp(
+          _lang,
+        ),
+        StaScanMissReason.cameraNotFound => EngineL10n.linkLanScanFailed(_lang),
       };
     }
 
@@ -337,11 +335,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
       }
     });
     if (found.isEmpty && diagMsg != null) {
-      showZToast(
-        context,
-        diagMsg,
-        tone: ZStatusTone.warning,
-      );
+      showZToast(context, diagMsg, tone: ZStatusTone.warning);
     }
   }
 
@@ -416,8 +410,12 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
 
       // 检测是否处于 STA 首次无线配对的受限能力态（仅开放 0x952B / 0x935A）
       if (driver is NikonDriver && driver.isRestrictedPairingSession) {
-        final pairedAndConnected =
-            await _runStaPairingFlow(driver, host, port, routeMode);
+        final pairedAndConnected = await _runStaPairingFlow(
+          driver,
+          host,
+          port,
+          routeMode,
+        );
         if (!pairedAndConnected) {
           return;
         }
@@ -430,8 +428,9 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
       _addLog('[lan] init fail (${e.reason}): $e');
       if (!mounted) return;
       if (e.reason == PtpInitFailReason.rejectedInitiator) {
-        final guidPrefix =
-            AppSettings.instance.ptpClientGuidHex.substring(0, 8).toUpperCase();
+        final guidPrefix = AppSettings.instance.ptpClientGuidHex
+            .substring(0, 8)
+            .toUpperCase();
         final msg = EngineL10n.linkStaInitFailRejectedBody(guidPrefix, lang);
         setState(() {
           _lanPhase = _LanPhase.failed;
@@ -874,11 +873,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     final l10n = context.l10n;
     if (!device.ptpReady) {
       await _showUsbErrorDialog(
-        EngineL10n.linkUsbModeSwitchHint(
-          device.name,
-          device.modeLabel,
-          _lang,
-        ),
+        EngineL10n.linkUsbModeSwitchHint(device.name, device.modeLabel, _lang),
       );
       return;
     }
@@ -888,9 +883,11 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     setState(() => _usbConnecting = device);
     try {
       if (!device.hasPermission) {
-        final granted =
-            await CameraNativeBridge.requestUsbPermission(device.deviceName);
-        if (!granted) throw StateError(EngineL10n.linkUsbPermissionDenied(_lang));
+        final granted = await CameraNativeBridge.requestUsbPermission(
+          device.deviceName,
+        );
+        if (!granted)
+          throw StateError(EngineL10n.linkUsbPermissionDenied(_lang));
       }
       await driver.connectUsb(device.deviceName, onLog: _addLog);
       AppSettings.instance.setLastLinkMethod('usb');
@@ -949,18 +946,14 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
   @override
   Widget build(BuildContext context) {
     final zc = context.zc;
-    final wideShell = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
       backgroundColor: zc.bg,
-      appBar: AppBar(
-        // 宽屏的标题由渐变横幅承担，避免顶部重复出现两次「连接相机」。
-        title: wideShell ? null : Text(EngineL10n.linkPageTitle(_lang)),
-      ),
+      appBar: AppBar(title: Text(EngineL10n.linkPageTitle(_lang))),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) {
             // 平板横屏：左侧选方式和面板，右侧整块教程，避免窄条居中。
-            final isWide = viewport.maxWidth >= 900;
+            final isWide = viewport.maxWidth >= kAdaptiveTwoPaneBreakpoint;
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 isWide ? ZSpace.xxl : ZSpace.lg,
@@ -1006,8 +999,6 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildWideHero(context),
-        const SizedBox(height: ZSpace.xl),
         if (widget.driver.isConnected) ...[
           _buildConnectedBanner(context),
           const SizedBox(height: ZSpace.lg),
@@ -1033,9 +1024,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
               flex: 4,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildTutorial(context),
-                ],
+                children: [_buildTutorial(context)],
               ),
             ),
           ],
@@ -1050,7 +1039,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
         ZSegment(
           value: LinkMethod.hotspot,
           label: EngineL10n.linkModeHotspot(_lang),
-          icon: Icons.wifi_tethering_rounded,
+          icon: ZIcons.wifi,
         ),
         ZSegment(
           value: LinkMethod.lan,
@@ -1060,7 +1049,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
         ZSegment(
           value: LinkMethod.usb,
           label: EngineL10n.linkModeUsb(_lang),
-          icon: Icons.usb_rounded,
+          icon: ZIcons.usb,
         ),
       ],
       selected: _method,
@@ -1095,137 +1084,40 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
   }
 
   /// 平板横向页头：与主页相机横幅同一套渐变语言。
-  Widget _buildWideHero(BuildContext context) {
-    final zc = context.zc;
+  Widget _buildHero(BuildContext context) {
     final zt = context.zt;
-    return Container(
-      padding: const EdgeInsets.all(ZSpace.xl),
-      decoration: BoxDecoration(
-        color: zc.surface,
-        borderRadius: ZRadius.brXl,
-        border: Border.all(color: zc.accent.withAlpha(70), width: 0.8),
-      ),
-      child: Row(
+    return ZInstrument(
+      child: Column(
         children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: zc.accent.withAlpha(16),
-                ),
-              ),
-              Container(
-                width: 52,
-                height: 52,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: ZRadius.brMd,
-                  border: Border.all(color: zc.outline, width: 0.8),
-                  boxShadow: zc.cardShadow,
-                ),
-                child: Image.asset(
-                  'assets/icons/zync_logo.png',
-                  errorBuilder: (_, __, ___) => Icon(
-                    Icons.camera_alt_outlined,
-                    color: zc.accent,
-                    size: 26,
-                  ),
-                ),
-              ),
-            ],
+          const ZLensDial(size: 96),
+          const SizedBox(height: ZSpace.md),
+          Text(
+            EngineL10n.linkPageTitle(_lang),
+            style: zt.display,
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(width: ZSpace.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  EngineL10n.linkPageTitle(_lang),
-                  style: zt.display,
-                ),
-                const SizedBox(height: ZSpace.xs),
-                Text(
-                  EngineL10n.linkPageSubtitle(_lang),
-                  style: zt.bodySmall,
-                ),
-              ],
-            ),
+          const SizedBox(height: ZSpace.xs),
+          Text(
+            EngineL10n.linkPageSubtitle(_lang),
+            style: zt.bodySmall,
+            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHero(BuildContext context) {
-    final zc = context.zc;
-    final zt = context.zt;
-    return Column(
-      children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 132,
-              height: 132,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: zc.accent.withAlpha(16),
-              ),
-            ),
-            Container(
-              width: 62,
-              height: 62,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: zc.surfaceHigh,
-                borderRadius: ZRadius.brMd,
-                border: Border.all(color: zc.outline, width: 0.8),
-                boxShadow: zc.cardShadow,
-              ),
-              child: Image.asset(
-                'assets/icons/zync_logo.png',
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.camera_alt_outlined,
-                  color: zc.accent,
-                  size: 30,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: ZSpace.md),
-        Text(
-          EngineL10n.linkPageTitle(_lang),
-          style: zt.display,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: ZSpace.xs),
-        Text(
-          EngineL10n.linkPageSubtitle(_lang),
-          style: zt.bodySmall,
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
-
   Widget _buildConnectedBanner(BuildContext context) {
     final zc = context.zc;
     final zt = context.zt;
-    final isUsb =
-        widget.driver.transportKind == CameraTransportKind.usb;
+    final isUsb = widget.driver.transportKind == CameraTransportKind.usb;
     return ZCard(
       selected: true,
       padding: const EdgeInsets.all(ZSpace.md),
       child: Row(
         children: [
           Icon(
-            isUsb ? Icons.usb_rounded : Icons.wifi_rounded,
+            isUsb ? ZIcons.usb : Icons.wifi_rounded,
             color: zc.accent,
             size: 20,
           ),
@@ -1237,10 +1129,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          ZTag(
-            text: EngineL10n.linkConnectedBadge(_lang),
-            color: zc.success,
-          ),
+          ZTag(text: EngineL10n.linkConnectedBadge(_lang), color: zc.success),
           const SizedBox(width: ZSpace.sm),
           ZButton(
             label: EngineL10n.linkDisconnect(_lang),
@@ -1259,8 +1148,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
   Widget _buildHotspotPanel(BuildContext context) {
     final zc = context.zc;
     final zt = context.zt;
-    final isCameraWifi =
-        _wifiInfo.connected && _looksLikeCameraWifi(_wifiInfo);
+    final isCameraWifi = _wifiInfo.connected && _looksLikeCameraWifi(_wifiInfo);
     final busy = _isHotspotConnecting || widget.driver.isConnected;
 
     return ZCard(
@@ -1272,7 +1160,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
             children: [
               _iconTile(
                 context,
-                Icons.wifi_tethering_rounded,
+                ZIcons.wifi,
                 isCameraWifi ? zc.success : zc.textSecondary,
               ),
               const SizedBox(width: ZSpace.md),
@@ -1362,10 +1250,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
               ),
               const SizedBox(width: ZSpace.md),
               Expanded(
-                child: Text(
-                  EngineL10n.linkLanIpLabel(_lang),
-                  style: zt.label,
-                ),
+                child: Text(EngineL10n.linkLanIpLabel(_lang), style: zt.label),
               ),
             ],
           ),
@@ -1380,7 +1265,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
               ZSegment(
                 value: StaSubMode.hotspot,
                 label: EngineL10n.linkStaSubModeHotspot(_lang),
-                icon: Icons.wifi_tethering_rounded,
+                icon: ZIcons.wifi,
               ),
             ],
             selected: _staSubMode,
@@ -1442,10 +1327,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
           ),
           if (_lanPhase == _LanPhase.failed && _lanError != null) ...[
             const SizedBox(height: ZSpace.sm),
-            Text(
-              _lanError!,
-              style: zt.caption.copyWith(color: zc.danger),
-            ),
+            Text(_lanError!, style: zt.caption.copyWith(color: zc.danger)),
           ],
           const SizedBox(height: ZSpace.md),
           InkWell(
@@ -1527,10 +1409,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     );
   }
 
-  Widget _buildDiscoveredRow(
-    BuildContext context,
-    DiscoveredPtpCamera camera,
-  ) {
+  Widget _buildDiscoveredRow(BuildContext context, DiscoveredPtpCamera camera) {
     final zc = context.zc;
     final zt = context.zt;
     return Padding(
@@ -1597,8 +1476,10 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
             children: [
               _iconTile(
                 context,
-                Icons.usb_rounded,
-                device != null && device.ptpReady ? zc.accent : zc.textSecondary,
+                ZIcons.usb,
+                device != null && device.ptpReady
+                    ? zc.accent
+                    : zc.textSecondary,
               ),
               const SizedBox(width: ZSpace.md),
               Expanded(
@@ -1656,10 +1537,10 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
             label: _usbConnecting != null
                 ? EngineL10n.linkConnecting(_lang)
                 : (_isUsbScanning
-                    ? EngineL10n.linkUsbScanning(_lang)
-                    : (device != null
-                        ? EngineL10n.linkUsbConnect(_lang)
-                        : EngineL10n.linkUsbRescan(_lang))),
+                      ? EngineL10n.linkUsbScanning(_lang)
+                      : (device != null
+                            ? EngineL10n.linkUsbConnect(_lang)
+                            : EngineL10n.linkUsbRescan(_lang))),
             icon: device != null ? Icons.cable_rounded : Icons.refresh_rounded,
             size: ZButtonSize.lg,
             expanded: true,
@@ -1667,8 +1548,8 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
             onTap: busy
                 ? null
                 : (device != null
-                    ? () => _connectUsb(device)
-                    : _refreshUsbDevices),
+                      ? () => _connectUsb(device)
+                      : _refreshUsbDevices),
           ),
         ],
       ),
@@ -1682,15 +1563,16 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     final zt = context.zt;
     final steps = switch (_method) {
       LinkMethod.hotspot => EngineL10n.linkHotspotSteps(_lang),
-      LinkMethod.lan => _staSubMode == StaSubMode.hotspot
-          ? EngineL10n.linkStaHotspotSteps(_lang)
-          : EngineL10n.linkLanSteps(_lang),
+      LinkMethod.lan =>
+        _staSubMode == StaSubMode.hotspot
+            ? EngineL10n.linkStaHotspotSteps(_lang)
+            : EngineL10n.linkLanSteps(_lang),
       LinkMethod.usb => EngineL10n.linkUsbSteps(_lang),
     };
     final icon = switch (_method) {
-      LinkMethod.hotspot => Icons.wifi_tethering_rounded,
+      LinkMethod.hotspot => ZIcons.wifi,
       LinkMethod.lan => Icons.router_outlined,
-      LinkMethod.usb => Icons.usb_rounded,
+      LinkMethod.usb => ZIcons.usb,
     };
     final title = switch (_method) {
       LinkMethod.hotspot => EngineL10n.linkModeHotspot(_lang),
@@ -1756,10 +1638,7 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     );
   }
 
-  Widget _buildSteps(
-    BuildContext context,
-    List<(String, String)> steps,
-  ) {
+  Widget _buildSteps(BuildContext context, List<(String, String)> steps) {
     final zc = context.zc;
     final zt = context.zt;
     return Column(
@@ -1835,8 +1714,8 @@ class _LinkCameraScreenState extends State<LinkCameraScreen>
     final zt = context.zt;
     final tips = [
       (Icons.router_outlined, EngineL10n.linkTipLan(_lang)),
-      (Icons.wifi_tethering_rounded, EngineL10n.linkTipHotspot(_lang)),
-      (Icons.usb_rounded, EngineL10n.linkTipUsb(_lang)),
+      (ZIcons.wifi, EngineL10n.linkTipHotspot(_lang)),
+      (ZIcons.usb, EngineL10n.linkTipUsb(_lang)),
     ];
     return ZCard(
       elevated: true,
@@ -1940,9 +1819,7 @@ class _ImportGuidDialogState extends State<_ImportGuidDialog> {
               errorText: _errorText,
               filled: true,
               fillColor: zc.surfaceHigh,
-              border: const OutlineInputBorder(
-                borderRadius: ZRadius.brSm,
-              ),
+              border: const OutlineInputBorder(borderRadius: ZRadius.brSm),
             ),
           ),
         ],

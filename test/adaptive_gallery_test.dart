@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:zync/ui/design/theme.dart';
+import 'package:zync/ui/design/design.dart';
 import 'package:zync/core/settings/app_settings.dart';
 import 'package:zync/core/utils/lru_image_cache.dart';
 import 'package:zync/engine/transfer/download_manager.dart';
@@ -22,9 +22,13 @@ const _toolbarKey = ValueKey('adaptiveGalleryToolbar');
 /// 手机默认 4 列（< 600dp），平板默认 8 列（>= 600dp）。
 int _expectedColumns(double availableWidth) => availableWidth >= 600 ? 8 : 4;
 
+final _cameraJpeg = img.encodeJpg(
+  img.Image(width: 12, height: 8)..clear(img.ColorRgb8(200, 100, 50)),
+);
+
 /// 固定 9 张照片的假驱动，列表顺序与相册页既有测试保持一致。
 class _ListDriver extends FakeDriver {
-  _ListDriver() : super(payload: _pngBytes());
+  _ListDriver() : super(payload: Uint8List(4096)..setAll(0, _cameraJpeg));
 
   final List<CameraFileItem> items = [
     for (var i = 1; i <= 9; i++)
@@ -35,6 +39,8 @@ class _ListDriver extends FakeDriver {
         size: 4096,
         fileName: 'DSC_000$i.JPG',
         captureDate: '2026.10.11 10:00',
+        pixelWidth: 6000,
+        pixelHeight: 4000,
       ),
   ];
 
@@ -51,7 +57,7 @@ class _ListDriver extends FakeDriver {
   }
 
   @override
-  Future<Uint8List> getThumbnail(int handle) async => _pngBytes();
+  Future<Uint8List> getThumbnail(int handle) async => _cameraJpeg;
 }
 
 Uint8List _pngBytes() {
@@ -71,7 +77,8 @@ Future<void> _settle(WidgetTester tester, Finder ready) async {
   for (var i = 0; i < 80 && ready.evaluate().isEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 60));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pump();
   }
 }
@@ -81,7 +88,8 @@ Future<void> _flushTimers(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
   }
 }
 
@@ -97,31 +105,38 @@ void main() {
       jpegItem: driver.items.first,
     );
 
-    await tester.pumpWidget(_app(FullScreenPhotoViewer(
-      groups: [group],
-      initialIndex: 0,
-      thumbCache: LruImageCache(),
-      fullCache: LruImageCache(),
-      driver: driver,
-      resolveThumb: (file) => driver.getThumbnail(file.handle),
-    )));
+    await tester.pumpWidget(
+      _app(
+        FullScreenPhotoViewer(
+          groups: [group],
+          initialIndex: 0,
+          thumbCache: LruImageCache(),
+          fullCache: LruImageCache(),
+          driver: driver,
+          resolveThumb: (file) => driver.getThumbnail(file.handle),
+        ),
+      ),
+    );
     await _settle(tester, find.byKey(_toolbarKey));
 
-    expect(find.byKey(_toolbarKey), findsOneWidget,
-        reason: '宽屏应把操作栏竖排到右侧');
+    expect(find.byKey(_toolbarKey), findsOneWidget, reason: '宽屏应把操作栏竖排到右侧');
     final wideRect = tester.getRect(find.byKey(_toolbarKey));
-    expect(wideRect.left, greaterThan(1280 * 0.8),
-        reason: '竖排工具条应贴在右侧边缘');
+    expect(wideRect.left, greaterThan(1280 * 0.8), reason: '竖排工具条应贴在右侧边缘');
 
     // 同一棵树切到窄屏：竖排消失，回到底部横条
     tester.view.physicalSize = const Size(360, 800);
     await tester.pump();
     await tester.pump();
-    expect(find.byKey(_toolbarKey), findsNothing,
-        reason: '窄屏必须保持原有底部横条');
-    final closeRect = tester.getRect(find.byIcon(Icons.close));
-    expect(closeRect.left, closeTo(16, 1), reason: '底部横条保持左侧 16dp 边距');
-    expect(closeRect.bottom, closeTo(800 - 12, 1), reason: '底部横条贴屏幕底部');
+    expect(find.byKey(_toolbarKey), findsNothing, reason: '窄屏使用底部操作坞');
+    await tester.tapAt(const Offset(180, 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 300));
+    final dockRect = tester.getRect(
+      find.byKey(const ValueKey('viewerBottomDock')),
+    );
+    expect(dockRect.width, lessThan(180));
+    expect(dockRect.center.dx, closeTo(180, 1));
+    expect(dockRect.bottom, lessThanOrEqualTo(800 - 12), reason: '底部操作坞避开安全区');
     expect(tester.takeException(), isNull);
   });
 
@@ -145,9 +160,9 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(_app(
-      FullScreenLocalImageViewer(items: [item], initialIndex: 0),
-    ));
+    await tester.pumpWidget(
+      _app(FullScreenLocalImageViewer(items: [item], initialIndex: 0)),
+    );
     await _settle(tester, find.byKey(_toolbarKey));
     expect(find.byKey(_toolbarKey), findsOneWidget);
 
@@ -166,16 +181,18 @@ void main() {
     setUp(() async {
       AppSettings.instance.resetForTest();
       await TestWidgetsFlutterBinding.instance.runAsync(() async {
-        directory =
-            await Directory.systemTemp.createTemp('zync_gallery_adaptive_');
+        directory = await Directory.systemTemp.createTemp(
+          'zync_gallery_adaptive_',
+        );
       });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(paths, (call) async => directory.path);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(native, (call) async {
-        if (call.method == 'listSavedMedia') return <Map<String, dynamic>>[];
-        return null;
-      });
+            if (call.method == 'listSavedMedia')
+              return <Map<String, dynamic>>[];
+            return null;
+          });
     });
 
     tearDown(() {
@@ -194,21 +211,25 @@ void main() {
       final driver = _ListDriver();
       final downloads = DownloadManager(driver: driver);
       final shoot = ShootAndTransferController(
-          driver: driver, downloadManager: downloads);
+        driver: driver,
+        downloadManager: downloads,
+      );
       addTearDown(() {
         shoot.dispose();
         downloads.dispose();
       });
 
-      await tester.pumpWidget(MaterialApp(
-        theme: ZyncTheme.lightTheme,
-        home: GalleryScreen(
-          key: ValueKey('gallery_$width'),
-          driver: driver,
-          downloadManager: downloads,
-          shootAndTransferController: shoot,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ZyncTheme.lightTheme,
+          home: GalleryScreen(
+            key: ValueKey('gallery_$width'),
+            driver: driver,
+            downloadManager: downloads,
+            shootAndTransferController: shoot,
+          ),
         ),
-      ));
+      );
       await _settle(tester, find.byKey(const ValueKey<String>('DSC_0005')));
       expect(find.byKey(const ValueKey<String>('DSC_0005')), findsOneWidget);
     }
@@ -220,8 +241,11 @@ void main() {
         final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
         final delegate =
             grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-        expect(delegate.crossAxisCount, _expectedColumns(width),
-            reason: '窗口宽度 $width 时应为 ${_expectedColumns(width)} 列');
+        expect(
+          delegate.crossAxisCount,
+          _expectedColumns(width),
+          reason: '窗口宽度 $width 时应为 ${_expectedColumns(width)} 列',
+        );
         await _flushTimers(tester);
       }
       expect(tester.takeException(), isNull);
@@ -231,18 +255,123 @@ void main() {
       addTearDown(tester.view.reset);
 
       await mountGallery(tester, 1280);
+      await tester.longPress(find.byKey(const ValueKey('DSC_0005')));
+      await tester.pump();
       final wideRect = tester.getRect(find.textContaining('已选择'));
-      expect(wideRect.left, greaterThan(1280 * 0.5),
-          reason: '宽屏操作岛应贴右侧');
+      expect(wideRect.left, greaterThan(1280 * 0.5), reason: '宽屏操作岛应贴右侧');
       expect(find.text('同步到手机'), findsOneWidget);
       await _flushTimers(tester);
 
       await mountGallery(tester, 360);
       final narrowRect = tester.getRect(find.textContaining('已选择'));
-      expect(narrowRect.left, lessThan(360 * 0.5),
-          reason: '窄屏操作岛应保持底部横条的左对齐');
+      expect(narrowRect.left, lessThan(360 * 0.5), reason: '窄屏操作岛应保持底部横条的左对齐');
       expect(find.text('同步到手机'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await _flushTimers(tester);
+    });
+
+    testWidgets('平板选中照片后在右栏预览，可从右栏打开全屏', (tester) async {
+      addTearDown(tester.view.reset);
+      await mountGallery(tester, 1280);
+      tester.view.physicalSize = const Size(1280, 720);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('DSC_0005')));
+      await tester.pump();
+      final inspector = find.byKey(const ValueKey('gallery_media_inspector'));
+      final preview = find.byKey(const ValueKey('gallery_inspector_preview'));
+      for (final size in const [Size(1280, 720), Size(1600, 900)]) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        final pane = tester.getRect(inspector);
+        final grid = tester.getRect(
+          find.byKey(const PageStorageKey('camera_gallery_grid')),
+        );
+        final stage = tester.getRect(preview);
+        expect(pane.width / size.width, inInclusiveRange(.38, .40));
+        expect(grid.right + 1, pane.left);
+        expect(stage.size.aspectRatio, closeTo(3 / 2, .001));
+        expect(stage.center.dx, closeTo(pane.center.dx, .001));
+        final availablePreviewWidth = pane.width - 2 * ZSpace.xl;
+        expect(
+          stage.width,
+          inInclusiveRange(
+            availablePreviewWidth - ZSpace.sm,
+            availablePreviewWidth + .001,
+          ),
+        );
+        final gridInset = find.ancestor(
+          of: find.byType(SliverGrid).first,
+          matching: find.byType(SliverPadding),
+        );
+        expect(
+          tester.widget<SliverPadding>(gridInset.first).padding,
+          const EdgeInsets.symmetric(horizontal: ZSpace.lg),
+        );
+      }
+      final previewImage = find.descendant(
+        of: preview,
+        matching: find.byType(Image),
+      );
+      await _settle(tester, previewImage);
+      expect(tester.widget<Image>(previewImage).fit, BoxFit.contain);
+      expect(
+        tester
+            .widget<ColoredBox>(
+              find
+                  .descendant(of: inspector, matching: find.byType(ColoredBox))
+                  .first,
+            )
+            .color,
+        ZyncPalette.light.bg,
+      );
+      expect(
+        find.descendant(of: inspector, matching: find.text('DSC_0005.JPG')),
+        findsOneWidget,
+      );
+      for (final value in ['6000 × 4000', '4 KB', '2026.10.11 10:00']) {
+        expect(
+          find.descendant(of: inspector, matching: find.text(value)),
+          findsOneWidget,
+        );
+      }
+      expect(find.byType(FullScreenPhotoViewer), findsNothing);
+      final open = find.descendant(
+        of: inspector,
+        matching: find.widgetWithText(ZButton, '查看'),
+      );
+      await tester.ensureVisible(open);
+      await tester.pump();
+      await tester.tap(open);
+      await _settle(tester, find.byType(FullScreenPhotoViewer));
+      expect(find.byType(FullScreenPhotoViewer), findsOneWidget);
+      await _flushTimers(tester);
+    });
+
+    testWidgets('平板已导出照片显示原文件尺寸', (tester) async {
+      addTearDown(tester.view.reset);
+      const name = 'tablet_inspector_export.png';
+      File('${directory.path}/$name')
+          .writeAsBytesSync(img.encodePng(img.Image(width: 96, height: 32)));
+      await mountGallery(tester, 960);
+      await _settle(tester, find.text('已导出 (1)'));
+      await tester.tap(find.text('已导出 (1)'));
+      await tester.pump();
+      final tile = find.byKey(const ValueKey('exported_$name'));
+      await _settle(tester, tile);
+      await tester.tap(tile);
+      await tester.pump();
+      final inspector = find.byKey(const ValueKey('gallery_media_inspector'));
+      final resolution = find.descendant(
+        of: inspector,
+        matching: find.text('96 × 32'),
+      );
+      await _settle(tester, resolution);
+      expect(resolution, findsOneWidget);
+      expect(
+        find.descendant(of: inspector, matching: find.textContaining('PNG')),
+        findsOneWidget,
+      );
+      expect(find.byType(FullScreenLocalImageViewer), findsNothing);
       await _flushTimers(tester);
     });
 
@@ -252,12 +381,13 @@ void main() {
       final platformCalls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        platformCalls.add(call);
-        return null;
-      });
-      addTearDown(() => TestDefaultBinaryMessengerBinding
-          .instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null));
+            platformCalls.add(call);
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
 
       await mountGallery(tester, 360);
 

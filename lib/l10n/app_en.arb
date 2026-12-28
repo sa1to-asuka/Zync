@@ -11,6 +11,9 @@
   "navWatermark": "Watermark Studio",
   "navSettings": "Settings",
   "exitConfirmHint": "Press back again to exit Zync",
+  "workspaceCollapseTools": "Collapse tools",
+  "workspaceExpandTools": "Expand tools",
+  "galleryInspectorPrompt": "Select a photo to preview",
   "sidebarCollapse": "Collapse sidebar",
   "sidebarExpand": "Expand sidebar",
   "commonCancel": "Cancel",
@@ -1192,6 +1195,7 @@
   "collageSharedWatermarkSub": "Shares color, typography, and layout settings with Watermark Studio",
   "settingsTitle": "Settings",
   "settingsGroupPreferences": "Preferences",
+  "settingsGroupCameraTransfer": "Camera and Transfer",
   "settingsGroupSystem": "System & About",
   "settingsAppearanceTitle": "Appearance & Display",
   "settingsAppearanceSub": "System, Light, or Darkroom mode",
@@ -1300,6 +1304,7 @@
   "settingsLicenseDisclaimerTitle": "License Notice",
   "settingsLicenseDisclaimerBody": "Copyrights and licenses belong to their respective authors. Unlicensed projects are referenced solely for protocol interoperability.",
   "settingsCreditsCoreGroup": "Core Projects & Protocol References",
+  "settingsCreditsDesignGroup": "Design references",
   "settingsCreditsRuntimeGroup": "Runtime & Foundation Libraries",
   "settingsAppLicenseTile": "Application License",
   "settingsCannotOpenUrlToast": "Unable to open repository URL",
@@ -1432,6 +1437,8 @@
   "wmTabletPageIndicator": "Page {current} of {total}",
   "wmTabletPureGradeHint": "Currently in pure color grade mode without watermark frame",
   "wmTabletPureGradeAction": "Choose Template",
+  "navColorShort": "Color",
+  "navStudioShort": "Studio",
   "navPictureControl": "Color Recipes",
   "pcStudioTitle": "Picture Control",
   "pcImportFilesAction": "Import NP3/ZIP",
@@ -1969,25 +1976,67 @@
   "aiCoachSceneNight": "Night",
   "aiCoachSceneFood": "Still Life",
   "aiCoachCompScore": "Comp {score}",
-  "@aiCoachCompScore": { "placeholders": { "score": { "type": "int" } } },
+  "@aiCoachCompScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachExpScore": "Exp {score}",
-  "@aiCoachExpScore": { "placeholders": { "score": { "type": "int" } } },
+  "@aiCoachExpScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachCompositionSection": "Composition",
   "aiCoachToneSection": "Tone & Color",
   "aiCoachExposureSyncSection": "Exposure Sync",
   "aiCoachApplyExposure": "Apply to Camera",
   "aiCoachExposureApplied": "Applied {count} parameter(s) to camera",
-  "@aiCoachExposureApplied": { "placeholders": { "count": { "type": "int" } } },
+  "@aiCoachExposureApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachExposureNoneWritable": "No writable camera parameters matched in current mode",
   "aiCoachNp3Section": "Matched Picture Control (.NP3)",
   "aiCoachNp3WriteSlot": "Write to C1–C9",
   "aiCoachNp3SelectSlotTitle": "Choose Target Custom Slot",
   "aiCoachNp3SlotLabel": "C{slot}",
-  "@aiCoachNp3SlotLabel": { "placeholders": { "slot": { "type": "int" } } },
+  "@aiCoachNp3SlotLabel": {
+    "placeholders": {
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3WriteSuccess": "Wrote '{name}' to C{slot} and activated",
-  "@aiCoachNp3WriteSuccess": { "placeholders": { "name": { "type": "String" }, "slot": { "type": "int" } } },
+  "@aiCoachNp3WriteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3WriteFailed": "Failed to write C{slot}: {err}",
-  "@aiCoachNp3WriteFailed": { "placeholders": { "err": { "type": "String" }, "slot": { "type": "int" } } },
+  "@aiCoachNp3WriteFailed": {
+    "placeholders": {
+      "err": {
+        "type": "String"
+      },
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
   "aiCoachNp3RequiresNikon": "Writing to custom slots requires a connected Nikon camera",
   "aiCoachClearOverlay": "Clear Overlay",
   "aiCoachSetupAiFirst": "No AI API Key or active model is configured yet. Open AI Settings to add your key (DeepSeek, Qwen-VL, OpenAI, Claude, etc.), or try local histogram estimation first.",
@@ -1999,15 +2048,33 @@
   "aiGradeGenerateBtn": "Generate Looks",
   "aiGradeRegenerateBtn": "Re-analyze",
   "aiGradeIntensity": "Intensity {pct}%",
-  "@aiGradeIntensity": { "placeholders": { "pct": { "type": "int" } } },
+  "@aiGradeIntensity": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
   "aiGradeRefineHint": "Refine in words (e.g. brighter skin tones, softer contrast)",
   "aiGradeRefineSend": "Refine",
   "aiGradeApplyToCanvas": "Apply Look",
   "aiGradeSavePreset": "Save Preset",
   "aiGradeAppliedToast": "Applied AI grade '{name}'",
-  "@aiGradeAppliedToast": { "placeholders": { "name": { "type": "String" } } },
+  "@aiGradeAppliedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aiGradeSavedToast": "Saved preset '{name}'",
-  "@aiGradeSavedToast": { "placeholders": { "name": { "type": "String" } } },
+  "@aiGradeSavedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aiGradeNoImage": "Load a photo first before using AI Color Grading",
   "aiGradeOfflineTag": "Local Histogram Look",
   "aiOpenSettingsBtn": "AI Settings",
@@ -2242,9 +2309,15 @@
   "downloadPlanStats": "{count} files · {size} · {skipped} skipped",
   "@downloadPlanStats": {
     "placeholders": {
-      "count": {"type": "int"},
-      "size": {"type": "String"},
-      "skipped": {"type": "int"}
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      },
+      "skipped": {
+        "type": "int"
+      }
     }
   },
   "downloadPlanEmpty": "No files match this download mode.",
@@ -2254,5 +2327,18 @@
   "saveIssue": "Could not verify the saved file. Check permissions and storage.",
   "sourceIssue": "Check the original on the camera and refresh the gallery.",
   "transferFinished": "Download complete. Open exported photos",
-  "transferCompleteTitle": "Zync transfer complete"
+  "transferCompleteTitle": "Zync transfer complete",
+  "settingsAppearanceGlassSection": "Materials & Motion",
+  "settingsLiquidGlassTitle": "Liquid Glass Effects",
+  "settingsLiquidGlassSub": "Use frosted translucent glass for floating bars and sheets. Turn off for higher frame rates on older devices.",
+  "settingsReduceMotionTitle": "Reduce Motion",
+  "settingsReduceMotionSub": "Reduce transitions and decorative animation while keeping essential state feedback.",
+  "settingsSplashAnimationTitle": "Launch Animation",
+  "settingsSplashEveryLaunch": "Every launch",
+  "settingsSplashDaily": "Once a day",
+  "settingsSplashOff": "Off",
+  "galleryToggleLandscape": "Toggle landscape",
+  "galleryShareFailed": "Could not share the photo",
+  "galleryFavoritePhoto": "Favorite",
+  "galleryUnfavoritePhoto": "Remove from favorites"
 }

@@ -9,15 +9,10 @@ void main() {
     final uiDir = Directory('lib/ui');
 
     List<File> collectUiFiles() {
-      return uiDir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) {
-            final norm = f.path.replaceAll('\\', '/');
-            return norm.endsWith('.dart') && !norm.contains('lib/ui/design/');
-          })
-          .toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
+      return uiDir.listSync(recursive: true).whereType<File>().where((f) {
+        final norm = f.path.replaceAll('\\', '/');
+        return norm.endsWith('.dart') && !norm.contains('lib/ui/design/');
+      }).toList()..sort((a, b) => a.path.compareTo(b.path));
     }
 
     test('旧 Vant 组件与主题文件已彻底移除', () {
@@ -25,37 +20,42 @@ void main() {
       expect(File('lib/core/theme/vant_theme.dart').existsSync(), isFalse);
     });
 
-    test('lib/ui/**（除 design/ 外）零裸 Color(0x...) / Colors.xxx / Vant* / ZyncColors',
-        () {
-      final violations = <String>[];
-      final rawColorPattern = RegExp(r'\bColor\s*\(\s*0x|\bColors\.[a-zA-Z]+');
-      final legacySymbolPattern = RegExp(r'\bVant[A-Z]\w*|\bZyncColors\b');
+    test(
+      'lib/ui/**（除 design/ 外）零裸 Color(0x...) / Colors.xxx / Vant* / ZyncColors',
+      () {
+        final violations = <String>[];
+        final rawColorPattern = RegExp(
+          r'\bColor\s*\(\s*0x|\bColors\.[a-zA-Z]+',
+        );
+        final legacySymbolPattern = RegExp(r'\bVant[A-Z]\w*|\bZyncColors\b');
 
-      for (final file in collectUiFiles()) {
-        final norm = file.path.replaceAll('\\', '/');
-        final lines = file.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final code = lines[i].replaceFirst(RegExp(r'//.*$'), '');
-          if (rawColorPattern.hasMatch(code)) {
-            violations.add('$norm:${i + 1}: 裸颜色引用 -> ${lines[i].trim()}');
-          }
-          if (legacySymbolPattern.hasMatch(code)) {
-            violations.add('$norm:${i + 1}: 旧主题/组件符号 -> ${lines[i].trim()}');
+        for (final file in collectUiFiles()) {
+          final norm = file.path.replaceAll('\\', '/');
+          final lines = file.readAsLinesSync();
+          for (var i = 0; i < lines.length; i++) {
+            final code = lines[i].replaceFirst(RegExp(r'//.*$'), '');
+            if (rawColorPattern.hasMatch(code)) {
+              violations.add('$norm:${i + 1}: 裸颜色引用 -> ${lines[i].trim()}');
+            }
+            if (legacySymbolPattern.hasMatch(code)) {
+              violations.add('$norm:${i + 1}: 旧主题/组件符号 -> ${lines[i].trim()}');
+            }
           }
         }
-      }
 
-      expect(
-        violations,
-        isEmpty,
-        reason: '发现违反 Pro Darkroom 设计令牌约束的代码：\n${violations.join('\n')}',
-      );
-    });
+        expect(
+          violations,
+          isEmpty,
+          reason: '发现违反 Pro Darkroom 设计令牌约束的代码：\n${violations.join('\n')}',
+        );
+      },
+    );
 
     test('lib/ui/**（除白名单调试日志与内部枚举键外）零硬编码中文 UI 字符串', () {
       final violations = <String>[];
-      final cjkLiteralPattern =
-          RegExp(r'''(['"])(?:(?!\1).)*[\u4e00-\u9fff](?:(?!\1).)*\1''');
+      final cjkLiteralPattern = RegExp(
+        r'''(['"])(?:(?!\1).)*[\u4e00-\u9fff](?:(?!\1).)*\1''',
+      );
 
       bool isWhitelisted(String normPath, String codeLine) {
         // 1. 语言选择卡展示各语言母语自称（简体中文 / 日本語）
@@ -68,7 +68,8 @@ void main() {
         if (normPath.endsWith('connect_screen.dart') &&
             (codeLine.contains('_addLog(') ||
                 codeLine.contains('PTP/IP') ||
-                codeLine.contains('<检测中...>'))) {
+                codeLine.contains('<检测中...>') ||
+                codeLine.contains('NikonBleLss.formatCoordinatesDms'))) {
           return true;
         }
         // 3. 诊断日志着色关键字匹配
