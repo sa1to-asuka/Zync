@@ -43,7 +43,8 @@ Future<String?> showAiGradeModal({
 }) {
   final zc = context.zc;
   final isWide =
-      context.zb.isTwoPane || MediaQuery.sizeOf(context).width >= 640;
+      context.zb.isTwoPane ||
+      (context.zb.isWide && MediaQuery.sizeOf(context).width >= 640);
 
   if (isWide) {
     return showDialog<String>(

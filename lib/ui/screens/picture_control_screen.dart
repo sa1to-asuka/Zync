@@ -62,12 +62,13 @@ class PictureControlScreenState extends State<PictureControlScreen>
   double _splitRatio = 0.5;
   int _libCurrentPage = 0;
 
-  // 采样图原图解码缓存与渲染后 JPEG 缓存（LRU 有界常驻内存，切页秒开）
+  // 高分辨率无损预览的有界缓存。
   static final Map<String, DecodedPreviewRgb> _decodedSceneCache = {};
-  static final Map<String, Uint8List> _originalSceneJpgCache = {};
+  static final Map<String, Uint8List> _sourceSceneCache = {};
   static final Map<String, Uint8List> _renderedPreviewCache = {};
-  static const int _maxDecodedScenes = 8;
-  static const int _maxRenderedPreviews = 48;
+  static const int _maxDecodedScenes = 4;
+  static const int _maxRenderedPreviews = 8;
+  static const int _comparisonMaxDim = 1920;
   final Map<String, int> _seenSceneGen = {};
   int _renderRequestSeq = 0;
   bool _isRenderingPreview = false;
@@ -136,7 +137,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
           _seenSceneGen[s.id] = gen;
           final key = 'cloud:${s.id}';
           _decodedSceneCache.remove(key);
-          _originalSceneJpgCache.remove(key);
+          _sourceSceneCache.remove(key);
           _renderedPreviewCache.removeWhere((k, _) => k.endsWith('|$key'));
           if (s.id == _selectedSceneId) {
             activeSceneInvalidated = true;
@@ -295,7 +296,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
     setState(() {
       _customSamplePath = path;
     });
-    _triggerRenderActivePreview();
+    _triggerRenderActivePreview(forceRefresh: true);
   }
 
   Future<DecodedPreviewRgb?> _loadBaseSampleImage({
@@ -345,9 +346,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
       if (!mounted || seq != _renderRequestSeq) return null;
       if (rawBytes == null || rawBytes.isEmpty) return null;
 
-      // 直接写入原始字节，Skia 即刻零耗时解码并先渲染 ColorMatrix 实时预览
-      if (!_originalSceneJpgCache.containsKey(cacheKey) || forceRefresh) {
-        _putLru(_originalSceneJpgCache, cacheKey, rawBytes, _maxDecodedScenes);
+      // 无损配对准备期间，两个图层先共享原始来源。
+      if (!_sourceSceneCache.containsKey(cacheKey) || forceRefresh) {
+        _putLru(_sourceSceneCache, cacheKey, rawBytes, _maxDecodedScenes);
         setState(() {});
       }
 
@@ -355,7 +356,8 @@ class PictureControlScreenState extends State<PictureControlScreen>
       final decodedRgb =
           await PictureControlPreviewRenderer.decodePreviewRgbAsync(
             rawBytes,
-            maxDim: 768,
+            maxDim: _comparisonMaxDim,
+            includeOriginalPng: true,
           );
       if (!mounted || seq != _renderRequestSeq) return null;
       if (decodedRgb == null) {
@@ -363,6 +365,11 @@ class PictureControlScreenState extends State<PictureControlScreen>
         return null;
       }
       _putLru(_decodedSceneCache, cacheKey, decodedRgb, _maxDecodedScenes);
+      // The original and effects are only used together while their base is cached.
+      _renderedPreviewCache.removeWhere(
+        (key, _) =>
+            !_decodedSceneCache.keys.any((scene) => key.endsWith('|$scene')),
+      );
       return decodedRgb;
     } catch (_) {
       if (mounted && seq == _renderRequestSeq) {
@@ -384,18 +391,22 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final sceneKey = isFile ? 'file:$_customSamplePath' : 'cloud:$sceneId';
     final renderKey = '${active.id}|${active.cameraName}|$sceneKey';
 
-    if (!isFile &&
-        !forceRefresh &&
-        !_originalSceneJpgCache.containsKey(sceneKey)) {
+    if (forceRefresh) {
+      _decodedSceneCache.remove(sceneKey);
+      _sourceSceneCache.remove(sceneKey);
+      _renderedPreviewCache.removeWhere((key, _) => key.endsWith('|$sceneKey'));
+    }
+
+    if (!isFile && !forceRefresh && !_sourceSceneCache.containsKey(sceneKey)) {
       final cachedRaw = _store.getCachedSampleBytesSync(sceneId);
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
-        _putLru(_originalSceneJpgCache, sceneKey, cachedRaw, _maxDecodedScenes);
+        _putLru(_sourceSceneCache, sceneKey, cachedRaw, _maxDecodedScenes);
       }
     }
 
     if (!forceRefresh &&
         _renderedPreviewCache.containsKey(renderKey) &&
-        _originalSceneJpgCache.containsKey(sceneKey)) {
+        _decodedSceneCache.containsKey(sceneKey)) {
       if (mounted) {
         setState(() {
           _isSampleLoading = false;
@@ -414,10 +425,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
     if (!mounted || seq != _renderRequestSeq) return;
     if (baseRgb != null) {
       final rendered =
-          await PictureControlPreviewRenderer.renderPreviewJpgAsync(
+          await PictureControlPreviewRenderer.renderComparisonPngAsync(
             baseRgb,
             active.recipe,
-            quality: 84,
           );
       if (!mounted || seq != _renderRequestSeq) return;
       _putLru(_renderedPreviewCache, renderKey, rendered, _maxRenderedPreviews);
@@ -1279,8 +1289,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
     final sceneKey = _customSamplePath != null && _customSamplePath!.isNotEmpty
         ? 'file:$_customSamplePath'
         : 'cloud:$_selectedSceneId';
-    final origBytes = _originalSceneJpgCache[sceneKey];
-    final renderedBytes = active != null
+    final basePng = _decodedSceneCache[sceneKey]?.originalPng;
+    final origBytes = basePng ?? _sourceSceneCache[sceneKey];
+    final renderedBytes = active != null && basePng != null
         ? _renderedPreviewCache[_activeRenderKey(active)]
         : null;
 
@@ -1294,7 +1305,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
           )
         : (_customSamplePath != null && _customSamplePath!.isNotEmpty
               ? Image.file(
@@ -1302,6 +1313,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
+                  filterQuality: FilterQuality.medium,
                 )
               : Container(color: zc.surfaceHigh));
 
@@ -1312,7 +1324,7 @@ class PictureControlScreenState extends State<PictureControlScreen>
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
       );
     } else if (active != null) {
       final matrix = PictureControlPreviewRenderer.buildQuickColorMatrix(
@@ -1622,9 +1634,9 @@ class PictureControlScreenState extends State<PictureControlScreen>
                       );
                       if (cachedRaw != null &&
                           cachedRaw.isNotEmpty &&
-                          !_originalSceneJpgCache.containsKey(sceneKey)) {
+                          !_sourceSceneCache.containsKey(sceneKey)) {
                         _putLru(
-                          _originalSceneJpgCache,
+                          _sourceSceneCache,
                           sceneKey,
                           cachedRaw,
                           _maxDecodedScenes,

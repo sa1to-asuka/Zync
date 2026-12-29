@@ -2199,10 +2199,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReplayOnboardingTitle => '欢迎引导';
 
   @override
-  String get settingsReplayOnboardingSub => '重新查看首次启动的语言、外观与连接引导';
+  String get settingsReplayOnboardingSub => '重新查看语言、外观、设备布局与连接引导';
 
   @override
   String get settingsAppearanceModeSection => '外观模式';
+
+  @override
+  String get deviceLayoutTitle => '设备布局';
+
+  @override
+  String get deviceLayoutSystem => '跟随系统';
+
+  @override
+  String get deviceLayoutSystemSub => '根据设备屏幕与当前窗口宽度自适应';
+
+  @override
+  String get deviceLayoutPhone => '手机模式';
+
+  @override
+  String get deviceLayoutPhoneSub => '固定手机布局与竖屏方向';
+
+  @override
+  String get deviceLayoutTablet => '平板模式';
+
+  @override
+  String get deviceLayoutTabletSub => '固定平板布局与横屏方向';
+
+  @override
+  String get deviceLayoutOnboardingSub => '固定使用手机或平板布局，也可以跟随设备自动适配';
 
   @override
   String get settingsColorPreviewSection => '颜色预览';

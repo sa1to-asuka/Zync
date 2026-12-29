@@ -109,6 +109,7 @@ Future<T?> showZDialog<T>({
 /// 标准暗房风对话框组件。
 class ZDialog extends StatelessWidget {
   final String title;
+  final IconData? icon;
   final String? message;
   final Widget? content;
   final List<Widget>? actions;
@@ -121,6 +122,7 @@ class ZDialog extends StatelessWidget {
   const ZDialog({
     super.key,
     required this.title,
+    this.icon,
     this.message,
     this.content,
     this.actions,
@@ -153,7 +155,15 @@ class ZDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: zt.headline),
+              Row(
+                children: [
+                  if (icon case final icon?) ...[
+                    Icon(icon, color: context.zc.accent, size: 22),
+                    const SizedBox(width: ZSpace.sm),
+                  ],
+                  Expanded(child: Text(title, style: zt.headline)),
+                ],
+              ),
               if (message != null) ...[
                 const SizedBox(height: ZSpace.sm),
                 Text(message!, style: zt.bodySmall),
@@ -162,7 +172,10 @@ class ZDialog extends StatelessWidget {
                 const SizedBox(height: ZSpace.md),
                 Flexible(child: content!),
               ],
-              const SizedBox(height: ZSpace.xl),
+              if (actions != null ||
+                  cancelLabel != null ||
+                  confirmLabel != null)
+                const SizedBox(height: ZSpace.xl),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 children:
@@ -295,6 +308,7 @@ class ZEmptyState extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? action;
+  final bool glass;
 
   const ZEmptyState({
     super.key,
@@ -302,6 +316,7 @@ class ZEmptyState extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.action,
+    this.glass = false,
   });
 
   @override
@@ -309,41 +324,43 @@ class ZEmptyState extends StatelessWidget {
     final zc = context.zc;
     final zt = context.zt;
 
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 64,
+          height: 64,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: zc.surfaceHigh,
+            borderRadius: ZRadius.brXl,
+            border: Border.all(color: zc.outline, width: 0.8),
+          ),
+          child: Icon(icon, size: 28, color: zc.textSecondary),
+        ),
+        const SizedBox(height: ZSpace.lg),
+        Text(title, textAlign: TextAlign.center, style: zt.headline),
+        if (subtitle != null && subtitle!.isNotEmpty) ...[
+          const SizedBox(height: ZSpace.sm),
+          Text(subtitle!, textAlign: TextAlign.center, style: zt.bodySmall),
+        ],
+        if (action != null) ...[const SizedBox(height: ZSpace.xl), action!],
+      ],
+    );
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(ZSpace.xxl),
+        padding: EdgeInsets.all(glass ? ZSpace.lg : ZSpace.xxl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: zc.surfaceHigh,
-                  borderRadius: ZRadius.brXl,
-                  border: Border.all(color: zc.outline, width: 0.8),
-                ),
-                child: Icon(icon, size: 28, color: zc.textSecondary),
-              ),
-              const SizedBox(height: ZSpace.lg),
-              Text(title, textAlign: TextAlign.center, style: zt.headline),
-              if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: ZSpace.sm),
-                Text(
-                  subtitle!,
-                  textAlign: TextAlign.center,
-                  style: zt.bodySmall,
-                ),
-              ],
-              if (action != null) ...[
-                const SizedBox(height: ZSpace.xl),
-                action!,
-              ],
-            ],
-          ),
+          child: glass
+              ? SingleChildScrollView(
+                  child: ZGlass(
+                    radius: ZRadius.xl,
+                    padding: const EdgeInsets.all(ZSpace.xl),
+                    child: content,
+                  ),
+                )
+              : content,
         ),
       ),
     );

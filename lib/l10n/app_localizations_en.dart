@@ -2288,10 +2288,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReplayOnboardingSub =>
-      'Re-open the 3-step setup guide for language, appearance, and connection';
+      'Re-open the setup guide for language, appearance, device layout, and connection';
 
   @override
   String get settingsAppearanceModeSection => 'Appearance Mode';
+
+  @override
+  String get deviceLayoutTitle => 'Device layout';
+
+  @override
+  String get deviceLayoutSystem => 'Follow system';
+
+  @override
+  String get deviceLayoutSystemSub =>
+      'Adapt to the device display and current window size';
+
+  @override
+  String get deviceLayoutPhone => 'Phone';
+
+  @override
+  String get deviceLayoutPhoneSub =>
+      'Keep the phone layout and portrait orientation';
+
+  @override
+  String get deviceLayoutTablet => 'Tablet';
+
+  @override
+  String get deviceLayoutTabletSub =>
+      'Keep the tablet layout and landscape orientation';
+
+  @override
+  String get deviceLayoutOnboardingSub =>
+      'Choose a fixed phone or tablet layout, or follow the device automatically';
 
   @override
   String get settingsColorPreviewSection => 'Palette Preview';

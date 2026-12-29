@@ -18,8 +18,10 @@ Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon
 
 Zync 4.0.0 refreshes the phone and tablet interfaces with a shared glass-inspired darkroom design, updated editor and viewer controls, and a persistent appearance setting for the glass effect.
 
+Zync 4.0.1 adds a persistent device layout choice, keeps photo viewing in portrait on phones, and updates the Shoot & Transfer switch colors. It also improves Bluetooth GPS delivery, shows EXIF coordinates in photo details, and refreshes the camera gallery incrementally.
+
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `4.0.0+33`
+- Version: `4.0.1+34`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -252,20 +254,20 @@ If Android refuses to install:
 Zync checks releases at <https://github.com/sa1to-asuka/Zync/releases>. Publish the APKs and matching `.sha256` checksum file:
 
 ```text
-Zync-release-4.0.0.apk
-Zync-release-4.0.0-arm64-v8a.apk
-Zync-release-4.0.0-armeabi-v7a.apk
-Zync-release-4.0.0.apk.sha256
-Zync-release-4.0.0-arm64-v8a.apk.sha256
-Zync-release-4.0.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.1.apk
+Zync-release-4.0.1-arm64-v8a.apk
+Zync-release-4.0.1-armeabi-v7a.apk
+Zync-release-4.0.1.apk.sha256
+Zync-release-4.0.1-arm64-v8a.apk.sha256
+Zync-release-4.0.1-armeabi-v7a.apk.sha256
 ```
 
 Each checksum file uses the matching APK filename:
 
 ```text
-<sha256>  Zync-release-4.0.0.apk
-<sha256>  Zync-release-4.0.0-arm64-v8a.apk
-<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.1.apk
+<sha256>  Zync-release-4.0.1-arm64-v8a.apk
+<sha256>  Zync-release-4.0.1-armeabi-v7a.apk
 ```
 
 The in-app updater verifies the checksum before installation and refuses to install a mismatched file.

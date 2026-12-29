@@ -2216,10 +2216,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsReplayOnboardingTitle => 'ウェルカムガイド';
 
   @override
-  String get settingsReplayOnboardingSub => '初回起動時の言語・外観・接続ガイドをもう一度表示します';
+  String get settingsReplayOnboardingSub => '言語・外観・デバイスレイアウト・接続のガイドをもう一度表示します';
 
   @override
   String get settingsAppearanceModeSection => '外観モード';
+
+  @override
+  String get deviceLayoutTitle => 'デバイスレイアウト';
+
+  @override
+  String get deviceLayoutSystem => 'システムに従う';
+
+  @override
+  String get deviceLayoutSystemSub => '端末の画面と現在のウィンドウ幅に合わせて調整';
+
+  @override
+  String get deviceLayoutPhone => 'スマートフォンモード';
+
+  @override
+  String get deviceLayoutPhoneSub => 'スマートフォンのレイアウトと縦向きを固定';
+
+  @override
+  String get deviceLayoutTablet => 'タブレットモード';
+
+  @override
+  String get deviceLayoutTabletSub => 'タブレットのレイアウトと横向きを固定';
+
+  @override
+  String get deviceLayoutOnboardingSub =>
+      'スマートフォンまたはタブレットのレイアウトを固定するか、端末に合わせて自動調整';
 
   @override
   String get settingsColorPreviewSection => 'パレットプレビュー';

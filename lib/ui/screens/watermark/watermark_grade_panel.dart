@@ -1498,13 +1498,13 @@ extension _WatermarkScreenGradePanel on WatermarkScreenState {
     final overwriteTarget = current.isEmpty ? null : current.first;
     var overwrite = false;
 
-    await showDialog<void>(
+    await showZDialog<void>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
-            return AlertDialog(
-              title: Text(l.presetSaveDialogTitle),
+            return ZDialog(
+              title: l.presetSaveDialogTitle,
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1680,10 +1680,10 @@ extension _WatermarkScreenGradePanel on WatermarkScreenState {
   Future<void> _showRenamePresetDialog(ColorGradePreset preset) async {
     final l = context.l10n;
     final controller = TextEditingController(text: preset.name);
-    final name = await showDialog<String>(
+    final name = await showZDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l.wmPresetRenameTitle),
+      builder: (dialogContext) => ZDialog(
+        title: l.wmPresetRenameTitle,
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -1714,10 +1714,10 @@ extension _WatermarkScreenGradePanel on WatermarkScreenState {
 
   Future<void> _confirmDeletePreset(ColorGradePreset preset) async {
     final l = context.l10n;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showZDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l.wmPresetDeleteTitle),
+      builder: (dialogContext) => ZDialog(
+        title: l.wmPresetDeleteTitle,
         content: Text(l.wmPresetDeleteConfirm(preset.name)),
         actions: [
           TextButton(

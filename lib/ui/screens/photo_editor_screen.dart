@@ -334,7 +334,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                           )
                         : _buildPreviewArea();
                     // 宽屏：预览在左，操作面板收进右侧固定宽度侧栏。
-                    if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+                    if (context.zb.isTwoPane &&
+                        constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
                       final panelWidth = adaptiveSidePanelWidth(
                         constraints.maxWidth,
                       );

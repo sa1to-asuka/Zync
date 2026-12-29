@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
+import '../../core/settings/settings_scope.dart';
 
 /// Zync 2.0 专业暗房风（Pro Darkroom）全局间距 Token。
 abstract final class ZSpace {
@@ -115,8 +116,27 @@ enum ZBreakpoint {
     return ZBreakpoint.compact;
   }
 
-  static ZBreakpoint of(BuildContext context) =>
-      ofWidth(MediaQuery.sizeOf(context).width);
+  static ZBreakpoint of(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final mode = (SettingsScope.maybeOf(context) ?? AppSettings.instance)
+        .deviceLayoutMode;
+    if (mode == DeviceLayoutMode.phone) return ZBreakpoint.compact;
+    // In system mode, classify by the physical shortest side first so a
+    // phone rotated to landscape does not suddenly acquire tablet navigation.
+    // FlutterView.display is independent of letterboxed app-window dimensions.
+    if (mode == DeviceLayoutMode.system && isPhoneDisplay(context)) {
+      return ZBreakpoint.compact;
+    }
+    // Even a tablet uses the compact layout in a narrow split-screen window.
+    return ofWidth(size.width);
+  }
+
+  /// Identifies the physical display class independently of the current
+  /// window or letterboxed MediaQuery dimensions.
+  static bool isPhoneDisplay(BuildContext context) {
+    final display = View.of(context).display;
+    return display.size.shortestSide / display.devicePixelRatio < 600;
+  }
 
   bool get isCompact => this == ZBreakpoint.compact;
   bool get isWide => this != ZBreakpoint.compact;

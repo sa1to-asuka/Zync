@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zync/protocol/camera_native_bridge.dart';
 import 'package:zync/protocol/nikon_ble_lss.dart';
 
 /// BLE LSS 载荷解析的离线测试。
 ///
 /// BLE 入口默认隐藏；这些测试只验证纯数据编解码，不需要相机或厂商二进制。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('解析 ConnectionConfiguration (0x2004) 的 SSID / 密码 / 加密方式', () {
     final raw = List<int>.filled(98, 0);
     raw[0] = 1; // hasWifi
@@ -91,6 +95,34 @@ void main() {
     expect(String.fromCharCodes(payload.sublist(25, 31)), equals('WGS-84'));
     // 10 zero padding bytes
     expect(payload.sublist(31, 41).every((b) => b == 0), isTrue);
+  });
+
+  test('BLE GPS 通道使用原生约定的 geoPayload 参数名并转发时间载荷', () async {
+    const channel = MethodChannel('com.zync.app/native_camera');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Map<dynamic, dynamic>? received;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'sendBleLocationPayload') return null;
+      received = Map<dynamic, dynamic>.from(call.arguments as Map);
+      return {'success': true};
+    });
+
+    final geoPayload = Uint8List(41);
+    final timePayload = Uint8List(7);
+    try {
+      expect(
+        await CameraNativeBridge.sendBleLocationPayload(
+          geoPayload,
+          timePayload: timePayload,
+        ),
+        isTrue,
+      );
+      expect(received?['geoPayload'], equals(geoPayload));
+      expect(received?['timePayload'], equals(timePayload));
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+    }
   });
 
   test('经纬度十进制与度分秒解析与格式化', () {

@@ -38,7 +38,8 @@ class TransferCenterScreen extends StatelessWidget {
                       _buildSummary(context),
                     ];
                     final sections = _buildSections(context);
-                    if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+                    if (context.zb.isTwoPane &&
+                        constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

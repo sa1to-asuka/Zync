@@ -76,6 +76,41 @@ class _DatedDriver extends FakeDriver {
   Future<CameraStorageInfo?> getStorageInfo(int storageId) async => storageInfo;
 }
 
+class _IncrementalGalleryDriver extends _DatedDriver {
+  _IncrementalGalleryDriver({required super.items});
+
+  final StreamController<CameraFileItem> captured =
+      StreamController<CameraFileItem>.broadcast();
+  int handleListCalls = 0;
+  final objectInfoCalls = <int>[];
+
+  @override
+  Stream<CameraFileItem> get onPhotoCaptured => captured.stream;
+
+  @override
+  Future<List<int>> listObjectHandles([int? storageId]) async {
+    handleListCalls++;
+    return items.reversed.map((item) => item.handle).toList();
+  }
+
+  @override
+  Future<CameraFileItem?> getObjectInfo(int handle) async {
+    objectInfoCalls.add(handle);
+    return super.getObjectInfo(handle);
+  }
+
+  Future<void> dispose() => captured.close();
+}
+
+CameraFileItem _galleryJpeg(int handle) => CameraFileItem(
+  handle: handle,
+  storageId: 1,
+  format: 0x3801,
+  size: 1024,
+  fileName: 'DSC_${handle.toString().padLeft(4, '0')}.JPG',
+  captureDate: '20261228T120000',
+);
+
 // Two noncontiguous blocks, like a Z 30 NEF with its EXIF IFD after the preview.
 Uint8List _cameraHeader({Endian order = Endian.little}) {
   final data = ByteData(40960);
@@ -151,6 +186,12 @@ class _QueueProbe extends DownloadManager {
   _QueueProbe(CameraDriver driver) : super(driver: driver);
   int added = 0;
   @override
+  void enqueue(CameraFileItem file) {
+    added++;
+    notifyListeners();
+  }
+
+  @override
   int enqueueAll(List<CameraFileItem> files) {
     added = files.length;
     notifyListeners();
@@ -161,9 +202,14 @@ class _QueueProbe extends DownloadManager {
   int get totalCount => added;
   @override
   int get pendingCount => added;
+
+  void completeCurrentTransfer() => notifyListeners();
 }
 
-Future<void> _openGallery(WidgetTester tester, _MetadataCamera driver) async {
+Future<_QueueProbe> _openGallery(
+  WidgetTester tester,
+  _DatedDriver driver,
+) async {
   tester.view.physicalSize = const Size(400, 860);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -176,6 +222,9 @@ Future<void> _openGallery(WidgetTester tester, _MetadataCamera driver) async {
     shoot.dispose();
     downloads.dispose();
   });
+  if (driver is _IncrementalGalleryDriver) {
+    addTearDown(driver.dispose);
+  }
   await tester.pumpWidget(
     MaterialApp(
       theme: ZyncTheme.lightTheme,
@@ -187,6 +236,7 @@ Future<void> _openGallery(WidgetTester tester, _MetadataCamera driver) async {
     ),
   );
   await _flushTimers(tester);
+  return downloads;
 }
 
 Future<void> _flushTimers(WidgetTester tester) async {
@@ -228,6 +278,62 @@ void main() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     } catch (_) {}
   });
+
+  testWidgets(
+    'camera refresh fetches only new handles and removes stale cached handles',
+    (tester) async {
+      final driver = _IncrementalGalleryDriver(
+        items: <CameraFileItem>[_galleryJpeg(301), _galleryJpeg(302)],
+      );
+      await _openGallery(tester, driver);
+      expect(driver.handleListCalls, 1);
+      expect(driver.objectInfoCalls.toSet(), <int>{301, 302});
+      expect(find.byKey(const ValueKey<String>('DSC_0301')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('DSC_0302')), findsOneWidget);
+
+      driver.objectInfoCalls.clear();
+      driver.items.removeWhere((item) => item.handle == 301);
+      driver.items.add(_galleryJpeg(303));
+      tester
+          .state<GalleryScreenState>(find.byType(GalleryScreen))
+          .reloadFiles();
+      await _flushTimers(tester);
+
+      expect(driver.handleListCalls, 2);
+      expect(driver.objectInfoCalls, <int>[303]);
+      expect(find.byKey(const ValueKey<String>('DSC_0301')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('DSC_0302')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('DSC_0303')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'captured media updates camera gallery without re-enumerating handles',
+    (tester) async {
+      AppSettings.instance.setShootAndTransferEnabled(true);
+      final driver = _IncrementalGalleryDriver(
+        items: <CameraFileItem>[_galleryJpeg(401)],
+      );
+      final downloads = await _openGallery(tester, driver);
+      final initialInfoCalls = driver.objectInfoCalls.length;
+      expect(driver.handleListCalls, 1);
+
+      final captured = _galleryJpeg(402);
+      driver.items.add(captured);
+      driver.captured.add(captured);
+      await _flushTimers(tester);
+
+      expect(driver.handleListCalls, 1);
+      expect(driver.objectInfoCalls.length, initialInfoCalls);
+      expect(find.byKey(const ValueKey<String>('DSC_0402')), findsOneWidget);
+      expect(downloads.added, 1);
+      downloads.completeCurrentTransfer();
+      await tester.pump();
+      // Transfer progress notifications must not trigger a rescan.
+      expect(find.byType(GalleryScreen), findsOneWidget);
+      expect(driver.handleListCalls, 1);
+    },
+  );
 
   test('JPEG APP1 and TIFF read EXIF pointers, keep seconds, and reject corrupt offsets', () async {
     for (final order in [Endian.little, Endian.big]) {
@@ -292,9 +398,59 @@ void main() {
     }
   });
 
+  test(
+    'camera and exported photo metadata parser reads GPS IFD coordinates',
+    () async {
+      final bytes = ByteData(256);
+      void short(int offset, int value) =>
+          bytes.setUint16(offset, value, Endian.little);
+      void long(int offset, int value) =>
+          bytes.setUint32(offset, value, Endian.little);
+      void field(int offset, int tag, int type, int count, int value) {
+        short(offset, tag);
+        short(offset + 2, type);
+        long(offset + 4, count);
+        long(offset + 8, value);
+      }
+
+      short(0, 0x4949);
+      short(2, 42);
+      long(4, 8);
+      short(8, 2);
+      field(10, 0x010f, 2, 6, 200);
+      field(22, 0x8825, 4, 1, 44);
+      short(44, 4);
+      field(46, 0x0001, 2, 2, 0x004e);
+      field(58, 0x0002, 5, 3, 128);
+      field(70, 0x0003, 2, 2, 0x0045);
+      field(82, 0x0004, 5, 3, 152);
+      long(128, 31);
+      long(132, 1);
+      long(136, 12);
+      long(140, 1);
+      long(144, 0);
+      long(148, 1);
+      long(152, 121);
+      long(156, 1);
+      long(160, 28);
+      long(164, 1);
+      long(168, 0);
+      long(172, 1);
+      bytes.buffer.asUint8List().setRange(200, 206, 'Nikon\u0000'.codeUnits);
+
+      final metadata = (await CameraExif.fromBytes(bytes.buffer.asUint8List()))
+          ?.metadata;
+      expect(metadata?.latitude, closeTo(31.2, 0.000001));
+      expect(metadata?.longitude, closeTo(121.466667, 0.000001));
+      expect(metadata?.hasGps, isTrue);
+    },
+  );
+
   testWidgets('相机旧缓存中的未知日期由分段 EXIF 补回并按日重排，下载标识保持原值', (tester) async {
     final driver = _MetadataCamera();
-    final cache = File(directory.path + '/gallery_cache/camera_list_all.json');
+    final cache = File(
+      '${directory.path}/gallery_cache/camera_list_FAKE_${identityHashCode(driver)}_all.json',
+    );
     cache.parent.createSync();
     cache.writeAsStringSync(jsonEncode(driver.items));
     await _openGallery(tester, driver);
@@ -345,7 +501,7 @@ void main() {
     await _openGallery(tester, _MetadataCamera());
     await tester.longPress(find.byKey(const ValueKey('DSC_0669')));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(ZButton, '同步到手机'));
+    await tester.tap(find.byTooltip('同步到手机'));
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -639,6 +795,18 @@ void main() {
       tester,
       _MetadataCamera()..state = CameraConnectionState.disconnected,
     );
+    await tester.tap(find.text('相机卡'));
+    await tester.pumpAndSettle();
+    final notice = find.byType(ZDialog);
+    expect(notice, findsOneWidget);
+    expect(
+      find.descendant(of: notice, matching: find.byType(ZGlass)),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: notice, matching: find.byType(ZButton)),
+    );
+    await tester.pumpAndSettle();
     expect(copies, 0);
     expect(find.textContaining('12月27日'), findsNothing);
     expect(
@@ -646,6 +814,11 @@ void main() {
       lessThan(tester.getTopLeft(find.textContaining('12月13日')).dy),
     );
     final card = find.byKey(const ValueKey('exported_DSC_0668.JPG'));
+    final heart = find.descendant(
+      of: card,
+      matching: find.byIcon(Icons.favorite_rounded),
+    );
+    expect(heart, findsNothing);
     await tester.tap(card);
     await _flushTimers(tester);
     expect(find.byType(FullScreenLocalImageViewer), findsOneWidget);
@@ -657,9 +830,19 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded).hitTestable());
+    await tester.pump();
     await tester.tap(find.byIcon(ZIcons.back).hitTestable());
     await _flushTimers(tester);
     expect(card, findsOneWidget);
+    expect(heart, findsOneWidget);
+    final icon = tester.getCenter(heart);
+    final thumbnail = tester.getRect(card);
+    expect(icon.dx, greaterThan(thumbnail.center.dx));
+    expect(icon.dy, greaterThan(thumbnail.center.dy));
+    AppSettings.instance.setGalleryPhotoFavorite(uri, false);
+    await tester.pump();
+    expect(heart, findsNothing);
     expect(find.byIcon(Icons.broken_image), findsNothing);
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     expect(

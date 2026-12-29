@@ -66,6 +66,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
   final _metaRevision = ValueNotifier<int>(0);
   Timer? _metaTimer;
   final _metadataReads = <String>{};
+  final _gpsMetadataReads = <String>{};
 
   @override
   void initState() {
@@ -163,9 +164,13 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
     if (exif != null) {
       widget.onExif?.call(item, exif);
       _mergeMeta(key, exif.metadata);
+      _gpsMetadataReads.add(key);
     }
     if (!_completeMeta(key)) {
-      _mergeMeta(key, await ExifHelper.parseBytes(bytes));
+      _mergeMeta(
+        key,
+        await ExifHelper.parseBytes(bytes, useSessionGpsFallback: false),
+      );
     }
   }
 
@@ -183,6 +188,9 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
       aperture: fill(old.aperture, data.aperture),
       shutterSpeed: fill(old.shutterSpeed, data.shutterSpeed),
       focalLength: fill(old.focalLength, data.focalLength),
+      latitude: data.latitude,
+      longitude: data.longitude,
+      altitude: data.altitude,
     );
     if (_currentCacheKey == key) {
       setState(() {});
@@ -214,17 +222,22 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
         _mergeMeta(key, restored.metadata);
         return;
       }
-      if (_completeMeta(key)) return;
+      if (_completeMeta(key) && _gpsMetadataReads.contains(key)) return;
       for (final item in [
         group.jpegItem,
         group.rawItem,
       ].whereType<CameraFileItem>()) {
-        if (!active() || _completeMeta(key)) break;
+        if (!active() ||
+            (_completeMeta(key) && _parsedMetas[key]?.hasGps == true)) {
+          break;
+        }
         final exif = await _readCameraExif(widget.driver, item, active);
-        if (!active() || exif == null) continue;
+        if (!active()) continue;
+        if (exif == null) continue;
         widget.onExif?.call(item, exif);
         _mergeMeta(key, exif.metadata);
       }
+      if (active()) _gpsMetadataReads.add(key);
     } finally {
       _metadataReads.remove(key);
     }
@@ -542,6 +555,10 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
                           l10n.galleryExifLens,
                           meta.lensModel.isNotEmpty ? meta.lensModel : '—',
                         ),
+                        if (meta.hasGps) ...[
+                          const SizedBox(height: 6),
+                          _buildExifMetaRow('GPS', meta.gpsSummary),
+                        ],
                         const SizedBox(height: 6),
                         _buildExifMetaRow(
                           l10n.collageFileSize,
@@ -671,7 +688,6 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
         pageLabel: '${_currentIndex + 1} / $totalCount',
         format: currentGroup.formatBadge,
         date: date,
-        onToggleLandscape: toggleLandscape,
         onInfo: () => _showExifDetailSheet(context, currentGroup),
         actions: [
           _ViewerAction(

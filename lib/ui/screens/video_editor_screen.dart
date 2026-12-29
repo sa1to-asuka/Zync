@@ -344,21 +344,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final l10n = context.l10n;
     _basePlayer?.pause();
     setState(() => _buildingGradedPreview = true);
-    showDialog<void>(
+    showZDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(
-          children: [
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 14),
-            Expanded(child: Text(l10n.videoGeneratingProxyToast)),
-          ],
-        ),
+      builder: (_) => ZDialog(
+        title: l10n.videoGeneratingProxyToast,
+        icon: Icons.movie_outlined,
+        content: const LinearProgressIndicator(),
       ),
     );
     final result = await VideoEditorBridge.renderPreview(

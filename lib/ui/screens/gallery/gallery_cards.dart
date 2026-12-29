@@ -728,337 +728,186 @@ extension _GalleryCards on GalleryScreenState {
   }
 
   Widget _buildFloatingActionDock() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final zc = context.zc;
-        final l10n = context.l10n;
-        final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
-        final selectedCount = _selectedBaseNames.length;
-        final totalSizeText = _getSelectedTotalSize();
-        final allSelected =
-            _groups.isNotEmpty && selectedCount == _groups.length;
-
-        final summary = Row(
-          children: [
-            if (_isSelectionMode)
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                icon: Icon(
-                  allSelected
-                      ? Icons.deselect_outlined
-                      : Icons.select_all_rounded,
-                  size: 18,
-                  color: zc.accent,
-                ),
-                tooltip: allSelected
-                    ? l10n.galleryActionDeselect
-                    : l10n.galleryActionSelectAll,
-                onPressed: _selectAll,
-              ),
-            Flexible(
-              child: Text(
-                l10n.gallerySelectionCameraSummary(
-                  selectedCount,
-                  totalSizeText,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: zc.textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            if (selectedCount > 0) ...[
-              const SizedBox(width: 4),
-              InkWell(
-                onTap: _handleDeleteSelected,
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: Center(
-                    child: Icon(
-                      Icons.delete_outline,
-                      size: 16,
-                      color: zc.danger,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        );
-
-        final collageButton = (selectedCount > 0 || _isSelectionMode)
-            ? OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: zc.accent,
-                  side: BorderSide(color: zc.accent.withAlpha(120), width: 0.8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                onPressed: selectedCount > 0 ? _handleCollageFromCamera : null,
-                icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 14),
-                label: Text(
-                  l10n.galleryCollageButton,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              )
-            : null;
-
-        final primaryButton = ZButton(
-          key: _transferOrigin,
-          label: l10n.gallerySyncToPhoneButton,
-          icon: ZIcons.download,
-          size: ZButtonSize.sm,
-          variant: ZButtonVariant.glassProminent,
-          onTap: selectedCount > 0
-              ? _handleExport
-              : () {
-                  if (!_isSelectionMode) {
-                    _refresh(() => _isSelectionMode = true);
-                  }
-                  showZToast(context, l10n.galleryLongPressSelectHint);
-                },
-        );
-
-        final closeButton = (_isSelectionMode || selectedCount > 0)
-            ? IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: zc.textSecondary,
-                ),
-                tooltip: l10n.commonCancel,
-                onPressed: () {
-                  _refresh(() {
-                    _isSelectionMode = false;
-                    _selectedBaseNames.clear();
-                  });
-                },
-              )
-            : null;
-
-        final card = ZGlassDock(
-          vertical: wide,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: wide
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: summary),
-                        if (closeButton != null) closeButton,
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (collageButton != null) ...[
-                      collageButton,
-                      const SizedBox(height: 6),
-                    ],
-                    primaryButton,
-                  ],
-                )
-              : ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: double.infinity),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      summary,
-                      if (collageButton != null) collageButton,
-                      primaryButton,
-                      if (closeButton != null) closeButton,
-                    ],
-                  ),
-                ),
-        );
-
-        if (!wide) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: card,
+    final l10n = context.l10n;
+    final count = _selectedBaseNames.length;
+    final allSelected = _groups.isNotEmpty && count == _groups.length;
+    final sync = !_isSelectionMode
+        ? ZButton(
+            key: _transferOrigin,
+            label: l10n.gallerySyncToPhoneButton,
+            icon: ZIcons.download,
+            size: ZButtonSize.sm,
+            variant: ZButtonVariant.glassProminent,
+            onTap: () {
+              _refresh(() => _isSelectionMode = true);
+              showZToast(
+                context,
+                l10n.galleryLongPressSelectHint,
+                bottomMargin: 72,
+              );
+            },
+          )
+        : _selectionAction(
+            key: _transferOrigin,
+            icon: ZIcons.download,
+            label: l10n.gallerySyncToPhoneButton,
+            onPressed: count > 0 ? _handleExport : null,
+            primary: true,
           );
-        }
-        return Align(
-          alignment: Alignment.bottomRight,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SizedBox(width: 260, child: card),
+
+    return _buildSelectionDock(
+      summary: l10n.gallerySelectionCameraSummary(
+        count,
+        _getSelectedTotalSize(),
+      ),
+      selectAll: _isSelectionMode ? _selectAll : null,
+      allSelected: allSelected,
+      actions: [
+        sync,
+        if (_isSelectionMode) ...[
+          _selectionAction(
+            icon: Icons.auto_awesome_mosaic_outlined,
+            label: l10n.galleryCollageButton,
+            onPressed: count > 0 ? _handleCollageFromCamera : null,
           ),
-        );
-      },
+          _selectionAction(
+            icon: Icons.delete_outline_rounded,
+            label: l10n.commonDelete,
+            color: context.zc.danger,
+            onPressed: count > 0 ? _handleDeleteSelected : null,
+          ),
+          _selectionAction(
+            icon: Icons.close_rounded,
+            label: l10n.commonCancel,
+            onPressed: clearSelection,
+          ),
+        ],
+      ],
     );
   }
 
-  /// 本地「已导出」多选操作岛：已选数量/大小 + 删除 + 拼图。
   Widget _buildLocalActionDock() {
+    final l10n = context.l10n;
+    final count = _selectedLocalFileNames.length;
+    final totalBytes = _orderedSelectedLocalItems().fold<int>(
+      0,
+      (sum, item) => sum + item.size,
+    );
+    final sizeText = switch (totalBytes) {
+      <= 0 => l10n.commonUnknownSize,
+      >= 1073741824 => '${(totalBytes / 1073741824).toStringAsFixed(1)} GB',
+      >= 1048576 => '${(totalBytes / 1048576).toStringAsFixed(1)} MB',
+      _ => '${(totalBytes / 1024).toStringAsFixed(0)} KB',
+    };
+
+    return _buildSelectionDock(
+      summary: l10n.gallerySelectionLocalSummary(count, sizeText),
+      selectAll: _selectAllLocal,
+      allSelected: count > 0 && count == _historyManager.items.length,
+      actions: [
+        _selectionAction(
+          icon: Icons.auto_awesome_mosaic_outlined,
+          label: l10n.galleryCollageButton,
+          onPressed: count > 0 ? _handleCollageFromLocal : null,
+          primary: true,
+        ),
+        _selectionAction(
+          icon: Icons.delete_outline_rounded,
+          label: l10n.commonDelete,
+          color: context.zc.danger,
+          onPressed: count > 0 ? _handleLocalDeleteSelected : null,
+        ),
+        _selectionAction(
+          icon: Icons.close_rounded,
+          label: l10n.commonCancel,
+          onPressed: clearSelection,
+        ),
+      ],
+    );
+  }
+
+  Widget _selectionAction({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+    Color? color,
+    bool primary = false,
+  }) {
+    final zc = context.zc;
+    final foreground = color ?? (primary ? zc.onAccent : zc.textPrimary);
+    return IconButton(
+      key: key,
+      tooltip: label,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 19),
+      style: IconButton.styleFrom(
+        foregroundColor: foreground,
+        backgroundColor: primary ? zc.accent : null,
+        disabledBackgroundColor: primary ? zc.accent.withAlpha(26) : null,
+        fixedSize: const Size.square(44),
+        minimumSize: const Size.square(44),
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+
+  Widget _buildSelectionDock({
+    required String summary,
+    required List<Widget> actions,
+    VoidCallback? selectAll,
+    bool allSelected = false,
+  }) {
+    final zc = context.zc;
+    final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final zc = context.zc;
-        final l10n = context.l10n;
         final wide = constraints.maxWidth >= kAdaptiveRailBreakpoint;
-        final count = _selectedLocalFileNames.length;
-        final allLocalCount = _historyManager.items.length;
-        final allSelected = allLocalCount > 0 && count == allLocalCount;
-        final totalBytes = _orderedSelectedLocalItems().fold<int>(
-          0,
-          (sum, e) => sum + e.size,
-        );
-        final String sizeText;
-        if (totalBytes <= 0) {
-          sizeText = l10n.commonUnknownSize;
-        } else if (totalBytes >= 1024 * 1024 * 1024) {
-          sizeText =
-              '${(totalBytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-        } else if (totalBytes >= 1024 * 1024) {
-          sizeText = '${(totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-        } else {
-          sizeText = '${(totalBytes / 1024).toStringAsFixed(0)} KB';
-        }
-
-        final summary = Row(
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon: Icon(
-                allSelected
-                    ? Icons.deselect_outlined
-                    : Icons.select_all_rounded,
-                size: 18,
-                color: zc.accent,
-              ),
-              tooltip: allSelected
-                  ? l10n.galleryActionDeselect
-                  : l10n.galleryActionSelectAll,
-              onPressed: _selectAllLocal,
-            ),
-            Flexible(
-              child: Text(
-                l10n.gallerySelectionLocalSummary(count, sizeText),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: zc.textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            if (count > 0) ...[
-              const SizedBox(width: 4),
-              InkWell(
-                onTap: _handleLocalDeleteSelected,
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: Center(
-                    child: Icon(
-                      Icons.delete_outline,
-                      size: 16,
-                      color: zc.danger,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        );
-
-        final primaryButton = ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: zc.accent,
-            foregroundColor: zc.onAccent,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-          ),
-          onPressed: count > 0 ? _handleCollageFromLocal : null,
-          child: Text(
-            l10n.galleryCollageButton,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-          ),
-        );
-
-        final closeButton = IconButton(
-          visualDensity: VisualDensity.compact,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          icon: Icon(Icons.close_rounded, size: 18, color: zc.textSecondary),
-          tooltip: l10n.commonCancel,
-          onPressed: () {
-            _refresh(() {
-              _isLocalSelectionMode = false;
-              _selectedLocalFileNames.clear();
-            });
-          },
-        );
-
-        final card = ZGlassDock(
-          vertical: wide,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: wide
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: summary),
-                        closeButton,
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    primaryButton,
-                  ],
-                )
-              : ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: double.infinity),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [summary, primaryButton, closeButton],
-                  ),
-                ),
-        );
-
-        if (!wide) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: card,
-          );
-        }
         return Align(
-          alignment: Alignment.bottomRight,
+          alignment: wide ? Alignment.bottomRight : Alignment.bottomCenter,
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SizedBox(width: 260, child: card),
+            padding: EdgeInsets.fromLTRB(12, 0, wide ? 20 : 12, 12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 440 : 400),
+              child: ZGlass.floating(
+                key: const ValueKey('gallery_selection_glass'),
+                padding: const EdgeInsets.all(5),
+                child: Row(
+                  children: [
+                    if (selectAll != null)
+                      _selectionAction(
+                        icon: allSelected
+                            ? Icons.deselect_outlined
+                            : Icons.select_all_rounded,
+                        label: allSelected
+                            ? l10n.galleryActionDeselect
+                            : l10n.galleryActionSelectAll,
+                        onPressed: selectAll,
+                      )
+                    else
+                      const SizedBox(width: 10),
+                    Expanded(
+                      child: Tooltip(
+                        message: summary,
+                        child: Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.zt.caption.copyWith(
+                            color: zc.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    ...actions,
+                  ],
+                ),
+              ),
+            ),
           ),
         );
       },
@@ -1089,44 +938,15 @@ extension _GalleryCards on GalleryScreenState {
 
     final items = _historyManager.items;
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.photo_library_outlined,
-                size: 52,
-                color: zc.textTertiary,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                l10n.galleryEmptyExportedTitle,
-                style: TextStyle(
-                  color: zc.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.galleryEmptyExportedSubtitle,
-                style: TextStyle(
-                  color: zc.textTertiary,
-                  fontSize: 12,
-                  height: 1.5,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 18),
-              ZButton(
-                label: l10n.galleryRefreshPhoneAlbum,
-                icon: Icons.refresh,
-                onPressed: () => _historyManager.refresh(),
-              ),
-            ],
-          ),
+      return ZEmptyState(
+        icon: Icons.photo_library_outlined,
+        title: l10n.galleryEmptyExportedTitle,
+        subtitle: l10n.galleryEmptyExportedSubtitle,
+        glass: true,
+        action: ZButton(
+          label: l10n.galleryRefreshPhoneAlbum,
+          icon: Icons.refresh,
+          onTap: () => _historyManager.refresh(),
         ),
       );
     }
@@ -1328,6 +1148,39 @@ extension _GalleryCards on GalleryScreenState {
               ),
 
               if (isSelected) ColoredBox(color: zc.accent.withAlpha(48)),
+              if (!isPreview)
+                Positioned(
+                  right: isDense ? 2 : 4,
+                  bottom: isDense ? 2 : 4,
+                  child: ListenableBuilder(
+                    listenable: AppSettings.instance,
+                    builder: (context, _) {
+                      if (!AppSettings.instance.isGalleryPhotoFavorite(
+                        item.favoriteKey,
+                      )) {
+                        return const SizedBox.shrink();
+                      }
+                      return Semantics(
+                        label: l10n.galleryFavoritePhoto,
+                        selected: true,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ZSwatch.pureBlack.withAlpha(156),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(isDense ? 2 : 4),
+                            child: Icon(
+                              Icons.favorite_rounded,
+                              size: isDense ? 8 : 12,
+                              color: ZSwatch.pureWhite,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
 
               // 密集总览态（按月/按年）隐藏所有角标，画面纯净清爽
               if (!isDense) ...[

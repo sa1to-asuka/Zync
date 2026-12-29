@@ -1,5 +1,6 @@
 import 'package:exif/exif.dart';
 import 'package:flutter/services.dart';
+
 import '../../engine/editor/raw_processor_bridge.dart';
 import '../../protocol/nikon_ble_lss.dart';
 import 'capture_date.dart';
@@ -59,7 +60,9 @@ class PhotoMetadata {
   String get titleText {
     final make = cameraMake
         .replaceAll(
-            RegExp(r'NIKON CORPORATION|NIKON', caseSensitive: false), 'NIKON')
+          RegExp(r'NIKON CORPORATION|NIKON', caseSensitive: false),
+          'NIKON',
+        )
         .trim();
     var model = cameraModel.trim();
     if (make.isNotEmpty && model.isNotEmpty) {
@@ -130,8 +133,9 @@ class PhotoMetadata {
 class ExifHelper {
   ExifHelper._();
 
-  static const MethodChannel _nativeChannel =
-      MethodChannel('com.zync.app/native_camera');
+  static const MethodChannel _nativeChannel = MethodChannel(
+    'com.zync.app/native_camera',
+  );
 
   static PhotoMetadata fromCameraTags(Map<int, String> tags, String date) {
     final iso = tags[0x8827] ?? tags[0x8833];
@@ -140,22 +144,31 @@ class ExifHelper {
       cameraModel: tags[0x0110] ?? '',
       lensModel: tags[0xa434] ?? '',
       capturedDate: formatCaptureDate(date),
-      shutterSpeed: tags[0x829a] == null ? '' : _formatShutterSpeed(tags[0x829a]!),
+      shutterSpeed: tags[0x829a] == null
+          ? ''
+          : _formatShutterSpeed(tags[0x829a]!),
       aperture: tags[0x829d] == null ? '' : _formatAperture(tags[0x829d]!),
       iso: iso == null ? '' : 'ISO $iso',
-      focalLength: tags[0x920a] == null ? '' : _formatFocalLength(tags[0x920a]!),
+      focalLength: tags[0x920a] == null
+          ? ''
+          : _formatFocalLength(tags[0x920a]!),
     );
   }
 
   /// 从图像二进制字节中解析全套 EXIF 标签（含 GPS 经纬度与海拔）
-  static Future<PhotoMetadata> parseBytes(Uint8List imageBytes) async {
+  static Future<PhotoMetadata> parseBytes(
+    Uint8List imageBytes, {
+    bool useSessionGpsFallback = true,
+  }) async {
     try {
       final tags = await readExifFromBytes(imageBytes);
       if (tags.isEmpty) {
         return PhotoMetadata(
-          latitude: NikonBleLss.sessionLatitude,
-          longitude: NikonBleLss.sessionLongitude,
-          altitude: NikonBleLss.sessionAltitude,
+          latitude: useSessionGpsFallback ? NikonBleLss.sessionLatitude : null,
+          longitude: useSessionGpsFallback
+              ? NikonBleLss.sessionLongitude
+              : null,
+          altitude: useSessionGpsFallback ? NikonBleLss.sessionAltitude : null,
         );
       }
 
@@ -165,7 +178,9 @@ class ExifHelper {
 
       make = make
           .replaceAll(
-              RegExp(r'NIKON CORPORATION|NIKON', caseSensitive: false), 'Nikon')
+            RegExp(r'NIKON CORPORATION|NIKON', caseSensitive: false),
+            'Nikon',
+          )
           .trim();
       if (make.isNotEmpty) {
         model = model
@@ -176,30 +191,36 @@ class ExifHelper {
       }
 
       // 2. 提取镜头规格
-      final lens = tags['EXIF LensModel']?.printable ??
+      final lens =
+          tags['EXIF LensModel']?.printable ??
           tags['EXIF LensSpecification']?.printable ??
           '';
 
       // 3. 提取曝光三要素
       final rawShutter = tags['EXIF ExposureTime']?.printable ?? '';
-      final formattedShutter =
-          rawShutter.isNotEmpty ? _formatShutterSpeed(rawShutter) : '';
+      final formattedShutter = rawShutter.isNotEmpty
+          ? _formatShutterSpeed(rawShutter)
+          : '';
 
       final rawAperture = tags['EXIF FNumber']?.printable ?? '';
-      final formattedAperture =
-          rawAperture.isNotEmpty ? _formatAperture(rawAperture) : '';
+      final formattedAperture = rawAperture.isNotEmpty
+          ? _formatAperture(rawAperture)
+          : '';
 
-      final rawIso = tags['EXIF ISOSpeedRatings']?.printable ??
+      final rawIso =
+          tags['EXIF ISOSpeedRatings']?.printable ??
           tags['EXIF PhotographicSensitivity']?.printable ??
           '';
       final formattedIso = rawIso.isNotEmpty ? 'ISO $rawIso' : '';
 
       // 4. 焦距与拍摄时间
       final rawFocal = tags['EXIF FocalLength']?.printable ?? '';
-      final formattedFocal =
-          rawFocal.isNotEmpty ? _formatFocalLength(rawFocal) : '';
+      final formattedFocal = rawFocal.isNotEmpty
+          ? _formatFocalLength(rawFocal)
+          : '';
 
-      final date = tags['EXIF DateTimeOriginal']?.printable ??
+      final date =
+          tags['EXIF DateTimeOriginal']?.printable ??
           tags['EXIF DateTimeDigitized']?.printable ??
           tags['Image DateTime']?.printable ??
           '';
@@ -209,21 +230,24 @@ class ExifHelper {
           tags['Image Orientation']?.values.toList().firstOrNull as int? ?? 1;
 
       // 5. 提取 GPS 经纬度与海拔（若照片无 GPS，则回退使用连接页预设的会话经纬度）
-      final parsedLat = _parseGpsCoord(
+      final parsedLat =
+          _parseGpsCoord(
             tags['GPS GPSLatitude'],
             tags['GPS GPSLatitudeRef']?.printable,
           ) ??
-          NikonBleLss.sessionLatitude;
-      final parsedLon = _parseGpsCoord(
+          (useSessionGpsFallback ? NikonBleLss.sessionLatitude : null);
+      final parsedLon =
+          _parseGpsCoord(
             tags['GPS GPSLongitude'],
             tags['GPS GPSLongitudeRef']?.printable,
           ) ??
-          NikonBleLss.sessionLongitude;
-      final parsedAlt = _parseGpsAltitude(
+          (useSessionGpsFallback ? NikonBleLss.sessionLongitude : null);
+      final parsedAlt =
+          _parseGpsAltitude(
             tags['GPS GPSAltitude'],
             tags['GPS GPSAltitudeRef']?.printable,
           ) ??
-          NikonBleLss.sessionAltitude;
+          (useSessionGpsFallback ? NikonBleLss.sessionAltitude : null);
 
       return PhotoMetadata(
         cameraMake: make,
@@ -241,19 +265,20 @@ class ExifHelper {
       );
     } catch (_) {
       return PhotoMetadata(
-        latitude: NikonBleLss.sessionLatitude,
-        longitude: NikonBleLss.sessionLongitude,
-        altitude: NikonBleLss.sessionAltitude,
+        latitude: useSessionGpsFallback ? NikonBleLss.sessionLatitude : null,
+        longitude: useSessionGpsFallback ? NikonBleLss.sessionLongitude : null,
+        altitude: useSessionGpsFallback ? NikonBleLss.sessionAltitude : null,
       );
     }
   }
 
   /// 调用原生 LocationManager 获取当前手机定位
   static Future<({double latitude, double longitude, double altitude})?>
-      fetchPhoneLocation() async {
+  fetchPhoneLocation() async {
     try {
-      final res =
-          await _nativeChannel.invokeMethod<dynamic>('getCurrentLocation');
+      final res = await _nativeChannel.invokeMethod<dynamic>(
+        'getCurrentLocation',
+      );
       if (res is Map && res['success'] == true) {
         final lat = (res['latitude'] as num?)?.toDouble();
         final lon = (res['longitude'] as num?)?.toDouble();
@@ -268,10 +293,7 @@ class ExifHelper {
 
   /// LibRaw 探测到的拍摄参数优先于内嵌预览 JPEG 的 EXIF。
   /// RAW probe 不提供 GPS，因此经纬度继续沿用传入的预览/回退元数据。
-  static PhotoMetadata applyRawProbe(
-    PhotoMetadata base,
-    RawProbeResult probe,
-  ) {
+  static PhotoMetadata applyRawProbe(PhotoMetadata base, RawProbeResult probe) {
     if (!probe.supported) return base;
     final shutter = probe.shutter.trim();
     final shutterSeconds = double.tryParse(shutter) ?? 0;
@@ -282,10 +304,12 @@ class ExifHelper {
       cameraModel: probe.cameraModel.trim().isNotEmpty
           ? probe.cameraModel.trim()
           : null,
-      lensModel:
-          probe.lensModel.trim().isNotEmpty ? probe.lensModel.trim() : null,
-      shutterSpeed:
-          shutter.isNotEmpty && shutterSeconds > 0 ? _formatShutterSpeed(shutter) : null,
+      lensModel: probe.lensModel.trim().isNotEmpty
+          ? probe.lensModel.trim()
+          : null,
+      shutterSpeed: shutter.isNotEmpty && shutterSeconds > 0
+          ? _formatShutterSpeed(shutter)
+          : null,
       aperture: probe.aperture > 0
           ? _formatAperture(probe.aperture.toStringAsFixed(1))
           : null,

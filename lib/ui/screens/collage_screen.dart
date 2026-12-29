@@ -479,27 +479,11 @@ class _CollageScreenState extends State<CollageScreen> {
         style: TextStyle(color: zc.textSecondary, fontSize: 13),
       ),
     );
-    return showDialog<void>(
+    return showZDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: zc.surfaceHigh,
-        shape: const RoundedRectangleBorder(borderRadius: ZRadius.brLg),
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: zc.success, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                l10n.collageSaveSuccessTitle,
-                style: TextStyle(
-                  color: zc.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => ZDialog(
+        title: l10n.collageSaveSuccessTitle,
+        icon: Icons.check_circle_outline_rounded,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,12 +574,14 @@ class _CollageScreenState extends State<CollageScreen> {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint;
+          final wide =
+              context.zb.isTwoPane &&
+              constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint;
           final panel = _tab == 0
               ? _buildLayoutPanel(wide: wide)
               : _buildWatermarkPanel(wide: wide);
           // 宽屏：预览在左，操作面板收进右侧固定宽度侧栏。
-          if (constraints.maxWidth >= kAdaptiveTwoPaneBreakpoint) {
+          if (wide) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

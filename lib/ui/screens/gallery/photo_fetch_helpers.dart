@@ -12,16 +12,20 @@ Future<Directory> _galleryCacheDir() async {
 }
 
 /// 文件列表缓存路径 (按卡槽分文件)
-Future<File> _cameraListCacheFile(int? storageId) async {
+Future<File> _cameraListCacheFile(String cameraId, int? storageId) async {
   final dir = await _galleryCacheDir();
+  final safeCameraId = cameraId.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
   final key = storageId == null ? 'all' : storageId.toRadixString(16);
-  return File('${dir.path}/camera_list_$key.json');
+  return File('${dir.path}/camera_list_${safeCameraId}_$key.json');
 }
 
 /// 读取上次的文件列表 (增量加载的基础)
-Future<List<CameraFileItem>> _readCameraListCache(int? storageId) async {
+Future<List<CameraFileItem>> _readCameraListCache(
+  String cameraId,
+  int? storageId,
+) async {
   try {
-    final f = await _cameraListCacheFile(storageId);
+    final f = await _cameraListCacheFile(cameraId, storageId);
     if (!await f.exists()) return [];
     final List<dynamic> arr = jsonDecode(await f.readAsString());
     return arr
@@ -78,19 +82,31 @@ Future<String?> _readCameraVideoCaptureDate(
   );
 }
 
-/// Serialize snapshots so an older write cannot race a deletion or a refresh.
-Future<void> _cameraListWrite = Future.value();
+/// Serialize snapshots per camera/card so stale writes cannot race updates.
+final Map<String, Future<void>> _cameraListWrites = <String, Future<void>>{};
 
 /// 持久化文件列表
-Future<void> _writeCameraListCache(int? storageId, List<CameraFileItem> items) {
-  return _cameraListWrite = _cameraListWrite.then((_) async {
-    try {
-      final f = await _cameraListCacheFile(storageId);
-      final tmp = File('${f.path}.tmp');
-      await tmp.writeAsString(jsonEncode(items));
-      await tmp.rename(f.path);
-    } catch (_) {}
-  });
+Future<void> _writeCameraListCache(
+  String cameraId,
+  int? storageId,
+  List<CameraFileItem> items,
+) async {
+  try {
+    final file = await _cameraListCacheFile(cameraId, storageId);
+    final previous = _cameraListWrites[file.path] ?? Future<void>.value();
+    final write = previous.then((_) async {
+      try {
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(jsonEncode(items));
+        await tmp.rename(file.path);
+      } catch (_) {}
+    });
+    _cameraListWrites[file.path] = write;
+    await write;
+    if (identical(_cameraListWrites[file.path], write)) {
+      _cameraListWrites.remove(file.path);
+    }
+  } catch (_) {}
 }
 
 /// 缩略图磁盘缓存文件名：
@@ -375,7 +391,7 @@ Future<Uint8List?> fetchFullPhotoBytesWithDialog(
 
   if (!context.mounted) return null;
 
-  showDialog(
+  showZDialog(
     context: context,
     barrierDismissible: false,
     builder: (dialogCtx) {
@@ -387,31 +403,9 @@ Future<Uint8List?> fetchFullPhotoBytesWithDialog(
         child: ValueListenableBuilder<double>(
           valueListenable: progressNotifier,
           builder: (context, progress, _) {
-            return AlertDialog(
-              backgroundColor: zc.surfaceElevated,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(ZRadius.lg),
-                side: BorderSide(color: zc.outline, width: 0.8),
-              ),
-              title: Row(
-                children: [
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(zc.accent),
-                    ),
-                  ),
-                  const SizedBox(width: ZSpace.md),
-                  Expanded(
-                    child: Text(
-                      l10n.galleryLoadingHighResTitle,
-                      style: zt.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
+            return ZDialog(
+              title: l10n.galleryLoadingHighResTitle,
+              icon: Icons.high_quality_outlined,
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,

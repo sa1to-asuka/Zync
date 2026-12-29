@@ -18,8 +18,10 @@ Zync 是一款使用 Flutter 与原生 Kotlin/C++ 开发的开源摄影工作站
 
 Zync 4.0.0 全面更新手机和平板界面，采用玻璃质感的专业暗房设计，优化照片查看器与编辑工作台，并新增可保存的液态玻璃效果开关。
 
+Zync 4.0.1 增加可保存的设备布局设置，手机查看照片时保持竖屏，并统一边拍边传开关配色。本版还改进蓝牙 GPS 同步，在照片详情显示 EXIF 经纬度，并将相机相册改为增量刷新。
+
 - 项目地址：<https://github.com/sa1to-asuka/Zync>
-- 当前版本：`4.0.0+33`
+- 当前版本：`4.0.1+34`
 - 许可证：MIT
 - 主要平台：Android（手机端 & 平板分栏自适应）
 - 界面语言：简体中文 / English / 日本語
@@ -256,20 +258,20 @@ cp android/key.properties.example android/key.properties
 Zync 从 <https://github.com/sa1to-asuka/Zync/releases> 检查更新。发布时请上传 APK 和同名 SHA-256 文件：
 
 ```text
-Zync-release-4.0.0.apk
-Zync-release-4.0.0-arm64-v8a.apk
-Zync-release-4.0.0-armeabi-v7a.apk
-Zync-release-4.0.0.apk.sha256
-Zync-release-4.0.0-arm64-v8a.apk.sha256
-Zync-release-4.0.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.1.apk
+Zync-release-4.0.1-arm64-v8a.apk
+Zync-release-4.0.1-armeabi-v7a.apk
+Zync-release-4.0.1.apk.sha256
+Zync-release-4.0.1-arm64-v8a.apk.sha256
+Zync-release-4.0.1-armeabi-v7a.apk.sha256
 ```
 
 每个校验文件使用对应 APK 文件名：
 
 ```text
-<sha256>  Zync-release-4.0.0.apk
-<sha256>  Zync-release-4.0.0-arm64-v8a.apk
-<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.1.apk
+<sha256>  Zync-release-4.0.1-arm64-v8a.apk
+<sha256>  Zync-release-4.0.1-armeabi-v7a.apk
 ```
 
 应用内更新会在安装前校验文件完整性，校验失败时不会继续安装。

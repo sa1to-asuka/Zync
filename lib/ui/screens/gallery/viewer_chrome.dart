@@ -1,15 +1,13 @@
 part of '../gallery_screen.dart';
 
-bool _hasWidePhotoChrome(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  return size.width >= kAdaptiveTwoPaneBreakpoint && size.shortestSide >= 600;
-}
+bool _hasWidePhotoChrome(BuildContext context) =>
+    ZBreakpoint.of(context).isTwoPane;
 
 mixin _PhotoViewerPresentation<T extends StatefulWidget> on State<T> {
   static const _systemBars = MethodChannel('com.zync.app/photo_viewer');
   bool? _controlsVisible;
-  bool _requestedOrientation = false;
   bool _immersive = false;
+  bool _locksPortrait = false;
 
   bool get controlsVisible => _controlsVisible ?? _hasWidePhotoChrome(context);
 
@@ -17,27 +15,29 @@ mixin _PhotoViewerPresentation<T extends StatefulWidget> on State<T> {
     setState(() => _controlsVisible = !controlsVisible);
   }
 
-  void toggleLandscape() {
-    _requestedOrientation = true;
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = AppSettings.instance;
+    final mobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    final locksPortrait =
+        mobile &&
+        settings.deviceLayoutMode == DeviceLayoutMode.system &&
+        ZBreakpoint.isPhoneDisplay(context);
+    if (_locksPortrait == locksPortrait) return;
+    _locksPortrait = locksPortrait;
     unawaited(
-      SystemChrome.setPreferredOrientations(
-        landscape
-            ? const [DeviceOrientation.portraitUp]
-            : const [
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ],
-      ),
+      settings.applyDeviceOrientation(keepPhoneViewerPortrait: locksPortrait),
     );
   }
 
   @override
   void dispose() {
     if (_immersive) _setImmersive(false);
-    if (_requestedOrientation) {
-      unawaited(SystemChrome.setPreferredOrientations(const []));
+    if (_locksPortrait) {
+      unawaited(AppSettings.instance.applyDeviceOrientation());
     }
     super.dispose();
   }
@@ -93,7 +93,6 @@ class _ViewerChrome extends StatelessWidget {
     required this.name,
     required this.pageLabel,
     required this.actions,
-    required this.onToggleLandscape,
     this.date,
     this.format,
     this.onInfo,
@@ -106,7 +105,6 @@ class _ViewerChrome extends StatelessWidget {
   final DateTime? date;
   final String? format;
   final List<_ViewerAction> actions;
-  final VoidCallback onToggleLandscape;
   final VoidCallback? onInfo;
   final VoidCallback? onDelete;
 
@@ -188,14 +186,6 @@ class _ViewerChrome extends StatelessWidget {
         ),
         if (wide && infoAction != null) button(infoAction),
         if (wide && deleteAction != null) button(deleteAction),
-        if (!wide)
-          button(
-            _ViewerAction(
-              Icons.screen_rotation_outlined,
-              l10n.galleryToggleLandscape,
-              onToggleLandscape,
-            ),
-          ),
       ],
     );
     final dockActions = [
@@ -216,52 +206,75 @@ class _ViewerChrome extends StatelessWidget {
       ),
     );
 
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Stack(
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: ZReveal(
-                visible: visible,
-                offset: const Offset(0, -0.15),
-                child: wide
-                    ? ConstrainedBox(
+    const chromeInsets = EdgeInsets.fromLTRB(12, 8, 12, 12);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        SafeArea(
+          minimum: chromeInsets,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Stack(
+              children: [
+                if (wide)
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: ZReveal(
+                      visible: visible,
+                      offset: const Offset(0, -0.15),
+                      child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 360),
                         child: ZGlassBar(child: header),
-                      )
-                    : ColoredBox(
-                        color: palette.surface.withAlpha(232),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: header,
-                        ),
                       ),
-              ),
-            ),
-            if (dockActions.isNotEmpty)
-              Align(
-                alignment: wide
-                    ? Alignment.centerRight
-                    : Alignment.bottomCenter,
-                child: ZReveal(
-                  visible: visible,
-                  offset: wide ? const Offset(0.15, 0) : const Offset(0, 0.15),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth,
-                      maxHeight: wide
-                          ? constraints.maxHeight * .7
-                          : double.infinity,
                     ),
-                    child: dock,
+                  ),
+                if (dockActions.isNotEmpty)
+                  Align(
+                    alignment: wide
+                        ? Alignment.centerRight
+                        : Alignment.bottomCenter,
+                    child: ZReveal(
+                      visible: visible,
+                      offset: wide
+                          ? const Offset(0.15, 0)
+                          : const Offset(0, 0.15),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth,
+                          maxHeight: wide
+                              ? constraints.maxHeight * .7
+                              : double.infinity,
+                        ),
+                        child: dock,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (!wide)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ZReveal(
+              visible: visible,
+              offset: Offset.zero,
+              child: ColoredBox(
+                key: const ValueKey('viewerDateBar'),
+                color: palette.surface.withAlpha(232),
+                child: SafeArea(
+                  bottom: false,
+                  minimum: chromeInsets.copyWith(bottom: 0),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: header,
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+          ),
+      ],
     );
   }
 }

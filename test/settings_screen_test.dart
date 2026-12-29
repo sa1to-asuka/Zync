@@ -85,7 +85,7 @@ void main() {
 
   for (final language in ['zh', 'en', 'ja']) {
     testWidgets(
-      'settings shows 4.0.0 and readable denoise credits ($language)',
+      'settings shows 4.0.1 and readable denoise credits ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(390, 850);
         tester.view.devicePixelRatio = 1;
@@ -102,11 +102,11 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('v4.0.0'), findsOneWidget);
+        expect(find.text('v4.0.1'), findsOneWidget);
         await tester.ensureVisible(about);
         await tester.tap(about);
         await tester.pumpAndSettle();
-        expect(find.text('v4.0.0 (Build 33)'), findsOneWidget);
+        expect(find.text('v4.0.1 (Build 34)'), findsOneWidget);
         final credits = find.text(l10n.settingsOpenSourceCreditsTile);
         await tester.ensureVisible(credits);
         await tester.tap(credits);
@@ -187,10 +187,31 @@ void main() {
       (l10n.settingsSplashDaily, SplashAnimationFrequency.daily),
     ]) {
       final option = find.text(label);
-      await tester.ensureVisible(option);
+      await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(option);
       await tester.pumpAndSettle();
       expect(AppSettings.instance.splashAnimationFrequency, frequency);
+    }
+  });
+
+  testWidgets('外观详情可切换设备布局模式', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('外观与显示'));
+    await tester.pumpAndSettle();
+
+    for (final mode in [
+      DeviceLayoutMode.phone,
+      DeviceLayoutMode.tablet,
+      DeviceLayoutMode.system,
+    ]) {
+      final option = find.byKey(ValueKey('settings_device_layout_${mode.name}'));
+      await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(AppSettings.instance.deviceLayoutMode, mode);
     }
   });
 

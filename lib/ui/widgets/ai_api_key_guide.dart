@@ -117,7 +117,9 @@ Future<void> showAiApiKeyTutorialModal(
   if (!context.mounted) return;
 
   final zc = context.zc;
-  final isWide = context.zb.isTwoPane || MediaQuery.sizeOf(context).width >= 640;
+  final isWide =
+        context.zb.isTwoPane ||
+        (context.zb.isWide && MediaQuery.sizeOf(context).width >= 640);
 
   if (isWide) {
     await showDialog<void>(

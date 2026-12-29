@@ -9,10 +9,12 @@ import '../design/design.dart';
 import '../screens/settings_screen.dart';
 import '../widgets/ai_api_key_guide.dart';
 
-/// 首次启动 3 步欢迎引导（Q6）：
+/// 首次启动 5 步欢迎引导：
 /// ① 选择语言（点击即时切换全界面语言）
 /// ② 选择暗房外观（跟随系统 / 浅色 / 深色，实时预览）
-/// ③ 直连尼康相机工作流简介（Wi-Fi / USB / 暗房工坊）
+/// ③ 选择设备布局（跟随系统 / 手机 / 平板）
+/// ④ 直连尼康相机工作流简介（Wi-Fi / USB / 暗房工坊）
+/// ⑤ AI API Key 配置
 class OnboardingFlow extends StatefulWidget {
   final VoidCallback? onCompleted;
 
@@ -23,7 +25,7 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const int _totalSteps = 4;
+  static const int _totalSteps = 5;
   int _step = 0;
   bool _reverse = false;
 
@@ -44,6 +46,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   void _complete(AppSettings settings) {
     settings.setAiGuidePromptVersion(AppSettings.currentAiGuideVersion);
     settings.setOnboardingCompleted(true);
+    settings.applyDeviceOrientation();
     if (widget.onCompleted != null) {
       widget.onCompleted!();
     }
@@ -55,12 +58,36 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final zc = context.zc;
 
     final l10n = context.l10n;
-    final isTwoPane = MediaQuery.sizeOf(context).width >= 760;
+    final isTwoPane = ZBreakpoint.ofWidth(MediaQuery.sizeOf(context).width)
+        .isTwoPane;
     final motionDuration = ZMotion.of(context, ZMotion.medium);
 
+    final stepOptions = switch (_step) {
+      0 => _LanguageStep(settings: settings),
+      1 => _AppearanceStep(settings: settings),
+      2 => _DeviceLayoutStep(settings: settings),
+      3 => const _WorkflowStep(),
+      _ => const _AiApiKeyStep(),
+    };
+    final header = _StepHeaderPanel(step: _step);
+    const scrollPhysics = ClampingScrollPhysics();
     final stepContent = PageTransitionSwitcher(
       duration: motionDuration,
       reverse: _reverse,
+      layoutBuilder: (children) => Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < children.length; i++)
+            IgnorePointer(
+              key: children[i].key,
+              ignoring: i != children.length - 1,
+              child: ExcludeSemantics(
+                excluding: i != children.length - 1,
+                child: children[i],
+              ),
+            ),
+        ],
+      ),
       transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
         if (motionDuration == Duration.zero) return child;
         return SharedAxisTransition(
@@ -72,13 +99,42 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         );
       },
       child: KeyedSubtree(
-        key: ValueKey<String>('onboarding_step_${_step}_${l10n.localeName}'),
-        child: switch (_step) {
-          0 => _LanguageStep(settings: settings),
-          1 => _AppearanceStep(settings: settings),
-          2 => const _WorkflowStep(),
-          _ => const _AiApiKeyStep(),
-        },
+        key: ValueKey<int>(_step),
+        child: isTwoPane
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      physics: scrollPhysics,
+                      child: header,
+                    ),
+                  ),
+                  const SizedBox(width: ZSpace.xxl),
+                  Expanded(
+                    flex: 6,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      physics: scrollPhysics,
+                      child: stepOptions,
+                    ),
+                  ),
+                ],
+              )
+            : SingleChildScrollView(
+                primary: false,
+                physics: scrollPhysics,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    header,
+                    const SizedBox(height: ZSpace.xl),
+                    stepOptions,
+                  ],
+                ),
+              ),
       ),
     );
 
@@ -120,35 +176,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     ],
                   ),
                   const SizedBox(height: ZSpace.lg),
-                  Expanded(
-                    child: isTwoPane
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: _StepHeaderPanel(step: _step),
-                              ),
-                              const SizedBox(width: ZSpace.xxl),
-                              Expanded(
-                                flex: 6,
-                                child: SingleChildScrollView(
-                                  child: stepContent,
-                                ),
-                              ),
-                            ],
-                          )
-                        : SingleChildScrollView(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _StepHeaderPanel(step: _step),
-                                const SizedBox(height: ZSpace.xl),
-                                stepContent,
-                              ],
-                            ),
-                          ),
-                  ),
+                  Expanded(child: ClipRect(child: stepContent)),
                   const SizedBox(height: ZSpace.md),
                   // 底栏：步骤胶囊指示器 + 上一步 / 下一步
                   ZGlassDock(
@@ -241,6 +269,11 @@ class _StepHeaderPanel extends StatelessWidget {
         l10n.onboardingThemeSubtitle,
       ),
       2 => (
+        Icons.devices_rounded,
+        l10n.deviceLayoutTitle,
+        l10n.deviceLayoutOnboardingSub,
+      ),
+      3 => (
         Icons.settings_input_antenna_rounded,
         l10n.onboardingConnTitle,
         l10n.onboardingConnSubtitle,
@@ -252,30 +285,26 @@ class _StepHeaderPanel extends StatelessWidget {
       ),
     };
 
-    return AnimatedSwitcher(
-      duration: ZMotion.of(context, ZMotion.short),
-      child: Column(
-        key: ValueKey<String>('header_${step}_${l10n.localeName}'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: zc.accentContainer,
-              borderRadius: ZRadius.brLg,
-              border: Border.all(color: zc.accent.withAlpha(90), width: 0.8),
-            ),
-            child: Icon(icon, size: 24, color: zc.accent),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: zc.accentContainer,
+            borderRadius: ZRadius.brLg,
+            border: Border.all(color: zc.accent.withAlpha(90), width: 0.8),
           ),
-          const SizedBox(height: ZSpace.lg),
-          Text(title, style: zt.display),
-          const SizedBox(height: ZSpace.sm),
-          Text(subtitle, style: zt.bodySmall),
-        ],
-      ),
+          child: Icon(icon, size: 24, color: zc.accent),
+        ),
+        const SizedBox(height: ZSpace.lg),
+        Text(title, style: zt.display),
+        const SizedBox(height: ZSpace.sm),
+        Text(subtitle, style: zt.bodySmall),
+      ],
     );
   }
 }
@@ -403,6 +432,54 @@ class _AppearanceStep extends StatelessWidget {
             subtitle: sub,
             selected: settings.themeMode == mode,
             onTap: () => settings.setThemeMode(mode),
+          ),
+          const SizedBox(height: ZSpace.sm),
+        ],
+      ],
+    );
+  }
+}
+
+class _DeviceLayoutStep extends StatelessWidget {
+  final AppSettings settings;
+
+  const _DeviceLayoutStep({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final options = <(DeviceLayoutMode, IconData, String, String)>[
+      (
+        DeviceLayoutMode.system,
+        Icons.devices_rounded,
+        l10n.deviceLayoutSystem,
+        l10n.deviceLayoutSystemSub,
+      ),
+      (
+        DeviceLayoutMode.phone,
+        Icons.phone_iphone_rounded,
+        l10n.deviceLayoutPhone,
+        l10n.deviceLayoutPhoneSub,
+      ),
+      (
+        DeviceLayoutMode.tablet,
+        Icons.tablet_mac_rounded,
+        l10n.deviceLayoutTablet,
+        l10n.deviceLayoutTabletSub,
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (mode, icon, title, subtitle) in options) ...[
+          _OptionCard(
+            key: ValueKey<String>('onboarding_device_layout_${mode.name}'),
+            title: title,
+            subtitle: subtitle,
+            icon: icon,
+            selected: settings.deviceLayoutMode == mode,
+            onTap: () =>
+                settings.setDeviceLayoutMode(mode, applyOrientation: false),
           ),
           const SizedBox(height: ZSpace.sm),
         ],

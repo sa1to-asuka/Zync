@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Locale, ThemeMode;
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../l10n/l10n.dart';
@@ -26,6 +27,9 @@ enum SyncFormat {
     missing => l.syncMissing,
   };
 }
+
+/// Controls the app's phone/tablet presentation and supported orientations.
+enum DeviceLayoutMode { system, phone, tablet }
 
 class AppSettings extends ChangeNotifier {
   AppSettings._();
@@ -59,6 +63,8 @@ class AppSettings extends ChangeNotifier {
   static const SplashAnimationFrequency defaultSplashAnimationFrequency =
       SplashAnimationFrequency.daily;
   static const AppLanguage defaultLanguage = AppLanguage.system;
+  static const DeviceLayoutMode defaultDeviceLayoutMode =
+      DeviceLayoutMode.system;
   static const bool defaultOnboardingCompleted = false;
   static const String currentAiGuideVersion = '3.0.1';
   static const String defaultAiGuidePromptVersion = '';
@@ -149,6 +155,7 @@ class AppSettings extends ChangeNotifier {
       defaultSplashAnimationFrequency;
   int? _lastSplashAnimationDay;
   AppLanguage language = defaultLanguage;
+  DeviceLayoutMode deviceLayoutMode = defaultDeviceLayoutMode;
   bool onboardingCompleted = defaultOnboardingCompleted;
   String aiGuidePromptVersion = defaultAiGuidePromptVersion;
   bool confirmDelete = defaultConfirmDelete;
@@ -374,6 +381,10 @@ class AppSettings extends ChangeNotifier {
       );
       _lastSplashAnimationDay = _readNullableInt(m, 'lastSplashAnimationDay');
       language = AppLanguage.parse(m['language']);
+      deviceLayoutMode = DeviceLayoutMode.values.firstWhere(
+        (mode) => mode.name == m['deviceLayoutMode'],
+        orElse: () => defaultDeviceLayoutMode,
+      );
       onboardingCompleted = _readBool(
         m,
         'onboardingCompleted',
@@ -627,6 +638,7 @@ class AppSettings extends ChangeNotifier {
     } finally {
       _suppressSave = false;
     }
+    await applyDeviceOrientation();
   }
 
   Future<void> _writes = Future.value();
@@ -664,6 +676,7 @@ class AppSettings extends ChangeNotifier {
           'splashAnimationFrequency': splashAnimationFrequency.name,
           'lastSplashAnimationDay': _lastSplashAnimationDay,
           'language': language.name,
+          'deviceLayoutMode': deviceLayoutMode.name,
           'onboardingCompleted': onboardingCompleted,
           'aiGuidePromptVersion': aiGuidePromptVersion,
           'confirmDelete': confirmDelete,
@@ -1181,6 +1194,44 @@ class AppSettings extends ChangeNotifier {
     _scheduleSave();
   }
 
+  bool get isForcedPhoneLayout => deviceLayoutMode == DeviceLayoutMode.phone;
+  bool get isForcedTabletLayout => deviceLayoutMode == DeviceLayoutMode.tablet;
+
+  void setDeviceLayoutMode(
+    DeviceLayoutMode value, {
+    bool applyOrientation = true,
+  }) {
+    if (value == deviceLayoutMode) return;
+    deviceLayoutMode = value;
+    notifyListeners();
+    _scheduleSave();
+    if (applyOrientation) applyDeviceOrientation();
+  }
+
+  /// Applies the active orientation preference. Also use this to restore the
+  /// app's preference after a temporary fullscreen viewer orientation change.
+  Future<void> applyDeviceOrientation({
+    bool keepPhoneViewerPortrait = false,
+  }) async {
+    final orientations = switch (deviceLayoutMode) {
+      DeviceLayoutMode.system when keepPhoneViewerPortrait =>
+        const <DeviceOrientation>[DeviceOrientation.portraitUp],
+      DeviceLayoutMode.system => const <DeviceOrientation>[],
+      DeviceLayoutMode.phone => const <DeviceOrientation>[
+        DeviceOrientation.portraitUp,
+      ],
+      DeviceLayoutMode.tablet => const <DeviceOrientation>[
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ],
+    };
+    try {
+      await SystemChrome.setPreferredOrientations(orientations);
+    } catch (_) {
+      // Orientation locks are unavailable on some hosts and desktop targets.
+    }
+  }
+
   void setReduceMotion(bool value) {
     if (value == reduceMotion) return;
     reduceMotion = value;
@@ -1426,6 +1477,7 @@ class AppSettings extends ChangeNotifier {
   @visibleForTesting
   void resetForTest() {
     galleryRevision = 0;
+    deviceLayoutMode = defaultDeviceLayoutMode;
     liquidGlassEnabled = defaultLiquidGlassEnabled;
     reduceMotion = defaultReduceMotion;
     splashAnimationFrequency = defaultSplashAnimationFrequency;

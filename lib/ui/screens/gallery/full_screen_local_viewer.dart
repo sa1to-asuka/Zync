@@ -41,9 +41,6 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
     _pageController = PageController(initialPage: widget.initialIndex);
   }
 
-  String _favoriteKey(ExportedMediaItem item) =>
-      item.mediaUri ?? item.file.absolute.path;
-
   /// 删除当前这张（仅本地相册，不影响相机存储卡）。
   Future<void> _handleDeleteCurrent() async {
     if (_items.isEmpty) return;
@@ -69,7 +66,7 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
       return;
     }
 
-    AppSettings.instance.setGalleryPhotoFavorite(_favoriteKey(item), false);
+    AppSettings.instance.setGalleryPhotoFavorite(item.favoriteKey, false);
 
     setState(() {
       _items.removeAt(index);
@@ -184,6 +181,71 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
     }
   }
 
+  Future<void> _showExifDetails(ExportedMediaItem item) async {
+    final l10n = context.l10n;
+    final metadata = await _readExportInspectorExif(item, () => mounted);
+    if (!mounted) return;
+    final dark = ZyncPalette.dark;
+    final details = <(String, String)>[
+      (l10n.collageFileSize, '${item.fileName} (${item.sizeFormatted})'),
+      if (metadata?.capturedDate.isNotEmpty == true)
+        (l10n.wmStyleShowDate, metadata!.capturedDate),
+      if (metadata?.titleText.isNotEmpty == true)
+        (l10n.galleryExifCamera, metadata!.titleText),
+      if (metadata?.lensModel.isNotEmpty == true)
+        (l10n.galleryExifLens, metadata!.lensModel),
+      if (metadata?.shutterSpeed.isNotEmpty == true)
+        (l10n.galleryExifShutter, metadata!.shutterSpeed),
+      if (metadata?.aperture.isNotEmpty == true)
+        (l10n.galleryExifAperture, metadata!.aperture),
+      if (metadata?.iso.isNotEmpty == true) (l10n.captureIso, metadata!.iso),
+      if (metadata?.focalLength.isNotEmpty == true)
+        (l10n.galleryExifFocal, metadata!.focalLength),
+      if (metadata?.hasGps == true) ('GPS', metadata!.gpsSummary),
+    ];
+    showZSheet<void>(
+      context: context,
+      dark: true,
+      builder: (ctx) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.galleryExifDetailSheetTitle,
+                style: TextStyle(
+                  color: dark.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final row in details)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    row.$1,
+                    style: TextStyle(color: dark.textTertiary, fontSize: 12),
+                  ),
+                  subtitle: Text(
+                    row.$2,
+                    style: TextStyle(
+                      color: dark.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = ZyncPalette.dark;
@@ -203,7 +265,7 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
 
     final curItem = _items[_currentIndex.clamp(0, _items.length - 1)];
     final totalCount = _items.length;
-    final favoriteKey = _favoriteKey(curItem);
+    final favoriteKey = curItem.favoriteKey;
     final favorited = AppSettings.instance.isGalleryPhotoFavorite(favoriteKey);
 
     return photoCanvas([
@@ -249,7 +311,7 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
         name: curItem.fileName,
         pageLabel: '${_currentIndex + 1} / $totalCount',
         date: curItem.galleryTime,
-        onToggleLandscape: toggleLandscape,
+        onInfo: () => _showExifDetails(curItem),
         onDelete: _handleDeleteCurrent,
         actions: [
           if (!_hasWidePhotoChrome(context))

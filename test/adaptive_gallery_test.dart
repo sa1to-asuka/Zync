@@ -93,6 +93,21 @@ Future<void> _flushTimers(WidgetTester tester) async {
   }
 }
 
+void _expectPhoneDateBar(WidgetTester tester) {
+  final header = find.byKey(const ValueKey('viewerDateBar'));
+  final backButton = find.descendant(
+    of: header,
+    matching: find.byType(IconButton),
+  );
+  final buttonRect = tester.getRect(backButton.hitTestable());
+  final headerRect = tester.getRect(header);
+  expect(headerRect.topLeft, Offset.zero);
+  expect(headerRect.width, 360);
+  expect(buttonRect.left, 20);
+  expect(buttonRect.top, 32 + 4);
+  expect(headerRect.bottom, buttonRect.bottom + 4);
+}
+
 void main() {
   testWidgets('相机全屏查看器：宽屏右侧竖排工具条，窄屏回到底部横条', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -125,6 +140,8 @@ void main() {
 
     // 同一棵树切到窄屏：竖排消失，回到底部横条
     tester.view.physicalSize = const Size(360, 800);
+    tester.view.padding = const FakeViewPadding(left: 20, top: 32, bottom: 24);
+    tester.view.viewPadding = tester.view.padding;
     await tester.pump();
     await tester.pump();
     expect(find.byKey(_toolbarKey), findsNothing, reason: '窄屏使用底部操作坞');
@@ -135,8 +152,9 @@ void main() {
       find.byKey(const ValueKey('viewerBottomDock')),
     );
     expect(dockRect.width, lessThan(180));
-    expect(dockRect.center.dx, closeTo(180, 1));
-    expect(dockRect.bottom, lessThanOrEqualTo(800 - 12), reason: '底部操作坞避开安全区');
+    expect(dockRect.center.dx, closeTo(184, 1));
+    expect(dockRect.bottom, 800 - 24);
+    _expectPhoneDateBar(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -167,9 +185,14 @@ void main() {
     expect(find.byKey(_toolbarKey), findsOneWidget);
 
     tester.view.physicalSize = const Size(360, 800);
+    tester.view.padding = const FakeViewPadding(left: 20, top: 32, bottom: 24);
+    tester.view.viewPadding = tester.view.padding;
     await tester.pump();
     await tester.pump();
     expect(find.byKey(_toolbarKey), findsNothing);
+    await tester.tapAt(const Offset(180, 400));
+    await tester.pumpAndSettle();
+    _expectPhoneDateBar(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,7 +274,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('多选操作岛：宽屏贴右侧竖排，窄屏保持底部横条', (tester) async {
+    testWidgets('多选操作岛：宽屏贴右侧，窄屏保持底部单行', (tester) async {
       addTearDown(tester.view.reset);
 
       await mountGallery(tester, 1280);
@@ -259,13 +282,19 @@ void main() {
       await tester.pump();
       final wideRect = tester.getRect(find.textContaining('已选择'));
       expect(wideRect.left, greaterThan(1280 * 0.5), reason: '宽屏操作岛应贴右侧');
-      expect(find.text('同步到手机'), findsOneWidget);
+      expect(find.byTooltip('同步到手机'), findsOneWidget);
       await _flushTimers(tester);
 
       await mountGallery(tester, 360);
+      await tester.longPress(find.byKey(const ValueKey('DSC_0005')));
+      await tester.pump();
       final narrowRect = tester.getRect(find.textContaining('已选择'));
       expect(narrowRect.left, lessThan(360 * 0.5), reason: '窄屏操作岛应保持底部横条的左对齐');
-      expect(find.text('同步到手机'), findsOneWidget);
+      expect(find.byTooltip('同步到手机'), findsOneWidget);
+      expect(
+        tester.getCenter(find.byTooltip('同步到手机')).dy,
+        tester.getCenter(find.byIcon(Icons.close_rounded)).dy,
+      );
       expect(tester.takeException(), isNull);
       await _flushTimers(tester);
     });

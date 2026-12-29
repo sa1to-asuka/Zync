@@ -18,8 +18,10 @@ Zync は Nikon Z シリーズ（Z 30 / Z 50II / Z fc / Z f / Z 6 / Z 8 など）
 
 Zync 4.0.0 では、スマートフォンとタブレットの画面をガラス質感の暗室デザインに更新し、ビューアと編集画面を改善しました。効果を保存できる設定も追加しました。
 
+Zync 4.0.1 では、端末レイアウトの設定、スマートフォンでの写真閲覧時の縦向き固定、撮影時転送スイッチの配色統一を追加しました。Bluetooth の GPS 同期を改善し、写真詳細に EXIF の座標を表示します。カメラ内アルバムは差分更新に対応しました。
+
 - プロジェクト: <https://github.com/sa1to-asuka/Zync>
-- バージョン: `4.0.0+33`
+- バージョン: `4.0.1+34`
 - ライセンス: MIT
 - 主な対象プラットフォーム: Android（スマートフォン／タブレット 2 ペイン対応）
 - 対応言語: English / 简体中文 / 日本語
@@ -251,20 +253,20 @@ Android がインストールを拒否する場合:
 Zync は <https://github.com/sa1to-asuka/Zync/releases> を確認します。APK と SHA-256 ファイルを公開してください。
 
 ```text
-Zync-release-4.0.0.apk
-Zync-release-4.0.0-arm64-v8a.apk
-Zync-release-4.0.0-armeabi-v7a.apk
-Zync-release-4.0.0.apk.sha256
-Zync-release-4.0.0-arm64-v8a.apk.sha256
-Zync-release-4.0.0-armeabi-v7a.apk.sha256
+Zync-release-4.0.1.apk
+Zync-release-4.0.1-arm64-v8a.apk
+Zync-release-4.0.1-armeabi-v7a.apk
+Zync-release-4.0.1.apk.sha256
+Zync-release-4.0.1-arm64-v8a.apk.sha256
+Zync-release-4.0.1-armeabi-v7a.apk.sha256
 ```
 
 チェックサムファイルは対応する APK 名を使用します:
 
 ```text
-<sha256>  Zync-release-4.0.0.apk
-<sha256>  Zync-release-4.0.0-arm64-v8a.apk
-<sha256>  Zync-release-4.0.0-armeabi-v7a.apk
+<sha256>  Zync-release-4.0.1.apk
+<sha256>  Zync-release-4.0.1-arm64-v8a.apk
+<sha256>  Zync-release-4.0.1-armeabi-v7a.apk
 ```
 
 アプリ内アップデーターはインストール前にチェックサムを検証し、一致しない場合はインストールを中止します。

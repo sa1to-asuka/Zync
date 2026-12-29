@@ -559,10 +559,7 @@ void main() {
         find.byIcon(ZIcons.back).hitTestable(),
         visible ? findsOneWidget : findsNothing,
       );
-      expect(
-        find.byIcon(Icons.screen_rotation_outlined).hitTestable(),
-        visible ? findsOneWidget : findsNothing,
-      );
+      expect(find.byIcon(Icons.screen_rotation_outlined), findsNothing);
     }
     final pull = await tester.startGesture(center);
     await pull.moveBy(const Offset(0, 170));
@@ -579,10 +576,12 @@ void main() {
     expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
   });
 
-  testWidgets('横屏切换沿用手机操作栏，退出后释放方向锁定', (tester) async {
+  testWidgets('手机看照片时锁定竖屏，退出后恢复跟随系统', (tester) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
+    tester.view.display.size = const Size(400, 900);
     addTearDown(tester.view.reset);
+    addTearDown(tester.view.display.resetSize);
     final orientations = <Object?>[];
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -601,23 +600,20 @@ void main() {
     await _settle(tester, 18);
     await tester.tapAt(const Offset(200, 450));
     await _settle(tester, 24);
-    final rotate = find.byIcon(Icons.screen_rotation_outlined);
-    await tester.tap(rotate);
-    expect(orientations.single, [
-      'DeviceOrientation.landscapeLeft',
-      'DeviceOrientation.landscapeRight',
-    ]);
+    expect(find.byIcon(Icons.screen_rotation_outlined), findsNothing);
+    expect(orientations.single, ['DeviceOrientation.portraitUp']);
 
     tester.view.physicalSize = const Size(900, 400);
     await _settle(tester, 10);
     final dock = tester.getRect(find.byKey(const ValueKey('viewerBottomDock')));
     expect(dock.center.dx, closeTo(450, 1));
     expect(_page(tester), 0);
-    await tester.tap(rotate);
-    expect(orientations.last, ['DeviceOrientation.portraitUp']);
     await tester.tap(find.byIcon(ZIcons.back));
     await _settle(tester, 18);
-    expect(orientations.last, isEmpty);
+    expect(orientations, [
+      ['DeviceOrientation.portraitUp'],
+      <String>[],
+    ]);
     expect(tester.takeException(), isNull);
   });
 

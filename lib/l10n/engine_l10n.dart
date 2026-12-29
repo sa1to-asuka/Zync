@@ -21,10 +21,8 @@ abstract final class EngineL10n {
   static String gpsEditOrSync(String lang) => tr('修改/注入', lang);
   static String gpsSetCoords(String lang) => tr('设置坐标', lang);
   static String gpsSheetTitle(String lang) => tr('拍摄经纬度参数与 BLE 定位同步', lang);
-  static String gpsSheetDesc(String lang) => tr(
-    '基于 furble / nsg 协议构造 41 字节 WGS-84 定位负载 (0x2007)，支持写入尼康相机 BLE 定位特征并自动注入照片 EXIF 与水印。',
-    lang,
-  );
+  static String gpsSheetDesc(String lang) =>
+      tr('通过蓝牙将坐标发送至尼康相机。相机成功启用定位后，可将坐标写入新照片的 EXIF。保存的坐标也可用于水印。', lang);
   static String gpsLatitudeLabel(String lang) => tr('拍摄纬度 (Latitude)', lang);
   static String gpsLongitudeLabel(String lang) => tr('拍摄经度 (Longitude)', lang);
   static String gpsAltitudeLabel(String lang) => tr('海拔 (m)', lang);
@@ -42,7 +40,8 @@ abstract final class EngineL10n {
       tr('请输入有效的纬度 (-90~90) 与经度 (-180~180)', lang);
   static String gpsInjectedSuccessToast(String lang) =>
       tr('已注入相机 BLE 0x2007 并设为拍摄经纬度', lang);
-  static String gpsSavedSuccessPrefix(String lang) => tr('已保存拍摄经纬度', lang);
+  static String gpsSavedLocallyToast(String lang) =>
+      tr('坐标已保存在应用内，相机同步未成功。请检查蓝牙连接后重试。', lang);
 
   /// 滤镜 ID -> (en, ja) 名称与简介映射。
   static ({String label, String desc})? filterById(String id, String langCode) {
@@ -284,11 +283,10 @@ abstract final class EngineL10n {
       en: 'Shooting Coordinates & BLE Location Sync',
       ja: '撮影緯度経度パラメータと BLE 位置情報同期',
     ),
-    '基于 furble / nsg 协议构造 41 字节 WGS-84 定位负载 (0x2007)，支持写入尼康相机 BLE 定位特征并自动注入照片 EXIF 与水印。':
-        (
-          en: 'Builds 41-byte WGS-84 location payload (0x2007) per furble / nsg protocol for Nikon BLE LSS and EXIF/watermark.',
-          ja: 'furble / nsg プロトコルに基づき 41 バイト WGS-84 位置ペイロード (0x2007) を生成し、ニコン BLE および EXIF・透かしに反映します。',
-        ),
+    '通过蓝牙将坐标发送至尼康相机。相机成功启用定位后，可将坐标写入新照片的 EXIF。保存的坐标也可用于水印。': (
+      en: 'Send coordinates to your Nikon camera over Bluetooth. With location enabled on the camera, it can save coordinates in new photos’ EXIF. You can also use the saved coordinates in watermarks.',
+      ja: 'Bluetooth でニコンのカメラに座標を送信します。カメラの位置情報が有効な場合、新しい写真の EXIF に記録できます。保存した座標は透かしにも使用できます。',
+    ),
     '拍摄纬度 (Latitude)': (en: 'Latitude', ja: '緯度 (Latitude)'),
     '拍摄经度 (Longitude)': (en: 'Longitude', ja: '経度 (Longitude)'),
     '海拔 (m)': (en: 'Altitude (m)', ja: '標高 (m)'),
@@ -320,7 +318,10 @@ abstract final class EngineL10n {
       en: 'Injected BLE 0x2007 to camera and saved shooting coordinates',
       ja: 'カメラ BLE 0x2007 へ注入し、撮影座標として保存しました',
     ),
-    '已保存拍摄经纬度': (en: 'Saved shooting coordinates', ja: '撮影座標を保存しました'),
+    '坐标已保存在应用内，相机同步未成功。请检查蓝牙连接后重试。': (
+      en: 'Coordinates saved in the app. Camera sync failed. Check the Bluetooth connection and try again.',
+      ja: 'アプリに座標を保存しました。カメラとの同期に失敗しました。Bluetooth 接続を確認して再試行してください。',
+    ),
 
     // ==================== 拼图版式 ====================
     '无': (en: 'None', ja: 'なし'),

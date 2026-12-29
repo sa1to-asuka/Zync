@@ -4161,7 +4161,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReplayOnboardingSub.
   ///
   /// In en, this message translates to:
-  /// **'Re-open the 3-step setup guide for language, appearance, and connection'**
+  /// **'Re-open the setup guide for language, appearance, device layout, and connection'**
   String get settingsReplayOnboardingSub;
 
   /// No description provided for @settingsAppearanceModeSection.
@@ -4169,6 +4169,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Appearance Mode'**
   String get settingsAppearanceModeSection;
+
+  /// No description provided for @deviceLayoutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Device layout'**
+  String get deviceLayoutTitle;
+
+  /// No description provided for @deviceLayoutSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system'**
+  String get deviceLayoutSystem;
+
+  /// No description provided for @deviceLayoutSystemSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapt to the device display and current window size'**
+  String get deviceLayoutSystemSub;
+
+  /// No description provided for @deviceLayoutPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get deviceLayoutPhone;
+
+  /// No description provided for @deviceLayoutPhoneSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the phone layout and portrait orientation'**
+  String get deviceLayoutPhoneSub;
+
+  /// No description provided for @deviceLayoutTablet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tablet'**
+  String get deviceLayoutTablet;
+
+  /// No description provided for @deviceLayoutTabletSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the tablet layout and landscape orientation'**
+  String get deviceLayoutTabletSub;
+
+  /// No description provided for @deviceLayoutOnboardingSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a fixed phone or tablet layout, or follow the device automatically'**
+  String get deviceLayoutOnboardingSub;
 
   /// No description provided for @settingsColorPreviewSection.
   ///

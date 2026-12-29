@@ -27,6 +27,8 @@ class ExportedMediaItem {
   /// MediaStore 内容 URI（Android 10+）或旧系统绝对路径；扫描得到的项可能为 null。
   final String? mediaUri;
 
+  String get favoriteKey => mediaUri ?? file.absolute.path;
+
   /// 是否由编辑器“覆盖原图”写回（用于已导出分类角标）。
   final bool isOverwritten;
 

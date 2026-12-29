@@ -429,7 +429,9 @@ void main() {
         mdatPayloadBytes: 128 * 1024,
       );
       final driver = _VideoCameraDriver(videoBytes: mp4);
-      final cache = File('${directory.path}/gallery_cache/camera_list_all.json');
+      final cache = File(
+        '${directory.path}/gallery_cache/camera_list_FAKE_${identityHashCode(driver)}_all.json',
+      );
       cache.parent.createSync(recursive: true);
       cache.writeAsStringSync(jsonEncode(driver.items));
 

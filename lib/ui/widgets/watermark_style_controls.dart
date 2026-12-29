@@ -45,7 +45,7 @@ Future<int?> showWatermarkColorPicker(
   var g = initialValue == null ? 255 : (initialValue >> 8) & 0xFF;
   var b = initialValue == null ? 255 : initialValue & 0xFF;
 
-  return showDialog<int>(
+  return showZDialog<int>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) {
@@ -89,16 +89,9 @@ Future<int?> showWatermarkColorPicker(
           );
         }
 
-        return AlertDialog(
-          backgroundColor: zc.surfaceHigh,
-          title: Text(
-            l10n.wmStyleCustomColorTitle,
-            style: TextStyle(
-              color: zc.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+        return ZDialog(
+          title: l10n.wmStyleCustomColorTitle,
+          icon: Icons.colorize_rounded,
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

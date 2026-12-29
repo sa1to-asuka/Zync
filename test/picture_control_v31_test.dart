@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:zync/engine/picture_control/builtin_np3_recipes.dart';
 import 'package:zync/engine/picture_control/np3_codec.dart';
 import 'package:zync/engine/picture_control/picture_control_preview_renderer.dart';
@@ -29,12 +30,12 @@ Uint8List _fakeJpeg(int seedByte, {int size = 12 * 1024}) {
 }
 
 Widget _app(Widget child, {Locale locale = const Locale('zh')}) => MaterialApp(
-      theme: ZyncTheme.lightTheme,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: locale,
-      home: child,
-    );
+  theme: ZyncTheme.lightTheme,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: locale,
+  home: child,
+);
 
 void main() {
   late Directory tempDir;
@@ -58,16 +59,19 @@ void main() {
 
   test('11 个样片场景支持三语且「自然」不与中性风格冲突', () {
     expect(BuiltinNp3Catalog.sampleScenes.length, 11);
-    final nature =
-        BuiltinNp3Catalog.sampleScenes.firstWhere((s) => s.id == 'nature');
+    final nature = BuiltinNp3Catalog.sampleScenes.firstWhere(
+      (s) => s.id == 'nature',
+    );
     expect(nature.localizedLabel('zh'), '自然');
     expect(nature.localizedLabel('en'), 'Nature');
     expect(nature.localizedLabel('ja'), '自然');
 
-    final sunset =
-        BuiltinNp3Catalog.sampleScenes.firstWhere((s) => s.id == 'sunset');
-    final starry =
-        BuiltinNp3Catalog.sampleScenes.firstWhere((s) => s.id == 'starry');
+    final sunset = BuiltinNp3Catalog.sampleScenes.firstWhere(
+      (s) => s.id == 'sunset',
+    );
+    final starry = BuiltinNp3Catalog.sampleScenes.firstWhere(
+      (s) => s.id == 'starry',
+    );
     expect(sunset.localizedLabel('en'), 'Sunset');
     expect(starry.localizedLabel('en'), 'Starry Sky');
 
@@ -76,8 +80,8 @@ void main() {
     expect(manifestFile.existsSync(), isTrue);
     final manifestJson =
         jsonDecode(manifestFile.readAsStringSync()) as Map<String, dynamic>;
-    final manifestScenes =
-        (manifestJson['scenes'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final manifestScenes = (manifestJson['scenes'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     expect(manifestScenes.length, 11);
 
     for (final scene in BuiltinNp3Catalog.sampleScenes) {
@@ -170,11 +174,14 @@ void main() {
 
   test('镜像优先级记忆与首次下载不触发全局缓存失效', () async {
     final store = PictureControlStore.instance;
-    final sample1 = BuiltinNp3Catalog.sampleScenes
-        .firstWhere((s) => s.id == 'landscape');
-    final sample2 =
-        BuiltinNp3Catalog.sampleScenes.firstWhere((s) => s.id == 'night');
-    final bytes1 = File('cloud_assets/pc_preview/landscape.jpg').readAsBytesSync();
+    final sample1 = BuiltinNp3Catalog.sampleScenes.firstWhere(
+      (s) => s.id == 'landscape',
+    );
+    final sample2 = BuiltinNp3Catalog.sampleScenes.firstWhere(
+      (s) => s.id == 'night',
+    );
+    final bytes1 = File('cloud_assets/pc_preview/landscape.jpg')
+        .readAsBytesSync();
     final bytes2 = File('cloud_assets/pc_preview/night.jpg').readAsBytesSync();
 
     final seenHosts = <String>[];
@@ -205,9 +212,9 @@ void main() {
     final raw = File('cloud_assets/pc_preview/cat.jpg').readAsBytesSync();
     final decodedRgb =
         await PictureControlPreviewRenderer.decodePreviewRgbAsync(
-      raw,
-      maxDim: 320,
-    );
+          raw,
+          maxDim: 320,
+        );
     expect(decodedRgb, isNotNull);
     expect(decodedRgb!.width, lessThanOrEqualTo(320));
     expect(decodedRgb.height, lessThanOrEqualTo(320));
@@ -216,14 +223,44 @@ void main() {
     final recipe = BuiltinNp3Catalog.seeds.first.recipe;
     final renderedJpg =
         await PictureControlPreviewRenderer.renderPreviewJpgAsync(
-      decodedRgb,
-      recipe,
-      quality: 84,
-    );
+          decodedRgb,
+          recipe,
+          quality: 84,
+        );
     expect(renderedJpg.length, greaterThan(1000));
     expect(renderedJpg[0], 0xFF);
     expect(renderedJpg[1], 0xD8);
     expect(renderedJpg[2], 0xFF);
+  });
+
+  test('对比预览共用方向校正后的等尺寸底图，以无损格式保留细节', () async {
+    final source = img.Image(width: 1600, height: 900, numChannels: 3);
+    source.exif.imageIfd.orientation = 6;
+    img.fillRect(
+      source,
+      x1: 72,
+      y1: 82,
+      x2: 88,
+      y2: 98,
+      color: img.ColorRgb8(8, 120, 247),
+    );
+    final base = (await PictureControlPreviewRenderer.decodePreviewRgbAsync(
+      img.encodeJpg(source, quality: 100),
+      maxDim: 1920,
+      includeOriginalPng: true,
+    ))!;
+    final effect = await PictureControlPreviewRenderer.renderComparisonPngAsync(
+      base,
+      BuiltinNp3Catalog.seeds.first.recipe,
+    );
+    final original = img.decodePng(base.originalPng!)!;
+    final preview = img.decodePng(effect)!;
+    expect((original.width, original.height), (900, 1600));
+    expect((preview.width, preview.height), (original.width, original.height));
+    final pixel = original.getPixel(809, 80);
+    final offset = (80 * base.width + 809) * 3;
+    expect([pixel.r, pixel.g, pixel.b], base.rgb.sublist(offset, offset + 3));
+    expect(pixel.b, greaterThan(230));
   });
 
   test('1dlut-z30-filters 全部 121 套配方可正常解析、编码 NP3 且准确分类', () {
@@ -235,8 +272,9 @@ void main() {
     );
     expect(items.length, 121);
 
-    final validSceneIds =
-        BuiltinNp3Catalog.sampleScenes.map((s) => s.id).toSet();
+    final validSceneIds = BuiltinNp3Catalog.sampleScenes
+        .map((s) => s.id)
+        .toSet();
     final categories = <PictureControlCategory>{};
 
     for (final item in items) {

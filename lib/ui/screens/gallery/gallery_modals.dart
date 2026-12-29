@@ -267,7 +267,7 @@ extension _GalleryModals on GalleryScreenState {
     widget.downloadManager.enqueueAll(files);
     _backgroundPrefetchHold = true;
 
-    showDialog(
+    showZDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
@@ -325,31 +325,9 @@ extension _GalleryModals on GalleryScreenState {
                       : 0.0;
                   final currentTaskProgress = task?.progress ?? 0.0;
 
-                  return AlertDialog(
-                    backgroundColor: zc.surfaceElevated,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(ZRadius.lg),
-                      side: BorderSide(color: zc.outline, width: 0.8),
-                    ),
-                    title: Row(
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation(zc.accent),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            l10n.galleryExportingModalTitle,
-                            style: zt.titleMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+                  return ZDialog(
+                    title: l10n.galleryExportingModalTitle,
+                    icon: Icons.download_rounded,
                     content: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,

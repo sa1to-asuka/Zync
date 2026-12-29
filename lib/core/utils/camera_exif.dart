@@ -1,6 +1,6 @@
 part of 'raw_range_preview.dart';
 
-/// Only follow the primary TIFF and EXIF directories. Nikon's embedded JPEG
+/// Read the primary TIFF, EXIF, and GPS directories. Nikon's embedded JPEG
 /// often omits exposure tags and can have its own, unrelated TIFF directory.
 class CameraExif {
   CameraExif._(this.date, this.metadata);
@@ -49,6 +49,10 @@ class _ExifReader {
   int width = 0;
   int height = 0;
   int base = 0;
+  int? gpsIfdOffset;
+  double? latitude;
+  double? longitude;
+  double? altitude;
   int limit;
   late Endian order;
 
@@ -82,6 +86,8 @@ class _ExifReader {
       final first = header.getUint32(4, order);
       final exif = await _directory(first);
       if (exif != null && exif != first) await _directory(exif);
+      final gps = gpsIfdOffset;
+      if (gps != null) await _readGpsDirectory(gps);
     } catch (_) {
       // A missing secondary directory must not discard a usable primary date.
     }
@@ -94,15 +100,23 @@ class _ExifReader {
       width = int.tryParse(tags[0xa002] ?? '') ?? 0;
       height = int.tryParse(tags[0xa003] ?? '') ?? 0;
     }
-    if (tags.isEmpty && (width == 0 || height == 0)) return null;
+    if (tags.isEmpty &&
+        (width == 0 || height == 0) &&
+        (latitude == null || longitude == null)) {
+      return null;
+    }
     final date = tags[0x9003] ?? tags[0x9004] ?? tags[0x0132] ?? '';
     final orientation = int.tryParse(tags[0x0112] ?? '') ?? 1;
     return CameraExif._(
       date,
-      ExifHelper.fromCameraTags(
-        tags,
-        date,
-      ).copyWith(orientation: orientation, width: width, height: height),
+      ExifHelper.fromCameraTags(tags, date).copyWith(
+        orientation: orientation,
+        width: width,
+        height: height,
+        latitude: latitude,
+        longitude: longitude,
+        altitude: altitude,
+      ),
     );
   }
 
@@ -177,6 +191,8 @@ class _ExifReader {
       final value = table.getUint32(pos + 8, order);
       if (tag == 0x8769 && n == 1 && type == 4) {
         exif = value;
+      } else if (tag == 0x8825 && n == 1 && type == 4) {
+        gpsIfdOffset = value;
       } else if (const {
         0x010f,
         0x0110,
@@ -218,5 +234,80 @@ class _ExifReader {
       }
     }
     return exif;
+  }
+
+  Future<void> _readGpsDirectory(int offset) async {
+    if (offset < 8) return;
+    final count = ByteData.sublistView(await _at(offset, 2))
+        .getUint16(0, order);
+    if (count == 0 || count > 128) return;
+    final bytes = await _at(offset + 2, count * 12);
+    final table = ByteData.sublistView(bytes);
+    String? latitudeRef;
+    String? longitudeRef;
+    List<double>? latitudeParts;
+    List<double>? longitudeParts;
+    int? altitudeRef;
+    double? altitudeValue;
+
+    for (var pos = 0; pos < bytes.length; pos += 12) {
+      final tag = table.getUint16(pos, order);
+      final type = table.getUint16(pos + 2, order);
+      final n = table.getUint32(pos + 4, order);
+      final value = table.getUint32(pos + 8, order);
+      if ((tag == 0x0001 || tag == 0x0003) && type == 2 && n > 0 && n <= 8) {
+        final data = n <= 4
+            ? Uint8List.sublistView(bytes, pos + 8, pos + 8 + n)
+            : await _at(value, n);
+        final text = String.fromCharCodes(data.takeWhile((byte) => byte != 0));
+        if (tag == 0x0001) latitudeRef = text;
+        if (tag == 0x0003) longitudeRef = text;
+      } else if ((tag == 0x0002 || tag == 0x0004) && type == 5 && n == 3) {
+        final parts = await _readGpsRationals(value, n);
+        if (tag == 0x0002) latitudeParts = parts;
+        if (tag == 0x0004) longitudeParts = parts;
+      } else if (tag == 0x0005 && type == 1 && n == 1) {
+        altitudeRef = bytes[pos + 8];
+      } else if (tag == 0x0006 && type == 5 && n == 1) {
+        final values = await _readGpsRationals(value, n);
+        if (values.isNotEmpty) altitudeValue = values.first;
+      }
+    }
+
+    latitude = _coordinateFromGps(latitudeParts, latitudeRef, 90);
+    longitude = _coordinateFromGps(longitudeParts, longitudeRef, 180);
+    if (altitudeValue != null) {
+      altitude = altitudeRef == 1 ? -altitudeValue : altitudeValue;
+    }
+  }
+
+  Future<List<double>> _readGpsRationals(int offset, int count) async {
+    if (offset < 8 || count <= 0 || base + offset + count * 8 > limit) {
+      return const [];
+    }
+    final data = ByteData.sublistView(await _at(offset, count * 8));
+    final values = <double>[];
+    for (var index = 0; index < count; index++) {
+      final numerator = data.getUint32(index * 8, order);
+      final denominator = data.getUint32(index * 8 + 4, order);
+      if (denominator == 0) return const [];
+      values.add(numerator / denominator);
+    }
+    return values;
+  }
+
+  double? _coordinateFromGps(List<double>? parts, String? ref, int max) {
+    if (parts == null ||
+        parts.length != 3 ||
+        parts.any((part) => !part.isFinite || part < 0) ||
+        ref == null ||
+        (max == 90 && !const {'N', 'S'}.contains(ref)) ||
+        (max == 180 && !const {'E', 'W'}.contains(ref))) {
+      return null;
+    }
+    var value = parts[0] + parts[1] / 60 + parts[2] / 3600;
+    if (value > max) return null;
+    if (ref == 'S' || ref == 'W') value = -value;
+    return value;
   }
 }

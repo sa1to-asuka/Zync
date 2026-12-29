@@ -59,6 +59,8 @@ import java.util.ArrayDeque
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 import io.flutter.embedding.android.FlutterActivity
@@ -103,6 +105,13 @@ private val USB_CAMERA_VENDOR_NAMES = mapOf(
 )
 
 class MainActivity: FlutterActivity() {
+    private data class PendingBleWrite(
+        val gatt: BluetoothGatt,
+        val completion: CompletableFuture<Boolean>
+    )
+
+    private data class BleWriteResult(val accepted: Boolean, val completed: Boolean)
+
     private val CHANNEL = "com.zync.app/native_camera"
     private val USB_EVENT_CHANNEL = "com.zync.app/usb_events"
     // 媒体 I/O 全局串行，最多一个任务；若并行导出成为瓶颈，可改为按 URI 串行。
@@ -134,7 +143,11 @@ class MainActivity: FlutterActivity() {
 
     // Bluetooth
     private var bluetoothAdapter: BluetoothAdapter? = null
-    private var activeGatt: BluetoothGatt? = null
+    @Volatile private var activeGatt: BluetoothGatt? = null
+    private val bleExecutor = Executors.newSingleThreadExecutor()
+    private val pendingBleWrites = ConcurrentHashMap<UUID, PendingBleWrite>()
+    @Volatile private var bleMtu = 23
+    @Volatile private var bleServicesReady = false
     private var isScanning = false
     private val scannedDevices = mutableMapOf<String, Map<String, Any>>()
     private var bleStatus = "disconnected"
@@ -298,8 +311,10 @@ class MainActivity: FlutterActivity() {
                 }
                 "sendBleShutterCommand" -> {
                     val cmd = call.argument<String>("command") ?: "shutter"
-                    val success = sendBleCommand(cmd)
-                    result.success(mapOf("success" to success))
+                    bleExecutor.execute {
+                        val success = sendBleCommand(cmd)
+                        runOnUiThread { result.success(mapOf("success" to success)) }
+                    }
                 }
                 "sendBleLocationPayload" -> {
                     val geoBytes = call.argument<ByteArray>("geoPayload")
@@ -307,8 +322,10 @@ class MainActivity: FlutterActivity() {
                     if (geoBytes == null || geoBytes.size != 41) {
                         result.error("INVALID_PAYLOAD", "GEO 载荷必须为 41 字节", null)
                     } else {
-                        val res = sendBleLocationPayload(geoBytes, timeBytes)
-                        result.success(res)
+                        bleExecutor.execute {
+                            val res = sendBleLocationPayload(geoBytes, timeBytes)
+                            runOnUiThread { result.success(res) }
+                        }
                     }
                 }
                 "getCurrentLocation" -> {
@@ -316,7 +333,7 @@ class MainActivity: FlutterActivity() {
                 }
                 "getBleStatus" -> {
                     result.success(mapOf(
-                        "status" to bleStatus,
+                        "status" to if (bleServicesReady) "connected" else bleStatus,
                         "deviceName" to (bleConnectedDeviceName ?: "")
                     ))
                 }
@@ -1899,11 +1916,23 @@ class MainActivity: FlutterActivity() {
         bleConnectedDeviceName = try { device.name } catch (e: SecurityException) { null } ?: address
 
         try {
-            activeGatt?.close()
+            activeGatt?.let { previous ->
+                failPendingBleWrites(previous)
+                previous.close()
+            }
+            bleServicesReady = false
             activeGatt = device.connectGatt(this, false, object : BluetoothGattCallback() {
                 override fun onConnectionStateChange(gatt: BluetoothGatt?, status: Int, newState: Int) {
+                    if (gatt !== activeGatt) {
+                        if (newState == BluetoothProfile.STATE_DISCONNECTED && gatt != null) {
+                            failPendingBleWrites(gatt)
+                        }
+                        return
+                    }
                     if (newState == BluetoothProfile.STATE_CONNECTED) {
-                        bleStatus = "connected"
+                        bleStatus = "connecting"
+                        bleMtu = 23
+                        bleServicesReady = false
                         Log.d(TAG, "BLE 已连接，协商 MTU 517 并发现服务...")
                         try {
                             val mtuRequested = gatt?.requestMtu(517) ?: false
@@ -1915,13 +1944,17 @@ class MainActivity: FlutterActivity() {
                         }
                     } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                         bleStatus = "disconnected"
+                        bleServicesReady = false
                         bleConnectedDeviceName = null
+                        if (gatt != null) failPendingBleWrites(gatt)
                         Log.d(TAG, "BLE 已断开连接")
                     }
                 }
 
                 override fun onMtuChanged(gatt: BluetoothGatt?, mtu: Int, status: Int) {
+                    if (gatt !== activeGatt) return
                     Log.d(TAG, "BLE MTU 已协商: mtu=$mtu, status=$status")
+                    if (status == BluetoothGatt.GATT_SUCCESS) bleMtu = mtu
                     try {
                         gatt?.discoverServices()
                     } catch (e: SecurityException) {
@@ -1929,7 +1962,22 @@ class MainActivity: FlutterActivity() {
                     }
                 }
 
+                override fun onCharacteristicWrite(
+                    gatt: BluetoothGatt?,
+                    characteristic: BluetoothGattCharacteristic?,
+                    status: Int
+                ) {
+                    val uuid = characteristic?.uuid ?: return
+                    val pending = pendingBleWrites[uuid] ?: return
+                    if (pending.gatt === gatt && pendingBleWrites.remove(uuid, pending)) {
+                        pending.completion.complete(status == BluetoothGatt.GATT_SUCCESS)
+                    }
+                }
+
                 override fun onServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
+                    if (gatt !== activeGatt) return
+                    bleServicesReady = status == BluetoothGatt.GATT_SUCCESS
+                    bleStatus = if (bleServicesReady) "connected" else "connecting"
                     Log.d(TAG, "BLE 服务发现完成: status=$status, count=${gatt?.services?.size}")
                 }
             }, BluetoothDevice.TRANSPORT_LE)
@@ -1943,15 +1991,16 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun disconnectBleDevice() {
-        try {
-            activeGatt?.disconnect()
-            activeGatt?.close()
-            activeGatt = null
-            bleStatus = "disconnected"
-            bleConnectedDeviceName = null
-        } catch (e: Exception) {
-            Log.e(TAG, "disconnectBleDevice error: $e")
+        val gatt = activeGatt
+        if (gatt != null) {
+            failPendingBleWrites(gatt)
+            runCatching { gatt.disconnect() }
+            runCatching { gatt.close() }
         }
+        activeGatt = null
+        bleServicesReady = false
+        bleStatus = "disconnected"
+        bleConnectedDeviceName = null
     }
 
     private fun findNikonCharacteristic(gatt: BluetoothGatt, targetUuidStr: String): BluetoothGattCharacteristic? {
@@ -1964,18 +2013,51 @@ class MainActivity: FlutterActivity() {
         return null
     }
 
-    private fun writeGattBytes(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, data: ByteArray): Boolean {
+    /** Initiate one write and wait for its ATT completion before the next BLE operation. */
+    private fun writeGattBytesAndAwait(
+        gatt: BluetoothGatt,
+        ch: BluetoothGattCharacteristic,
+        data: ByteArray
+    ): BleWriteResult {
+        val writeType = when {
+            ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 ->
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0 ->
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            else -> return BleWriteResult(accepted = false, completed = false)
+        }
+        val completion = CompletableFuture<Boolean>()
+        val pending = PendingBleWrite(gatt, completion)
+        pendingBleWrites[ch.uuid] = pending
         return try {
-            @Suppress("DEPRECATION")
-            ch.value = data
-            @Suppress("DEPRECATION")
-            gatt.writeCharacteristic(ch)
-        } catch (e: SecurityException) {
-            Log.e(TAG, "writeGattBytes SecurityException: $e")
-            false
+            val accepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                gatt.writeCharacteristic(ch, data, writeType) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                ch.writeType = writeType
+                @Suppress("DEPRECATION")
+                ch.value = data
+                @Suppress("DEPRECATION")
+                gatt.writeCharacteristic(ch)
+            }
+            if (!accepted) {
+                pendingBleWrites.remove(ch.uuid, pending)
+                BleWriteResult(accepted = false, completed = false)
+            } else {
+                BleWriteResult(accepted = true, completed = completion.get(6, TimeUnit.SECONDS))
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "writeGattBytes error: $e")
-            false
+            pendingBleWrites.remove(ch.uuid, pending)
+            Log.e(TAG, "BLE write did not complete for ${ch.uuid}: $e")
+            BleWriteResult(accepted = true, completed = false)
+        }
+    }
+
+    private fun failPendingBleWrites(gatt: BluetoothGatt) {
+        for ((uuid, pending) in pendingBleWrites.entries) {
+            if (pending.gatt === gatt && pendingBleWrites.remove(uuid, pending)) {
+                pending.completion.complete(false)
+            }
         }
     }
 
@@ -2002,8 +2084,9 @@ class MainActivity: FlutterActivity() {
         }
         for (uuid in preferredUuids) {
             val ch = findNikonCharacteristic(gatt, uuid)
-            if (ch != null && writeGattBytes(gatt, ch, data)) {
-                return true
+            if (ch != null) {
+                val write = writeGattBytesAndAwait(gatt, ch, data)
+                if (write.accepted) return write.completed
             }
         }
         for (service in gatt.services) {
@@ -2011,7 +2094,8 @@ class MainActivity: FlutterActivity() {
                 val props = ch.properties
                 if ((props and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) ||
                     (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)) {
-                    if (writeGattBytes(gatt, ch, data)) return true
+                    val write = writeGattBytesAndAwait(gatt, ch, data)
+                    if (write.accepted) return write.completed
                 }
             }
         }
@@ -2027,42 +2111,48 @@ class MainActivity: FlutterActivity() {
             "success" to false,
             "reason" to "BLE_NOT_CONNECTED"
         )
+        if (geoPayload.size != 41) return mapOf(
+            "success" to false,
+            "reason" to "INVALID_GEO_PAYLOAD"
+        )
+        if (!bleServicesReady) return mapOf(
+            "success" to false,
+            "reason" to "BLE_SERVICES_NOT_READY"
+        )
+        val geoCh = findNikonCharacteristic(gatt, "00002007-3dd4-4255-8d62-6dc7b9bd5561")
+            ?: return mapOf(
+                "success" to false,
+                "reason" to "GEO_CHAR_NOT_FOUND"
+            )
+        if (geoCh.properties and BluetoothGattCharacteristic.PROPERTY_WRITE == 0 &&
+            geoCh.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE == 0) {
+            return mapOf("success" to false, "reason" to "GEO_CHAR_NOT_WRITABLE")
+        }
+        if (bleMtu - 3 < geoPayload.size) return mapOf(
+            "success" to false,
+            "reason" to "MTU_TOO_SMALL",
+            "mtu" to bleMtu
+        )
         var timeWritten = false
         if (timePayload != null && timePayload.size == 7) {
             val timeCh = findNikonCharacteristic(gatt, "00002006-3dd4-4255-8d62-6dc7b9bd5561")
             if (timeCh != null) {
-                timeWritten = writeGattBytes(gatt, timeCh, timePayload)
+                val timeWrite = writeGattBytesAndAwait(gatt, timeCh, timePayload)
+                timeWritten = timeWrite.completed
+                if (timeWrite.accepted && !timeWrite.completed) return mapOf(
+                    "success" to false,
+                    "reason" to "TIME_WRITE_FAILED",
+                    "timeSynced" to false,
+                    "mtu" to bleMtu
+                )
             }
         }
 
-        val geoCh = findNikonCharacteristic(gatt, "00002007-3dd4-4255-8d62-6dc7b9bd5561")
-        if (geoCh != null) {
-            val ok = writeGattBytes(gatt, geoCh, geoPayload)
-            return mapOf(
-                "success" to ok,
-                "characteristic" to "0x2007",
-                "timeSynced" to timeWritten
-            )
-        }
-
-        // 若目标设备使用通用可写特征（兼容测试外设），回退写入第一个可写特征
-        for (service in gatt.services) {
-            for (ch in service.characteristics) {
-                val props = ch.properties
-                if ((props and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) ||
-                    (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)) {
-                    val ok = writeGattBytes(gatt, ch, geoPayload)
-                    return mapOf(
-                        "success" to ok,
-                        "characteristic" to ch.uuid.toString(),
-                        "timeSynced" to timeWritten
-                    )
-                }
-            }
-        }
         return mapOf(
-            "success" to false,
-            "reason" to "GEO_CHAR_NOT_FOUND"
+            "success" to writeGattBytesAndAwait(gatt, geoCh, geoPayload).completed,
+            "characteristic" to "0x2007",
+            "timeSynced" to timeWritten,
+            "mtu" to bleMtu
         )
     }
 
@@ -2771,6 +2861,8 @@ class MainActivity: FlutterActivity() {
         denoiseBridge?.dispose()
         denoiseBridge = null
         mediaExecutor.shutdown()
+        bleExecutor.shutdownNow()
+        disconnectBleDevice()
         super.onDestroy()
         if (cameraNetworkCallback != null) {
             try {
@@ -2779,7 +2871,6 @@ class MainActivity: FlutterActivity() {
             } catch (_: Exception) {}
         }
         unbindProcessWifi()
-        disconnectBleDevice()
         // USB 会话的关闭同样放到 USB 线程串行执行，避免与在途的 bulk 传输互相踩踏。
         runCatching { usbExecutor.execute { closeUsbSession(null) } }
         usbExecutor.shutdown()

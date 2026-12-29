@@ -158,10 +158,7 @@ class _AiCompositionPainter extends CustomPainter {
       ..fillType = PathFillType.evenOdd
       ..addRect(contentRect)
       ..addRRect(RRect.fromRectAndRadius(cropRect, const Radius.circular(6)));
-    canvas.drawPath(
-      maskPath,
-      Paint()..color = zc.overlayScrim.withAlpha(135),
-    );
+    canvas.drawPath(maskPath, Paint()..color = zc.overlayScrim.withAlpha(135));
 
     // 2. 框内柔和构图参考线 + 细框线 + L 型亮角标 + 比例标签（绝不绘制方向箭头或圆点）
     _drawGuideLines(canvas, cropRect);
@@ -305,7 +302,9 @@ Future<void> showAiCoachSheet({
   Future<void> Function(Offset normalizedPoint)? onFocusAtNormalized,
 }) {
   final zc = context.zc;
-  final isWide = context.zb.isTwoPane || MediaQuery.sizeOf(context).width >= 640;
+  final isWide =
+      context.zb.isTwoPane ||
+      (context.zb.isWide && MediaQuery.sizeOf(context).width >= 640);
 
   if (isWide) {
     return showDialog<void>(
@@ -527,8 +526,8 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
       final localeCode = context.l10n.localeName;
       final preferCellular =
           AiSettingsStore.instance.allowCellularBypassInAp &&
-              widget.driver.isConnected &&
-              widget.driver.transportKind == CameraTransportKind.wifi;
+          widget.driver.isConnected &&
+          widget.driver.transportKind == CameraTransportKind.wifi;
 
       final res = await AiCameraCoach().analyzeLiveFrame(
         profile: target!.profile,
@@ -623,8 +622,10 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
     var okCount = 0;
     try {
       for (final w in writes) {
-        final outcome =
-            await widget.exposureController.apply(w.parameter, w.targetRaw);
+        final outcome = await widget.exposureController.apply(
+          w.parameter,
+          w.targetRaw,
+        );
         if (outcome is SettingsApplied) okCount++;
       }
       if (!mounted) return;
@@ -640,7 +641,6 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
 
   Future<void> _pickSlotAndWriteNp3(AiNp3Match match) async {
     final l10n = context.l10n;
-    final zc = context.zc;
     final item = match.resolvedItem;
     if (item == null) return;
     if (widget.driver is! NikonDriver) {
@@ -652,14 +652,11 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
       return;
     }
 
-    final slot = await showDialog<int>(
+    final slot = await showZDialog<int>(
       context: context,
-      builder: (dlgCtx) => AlertDialog(
-        backgroundColor: zc.surface,
-        title: Text(
-          l10n.aiCoachNp3SelectSlotTitle,
-          style: TextStyle(color: zc.textPrimary, fontSize: 15),
-        ),
+      builder: (dlgCtx) => ZDialog(
+        title: l10n.aiCoachNp3SelectSlotTitle,
+        icon: Icons.palette_outlined,
         content: Wrap(
           spacing: ZSpace.sm,
           runSpacing: ZSpace.sm,
@@ -685,8 +682,9 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
         ),
       );
       if (!mounted) return;
-      final displayName =
-          item.noteName.isNotEmpty ? item.noteName : item.fileName;
+      final displayName = item.noteName.isNotEmpty
+          ? item.noteName
+          : item.fileName;
       showZToast(
         context,
         l10n.aiCoachNp3WriteSuccess(displayName, slot),
@@ -703,12 +701,12 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
   }
 
   AiSvgIconKind _iconForTipCategory(AiTipCategory cat) => switch (cat) {
-        AiTipCategory.lighting => AiSvgIconKind.lightingSun,
-        AiTipCategory.pose => AiSvgIconKind.portraitPose,
-        AiTipCategory.timing => AiSvgIconKind.decisiveTiming,
-        AiTipCategory.position => AiSvgIconKind.cameraPosition,
-        AiTipCategory.lens => AiSvgIconKind.lensFocal,
-      };
+    AiTipCategory.lighting => AiSvgIconKind.lightingSun,
+    AiTipCategory.pose => AiSvgIconKind.portraitPose,
+    AiTipCategory.timing => AiSvgIconKind.decisiveTiming,
+    AiTipCategory.position => AiSvgIconKind.cameraPosition,
+    AiTipCategory.lens => AiSvgIconKind.lensFocal,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -953,20 +951,14 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
                   ),
                   const SizedBox(height: ZSpace.sm),
                   if (res.sceneSummary.isNotEmpty)
-                    Text(
-                      res.sceneSummary,
-                      style: zt.titleSmall,
-                    ),
+                    Text(res.sceneSummary, style: zt.titleSmall),
                   if (res.cropRecommendation != null) ...[
                     const SizedBox(height: ZSpace.md),
                     _buildCropPreviewSection(res, res.cropRecommendation!),
                   ],
                   if (res.shootingTips.isNotEmpty) ...[
                     const SizedBox(height: ZSpace.md),
-                    Text(
-                      l10n.aiCoachShootingTipsSection,
-                      style: zt.titleSmall,
-                    ),
+                    Text(l10n.aiCoachShootingTipsSection, style: zt.titleSmall),
                     const SizedBox(height: ZSpace.xs),
                     for (final tip in res.shootingTips)
                       Container(
@@ -1100,10 +1092,7 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
                           color: zc.accent,
                         ),
                         const SizedBox(width: ZSpace.xs),
-                        Text(
-                          l10n.aiCoachNp3Section,
-                          style: zt.titleSmall,
-                        ),
+                        Text(l10n.aiCoachNp3Section, style: zt.titleSmall),
                       ],
                     ),
                     const SizedBox(height: ZSpace.xs),
@@ -1159,10 +1148,7 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
     );
 
     if (widget.isDialog) {
-      return Padding(
-        padding: const EdgeInsets.all(ZSpace.lg),
-        child: body,
-      );
+      return Padding(padding: const EdgeInsets.all(ZSpace.lg), child: body);
     }
 
     return SafeArea(
@@ -1218,10 +1204,7 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
               ),
               const SizedBox(width: ZSpace.xs),
               Expanded(
-                child: Text(
-                  l10n.aiCoachCropPreviewTitle,
-                  style: zt.titleSmall,
-                ),
+                child: Text(l10n.aiCoachCropPreviewTitle, style: zt.titleSmall),
               ),
               ZTag(
                 text: '$orientLabel ${rec.aspectRatio}',
@@ -1294,8 +1277,9 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      onPressed: () =>
-                          setState(() => _showFullFrameBox = !_showFullFrameBox),
+                      onPressed: () => setState(
+                        () => _showFullFrameBox = !_showFullFrameBox,
+                      ),
                       icon: AiSvgIcon(
                         AiSvgIconKind.cropFrame,
                         size: 14,
@@ -1362,8 +1346,9 @@ class _AiCoachSheetState extends State<_AiCoachSheet> {
                     variant: ZButtonVariant.tonal,
                     size: ZButtonSize.sm,
                     isLoading: _focusingSubject,
-                    onTap:
-                        _focusingSubject ? null : () => _focusCropSubject(res),
+                    onTap: _focusingSubject
+                        ? null
+                        : () => _focusCropSubject(res),
                   ),
                 ),
               ],
@@ -1480,10 +1465,7 @@ class _InfoBlock extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             body,
-            style: zt.caption.copyWith(
-              color: zc.textSecondary,
-              height: 1.35,
-            ),
+            style: zt.caption.copyWith(color: zc.textSecondary, height: 1.35),
           ),
         ],
       ),
@@ -1512,13 +1494,14 @@ class AiViewfinderTipBanner extends StatelessWidget {
     final zt = context.zt;
     final l10n = context.l10n;
     final rec = result.cropRecommendation;
-    final firstTip =
-        result.shootingTips.isNotEmpty ? result.shootingTips.first : null;
+    final firstTip = result.shootingTips.isNotEmpty
+        ? result.shootingTips.first
+        : null;
     final headline = firstTip?.title.isNotEmpty == true
         ? firstTip!.title
         : (rec?.subjectTitle.isNotEmpty == true
-            ? rec!.subjectTitle
-            : result.cameraMoveHint);
+              ? rec!.subjectTitle
+              : result.cameraMoveHint);
     final ratioBadge = rec != null
         ? '${rec.isPortrait ? l10n.aiCoachOrientationPortrait : (rec.orientation == 'square' ? l10n.aiCoachOrientationSquare : l10n.aiCoachOrientationLandscape)} ${rec.aspectRatio}'
         : l10n.aiCoachOverlayPillLabel;
@@ -1540,11 +1523,7 @@ class AiViewfinderTipBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              AiSvgIcon(
-                AiSvgIconKind.cropFrame,
-                size: 15,
-                color: zc.accent,
-              ),
+              AiSvgIcon(AiSvgIconKind.cropFrame, size: 15, color: zc.accent),
               const SizedBox(width: ZSpace.xs),
               ZTag(text: ratioBadge, compact: true, color: zc.accent),
               const SizedBox(width: ZSpace.xs + 2),

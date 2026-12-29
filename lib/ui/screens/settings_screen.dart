@@ -455,6 +455,20 @@ String _splashFrequencyLabel(
   SplashAnimationFrequency.off => l10n.settingsSplashOff,
 };
 
+String _deviceLayoutLabel(AppLocalizations l10n, DeviceLayoutMode mode) =>
+    switch (mode) {
+      DeviceLayoutMode.system => l10n.deviceLayoutSystem,
+      DeviceLayoutMode.phone => l10n.deviceLayoutPhone,
+      DeviceLayoutMode.tablet => l10n.deviceLayoutTablet,
+    };
+
+String _deviceLayoutDescription(AppLocalizations l10n, DeviceLayoutMode mode) =>
+    switch (mode) {
+      DeviceLayoutMode.system => l10n.deviceLayoutSystemSub,
+      DeviceLayoutMode.phone => l10n.deviceLayoutPhoneSub,
+      DeviceLayoutMode.tablet => l10n.deviceLayoutTabletSub,
+    };
+
 IconData _themeIcon(AppThemeMode mode) => switch (mode) {
   AppThemeMode.system => Icons.brightness_auto_outlined,
   AppThemeMode.light => Icons.light_mode_outlined,
@@ -585,6 +599,37 @@ class _AppearanceDetailContent extends StatelessWidget {
                           onTap: () =>
                               settings.setSplashAnimationFrequency(frequency),
                         ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+            ZSection(
+              title: l10n.deviceLayoutTitle,
+              children: [
+                for (final mode in DeviceLayoutMode.values)
+                  Builder(
+                    builder: (context) {
+                      final selected = mode == settings.deviceLayoutMode;
+                      return ZTile(
+                        key: ValueKey<String>(
+                          'settings_device_layout_${mode.name}',
+                        ),
+                        leadingIcon: switch (mode) {
+                          DeviceLayoutMode.system => Icons.devices_outlined,
+                          DeviceLayoutMode.phone => Icons.smartphone_outlined,
+                          DeviceLayoutMode.tablet => Icons.tablet_mac_outlined,
+                        },
+                        leadingColor: selected ? zc.accent : zc.textSecondary,
+                        title: _deviceLayoutLabel(l10n, mode),
+                        subtitle: _deviceLayoutDescription(l10n, mode),
+                        showDivider: mode != DeviceLayoutMode.tablet,
+                        trailing: Icon(
+                          selected ? Icons.check_circle : Icons.circle_outlined,
+                          color: selected ? zc.accent : zc.textTertiary,
+                          size: 20,
+                        ),
+                        onTap: () => settings.setDeviceLayoutMode(mode),
                       );
                     },
                   ),
@@ -1749,10 +1794,11 @@ Widget _resetTile(BuildContext context, String title, VoidCallback reset) =>
       icon: const Icon(Icons.restore),
       label: Text(title),
       onPressed: () async {
-        final ok = await showDialog<bool>(
+        final ok = await showZDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(title),
+          builder: (ctx) => ZDialog(
+            title: title,
+            icon: Icons.restore_rounded,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),

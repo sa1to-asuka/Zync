@@ -236,6 +236,8 @@ class _MediaInspectorState extends State<_MediaInspector> {
               (ZIcons.capture, l10n.galleryExifAperture, metadata.aperture),
               (ZIcons.sun, l10n.captureIso, metadata.iso),
               (ZIcons.focus, l10n.galleryExifFocal, metadata.focalLength),
+              if (metadata.hasGps)
+                (Icons.location_on, 'GPS', metadata.gpsSummary),
             ],
           ];
           final horizontalInset = widget.landscape ? ZSpace.xl : ZSpace.lg;

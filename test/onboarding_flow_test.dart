@@ -17,10 +17,9 @@ Widget _buildTestOnboarding() {
     child: Builder(
       builder: (context) {
         final settings = SettingsScope.of(context);
-        final locale = resolveZyncLocale(
-          settings.language,
-          const [Locale('zh', 'CN')],
-        );
+        final locale = resolveZyncLocale(settings.language, const [
+          Locale('zh', 'CN'),
+        ]);
         L10n.syncWithLocale(locale);
         return MaterialApp(
           locale: locale,
@@ -61,10 +60,22 @@ void main() {
     expect(find.text('Choose Your Language'), findsOneWidget);
   });
 
-  testWidgets('完整走完 4 步欢迎引导（语言 -> 外观 -> 工作流 -> 配置 AI API Key）并持久化完成状态',
-      (tester) async {
+  testWidgets('完整走完 5 步欢迎引导（包含设备布局选择）并持久化完成状态', (tester) async {
     await tester.pumpWidget(_buildTestOnboarding());
     await tester.pumpAndSettle();
+
+    final orientationCalls = <Object?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') {
+        orientationCalls.add(call.arguments);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
 
     // Step 1 -> Step 2
     await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
@@ -72,8 +83,9 @@ void main() {
     expect(find.text('选择暗房外观'), findsOneWidget);
 
     // 切换浅色模式
-    final lightFinder =
-        find.byKey(const ValueKey<String>('onboarding_theme_light'));
+    final lightFinder = find.byKey(
+      const ValueKey<String>('onboarding_theme_light'),
+    );
     await tester.ensureVisible(lightFinder);
     await tester.tap(lightFinder);
     await tester.pumpAndSettle();
@@ -82,9 +94,24 @@ void main() {
     // Step 2 -> Step 3
     await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
     await tester.pumpAndSettle();
+    expect(find.text('设备布局'), findsOneWidget);
+    final tabletMode = find.byKey(
+      const ValueKey<String>('onboarding_device_layout_tablet'),
+    );
+    await tester.ensureVisible(tabletMode);
+    await tester.tap(tabletMode);
+    await tester.pumpAndSettle();
+    expect(AppSettings.instance.deviceLayoutMode, DeviceLayoutMode.tablet);
+    expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.tablet_mac_rounded), findsOneWidget);
+    expect(orientationCalls, isEmpty);
+
+    // Step 3 -> Step 4
+    await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
+    await tester.pumpAndSettle();
     expect(find.text('直连尼康相机工作流'), findsOneWidget);
 
-    // Step 3 -> Step 4 (配置 AI API Key)
+    // Step 4 -> Step 5 (配置 AI API Key)
     await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
     await tester.pumpAndSettle();
     expect(find.text('配置 AI API Key'), findsOneWidget);
@@ -98,6 +125,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
     await tester.pumpAndSettle();
     expect(AppSettings.instance.onboardingCompleted, isTrue);
+    expect(orientationCalls.single, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
     expect(
       AppSettings.instance.aiGuidePromptVersion,
       AppSettings.currentAiGuideVersion,
@@ -117,10 +148,10 @@ void main() {
     );
   });
 
-  testWidgets('冷启动进入主界面时即使未配置 API Key 也不再强弹配置指南',
-      (tester) async {
+  testWidgets('冷启动进入主界面时即使未配置 API Key 也不再强弹配置指南', (tester) async {
     final tmp = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('zync_no_push_'));
+      () => Directory.systemTemp.createTemp('zync_no_push_'),
+    );
     const channel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async => tmp!.path);
@@ -133,7 +164,8 @@ void main() {
     });
 
     await tester.runAsync(
-        () => AiSettingsStore.instance.ensureInitialized(overrideDirectory: tmp));
+      () => AiSettingsStore.instance.ensureInitialized(overrideDirectory: tmp),
+    );
     AppSettings.instance.setOnboardingCompleted(true);
     AppSettings.instance.setAiGuidePromptVersion('');
 

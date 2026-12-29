@@ -378,7 +378,8 @@ class ConnectScreenState extends State<ConnectScreen>
     final isConnected = widget.driver.isConnected;
     final safeInsets = MediaQuery.paddingOf(context);
     final safeWidth = paneWidth - safeInsets.horizontal;
-    final isDashboard = safeWidth >= kAdaptiveTwoPaneBreakpoint;
+    final isDashboard =
+        context.zb.isTwoPane && safeWidth >= kAdaptiveTwoPaneBreakpoint;
     final isLandscapeDashboard =
         isDashboard &&
         MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -931,7 +932,7 @@ class ConnectScreenState extends State<ConnectScreen>
                     Icon(
                       Icons.sync_alt_rounded,
                       size: 16,
-                      color: autoTransfer ? zc.success : zc.textTertiary,
+                      color: autoTransfer ? zc.accent : zc.textTertiary,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -945,8 +946,6 @@ class ConnectScreenState extends State<ConnectScreen>
                     const SizedBox(width: 6),
                     Switch(
                       value: autoTransfer,
-                      activeThumbColor: zc.success,
-                      activeTrackColor: zc.success.withAlpha(100),
                       onChanged: (val) {
                         setState(() {
                           widget.shootAndTransferController?.setEnabled(val);
@@ -1283,6 +1282,9 @@ class ConnectScreenState extends State<ConnectScreen>
     );
     List<BleDeviceInfo> bleDevices = [];
     var isScanningBle = false;
+    var isConnectingBle = false;
+    var isSyncingGps = false;
+    var loadedBleStatus = false;
     var bleConnectedName = '';
 
     showModalBottomSheet<void>(
@@ -1310,10 +1312,32 @@ class ConnectScreenState extends State<ConnectScreen>
               }
             }
 
-            if (bleConnectedName.isEmpty &&
-                !isScanningBle &&
-                bleDevices.isEmpty) {
-              refreshBleStatus();
+            if (!loadedBleStatus) {
+              loadedBleStatus = true;
+              unawaited(refreshBleStatus());
+            }
+
+            Future<void> connectGpsCamera(BleDeviceInfo device) async {
+              setSheetState(() => isConnectingBle = true);
+              var result = await CameraNativeBridge.connectBleDevice(
+                device.address,
+              );
+              for (
+                var attempt = 0;
+                ctx.mounted && result['status'] == 'connecting' && attempt < 20;
+                attempt++
+              ) {
+                await Future<void>.delayed(const Duration(milliseconds: 300));
+                if (!ctx.mounted) return;
+                result = await CameraNativeBridge.getBleStatus();
+              }
+              if (!ctx.mounted) return;
+              setSheetState(() {
+                isConnectingBle = false;
+                bleConnectedName = result['status'] == 'connected'
+                    ? device.name
+                    : '';
+              });
             }
 
             Widget coordField(
@@ -1494,7 +1518,9 @@ class ConnectScreenState extends State<ConnectScreen>
                                 const SizedBox(width: ZSpace.xs),
                                 Expanded(
                                   child: Text(
-                                    bleConnectedName.isNotEmpty
+                                    isConnectingBle
+                                        ? l10n.connectConnectingButton
+                                        : bleConnectedName.isNotEmpty
                                         ? '${EngineL10n.gpsConnectedBleCamera(l10n.localeName)}: $bleConnectedName'
                                         : EngineL10n.gpsOptionalBleHint(
                                             l10n.localeName,
@@ -1510,7 +1536,10 @@ class ConnectScreenState extends State<ConnectScreen>
                                   ),
                                 ),
                                 TextButton(
-                                  onPressed: isScanningBle
+                                  onPressed:
+                                      isScanningBle ||
+                                          isConnectingBle ||
+                                          isSyncingGps
                                       ? null
                                       : () async {
                                           setSheetState(
@@ -1557,18 +1586,9 @@ class ConnectScreenState extends State<ConnectScreen>
                                         d.name,
                                         style: const TextStyle(fontSize: 11),
                                       ),
-                                      onPressed: () async {
-                                        final res =
-                                            await CameraNativeBridge.connectBleDevice(
-                                              d.address,
-                                            );
-                                        if (ctx.mounted &&
-                                            res['status'] == 'connected') {
-                                          setSheetState(() {
-                                            bleConnectedName = d.name;
-                                          });
-                                        }
-                                      },
+                                      onPressed: isConnectingBle || isSyncingGps
+                                          ? null
+                                          : () => connectGpsCamera(d),
                                     ),
                                 ],
                               ),
@@ -1582,13 +1602,15 @@ class ConnectScreenState extends State<ConnectScreen>
                             Padding(
                               padding: const EdgeInsets.only(right: ZSpace.sm),
                               child: OutlinedButton(
-                                onPressed: () {
-                                  NikonBleLss.sessionLatitude = null;
-                                  NikonBleLss.sessionLongitude = null;
-                                  NikonBleLss.sessionAltitude = null;
-                                  if (mounted) setState(() {});
-                                  Navigator.pop(ctx);
-                                },
+                                onPressed: isSyncingGps
+                                    ? null
+                                    : () {
+                                        NikonBleLss.sessionLatitude = null;
+                                        NikonBleLss.sessionLongitude = null;
+                                        NikonBleLss.sessionAltitude = null;
+                                        if (mounted) setState(() {});
+                                        Navigator.pop(ctx);
+                                      },
                                 child: Text(l10n.commonReset),
                               ),
                             ),
@@ -1599,6 +1621,7 @@ class ConnectScreenState extends State<ConnectScreen>
                               ),
                               icon: Icons.check_circle_outline,
                               expanded: true,
+                              isLoading: isSyncingGps || isConnectingBle,
                               onTap: () async {
                                 final lat = NikonBleLss.tryParseCoordinate(
                                   latController.text,
@@ -1615,6 +1638,7 @@ class ConnectScreenState extends State<ConnectScreen>
                                     0.0;
                                 if (lat == null ||
                                     lon == null ||
+                                    !alt.isFinite ||
                                     lat < -90 ||
                                     lat > 90 ||
                                     lon < -180 ||
@@ -1628,6 +1652,7 @@ class ConnectScreenState extends State<ConnectScreen>
                                   );
                                   return;
                                 }
+                                setSheetState(() => isSyncingGps = true);
                                 NikonBleLss.sessionLatitude = lat;
                                 NikonBleLss.sessionLongitude = lon;
                                 NikonBleLss.sessionAltitude = alt;
@@ -1646,7 +1671,7 @@ class ConnectScreenState extends State<ConnectScreen>
                                       timePayload: timePayload,
                                     );
                                 _addLog(
-                                  '【拍摄经纬度】已设为 ${NikonBleLss.formatCoordinatesDms(lat, lon)} (${alt.round()}m)，41B 0x2007 负载已生成 (bleWritten=$bleWritten)',
+                                  '[GPS] Local coordinates updated, BLE 0x2007 write completed=$bleWritten',
                                 );
                                 if (mounted) setState(() {});
                                 if (ctx.mounted) {
@@ -1657,8 +1682,12 @@ class ConnectScreenState extends State<ConnectScreen>
                                         ? EngineL10n.gpsInjectedSuccessToast(
                                             l10n.localeName,
                                           )
-                                        : '${EngineL10n.gpsSavedSuccessPrefix(l10n.localeName)}: ${NikonBleLss.formatCoordinatesDms(lat, lon)}',
-                                    tone: ZStatusTone.success,
+                                        : EngineL10n.gpsSavedLocallyToast(
+                                            l10n.localeName,
+                                          ),
+                                    tone: bleWritten
+                                        ? ZStatusTone.success
+                                        : ZStatusTone.warning,
                                   );
                                 }
                               },

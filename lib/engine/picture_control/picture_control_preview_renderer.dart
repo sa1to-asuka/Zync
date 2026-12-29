@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
+
 import 'np3_codec.dart';
 
 /// 已解码并缩放的预览原图 RGB 缓冲（供 Isolate 后台零拷贝重渲染使用）。
@@ -9,11 +11,13 @@ class DecodedPreviewRgb {
   final int width;
   final int height;
   final Uint8List rgb;
+  final Uint8List? originalPng;
 
   const DecodedPreviewRgb({
     required this.width,
     required this.height,
     required this.rgb,
+    this.originalPng,
   });
 }
 
@@ -30,6 +34,7 @@ class RenderPreviewRequest {
   final int monoToning;
   final int monoToningSaturation;
   final int quality;
+  final bool lossless;
 
   const RenderPreviewRequest({
     required this.width,
@@ -43,20 +48,22 @@ class RenderPreviewRequest {
     required this.monoToning,
     required this.monoToningSaturation,
     required this.quality,
+    this.lossless = false,
   });
 }
 
-DecodedPreviewRgb? _decodeAndResizePreviewIsolate((Uint8List, int) args) {
+DecodedPreviewRgb? _decodeAndResizePreviewIsolate((Uint8List, int, bool) args) {
   final rawBytes = args.$1;
   final maxDim = args.$2;
   return PictureControlPreviewRenderer.decodeAndResizePreviewRgb(
     rawBytes,
     maxDim: maxDim,
+    includeOriginalPng: args.$3,
   );
 }
 
-Uint8List _renderPreviewJpgIsolate(RenderPreviewRequest req) =>
-    PictureControlPreviewRenderer.renderPreviewJpgFromRgb(req);
+Uint8List _renderPreviewImageIsolate(RenderPreviewRequest req) =>
+    PictureControlPreviewRenderer._renderPreviewImageFromRgb(req);
 
 /// 尼康优化校准配方近似预览渲染引擎。
 ///
@@ -113,7 +120,8 @@ class PictureControlPreviewRenderer {
       if (fcHi != 0.0 || fcSh != 0.0 || fcWh != 0.0 || fcBk != 0.0) {
         final shadowWeight = (1.0 - x) * (1.0 - x);
         final highWeight = x * x;
-        x += fcSh * 0.18 * shadowWeight +
+        x +=
+            fcSh * 0.18 * shadowWeight +
             fcHi * 0.18 * highWeight +
             fcBk * 0.10 * (1.0 - x) +
             fcWh * 0.10 * x;
@@ -125,7 +133,8 @@ class PictureControlPreviewRenderer {
 
   static double _applySContrast(double x, double amount) {
     final centered = x - 0.5;
-    final adjusted = centered * (1.0 + amount * 1.35) -
+    final adjusted =
+        centered * (1.0 + amount * 1.35) -
         amount * 1.8 * centered * centered * centered;
     return (adjusted + 0.5).clamp(0.0, 1.0);
   }
@@ -179,8 +188,9 @@ class PictureControlPreviewRenderer {
       9 => (22.0, -12.0, 16.0), // Red-Purple
       _ => (0.0, 0.0, 0.0),
     };
-    final toningStrength =
-        recipe.monoToning == 0 ? 0.0 : ((recipe.monoToningSaturation + 1) / 8.0);
+    final toningStrength = recipe.monoToning == 0
+        ? 0.0
+        : ((recipe.monoToningSaturation + 1) / 8.0);
 
     for (final pixel in copy) {
       final rIn = pixel.r.toInt().clamp(0, 255);
@@ -232,35 +242,59 @@ class PictureControlPreviewRenderer {
   static DecodedPreviewRgb? decodeAndResizePreviewRgb(
     Uint8List rawBytes, {
     int maxDim = 768,
+    bool includeOriginalPng = false,
   }) {
     final decoded = img.decodeImage(rawBytes);
     if (decoded == null) return null;
-    final resized = decoded.width > maxDim || decoded.height > maxDim
-        ? (decoded.width >= decoded.height
-            ? img.copyResize(decoded, width: maxDim)
-            : img.copyResize(decoded, height: maxDim))
-        : decoded;
-    final w = resized.width;
-    final h = resized.height;
-    final rgb = Uint8List(w * h * 3);
-    var k = 0;
-    for (final pixel in resized) {
-      rgb[k++] = pixel.r.toInt().clamp(0, 255);
-      rgb[k++] = pixel.g.toInt().clamp(0, 255);
-      rgb[k++] = pixel.b.toInt().clamp(0, 255);
-    }
-    return DecodedPreviewRgb(width: w, height: h, rgb: rgb);
+    final oriented = img.bakeOrientation(decoded);
+    final resized = oriented.width > maxDim || oriented.height > maxDim
+        ? img.copyResize(
+            oriented,
+            width: oriented.width >= oriented.height ? maxDim : null,
+            height: oriented.height > oriented.width ? maxDim : null,
+            interpolation: img.Interpolation.average,
+          )
+        : oriented;
+    final rgb = resized
+        .convert(format: img.Format.uint8, numChannels: 3)
+        .getBytes(order: img.ChannelOrder.rgb);
+    return DecodedPreviewRgb(
+      width: resized.width,
+      height: resized.height,
+      rgb: rgb,
+      originalPng: includeOriginalPng
+          ? _encodePreviewPng(resized.width, resized.height, rgb)
+          : null,
+    );
   }
 
-  /// 通过后台 Isolate 异步解码与缩放预览图，避免卡顿 UI 线程。
   static Future<DecodedPreviewRgb?> decodePreviewRgbAsync(
     Uint8List rawBytes, {
     int maxDim = 768,
-  }) =>
-      compute(_decodeAndResizePreviewIsolate, (rawBytes, maxDim));
+    bool includeOriginalPng = false,
+  }) => compute(_decodeAndResizePreviewIsolate, (
+    rawBytes,
+    maxDim,
+    includeOriginalPng,
+  ));
 
-  /// 基于平坦 RGB 字节执行 LUT 曲线 + 饱和度/色相/单色滤镜渲染并编码 JPEG。
-  static Uint8List renderPreviewJpgFromRgb(RenderPreviewRequest req) {
+  static Uint8List _encodePreviewPng(int width, int height, Uint8List rgb) =>
+      img.encodePng(
+        img.Image.fromBytes(
+          width: width,
+          height: height,
+          bytes: rgb.buffer,
+          bytesOffset: rgb.offsetInBytes,
+          numChannels: 3,
+          order: img.ChannelOrder.rgb,
+        ),
+        level: 1,
+      );
+
+  static Uint8List renderPreviewJpgFromRgb(RenderPreviewRequest req) =>
+      _renderPreviewImageFromRgb(req);
+
+  static Uint8List _renderPreviewImageFromRgb(RenderPreviewRequest req) {
     final outRgb = Uint8List(req.rgb.length);
     final lut = req.lut256;
     final satFactor = req.satFactor;
@@ -329,6 +363,8 @@ class PictureControlPreviewRenderer {
       outRgb[i + 2] = b.round().clamp(0, 255);
     }
 
+    if (req.lossless) return _encodePreviewPng(req.width, req.height, outRgb);
+
     final imgOut = img.Image.fromBytes(
       width: req.width,
       height: req.height,
@@ -344,6 +380,18 @@ class PictureControlPreviewRenderer {
     DecodedPreviewRgb base,
     PictureControlRecipe recipe, {
     int quality = 84,
+  }) => _renderPreviewAsync(base, recipe, quality: quality);
+
+  static Future<Uint8List> renderComparisonPngAsync(
+    DecodedPreviewRgb base,
+    PictureControlRecipe recipe,
+  ) => _renderPreviewAsync(base, recipe, lossless: true);
+
+  static Future<Uint8List> _renderPreviewAsync(
+    DecodedPreviewRgb base,
+    PictureControlRecipe recipe, {
+    int quality = 84,
+    bool lossless = false,
   }) {
     final lut = buildToneLut256(recipe);
     final baseSat = switch (recipe.base) {
@@ -359,7 +407,7 @@ class PictureControlPreviewRenderer {
     final hueStep = (recipe.hueQuarters ?? 0) / 4.0;
 
     return compute(
-      _renderPreviewJpgIsolate,
+      _renderPreviewImageIsolate,
       RenderPreviewRequest(
         width: base.width,
         height: base.height,
@@ -372,6 +420,7 @@ class PictureControlPreviewRenderer {
         monoToning: recipe.monoToning,
         monoToningSaturation: recipe.monoToningSaturation,
         quality: quality,
+        lossless: lossless,
       ),
     );
   }
@@ -384,8 +433,7 @@ class PictureControlPreviewRenderer {
     final midOut = lut[128] / 255.0;
     final highOut = lut[232] / 255.0;
     final slope = ((highOut - shadowOut) / (208.0 / 255.0)).clamp(0.55, 1.55);
-    final bias =
-        ((midOut - 0.5 * slope) * 255.0).clamp(-42.0, 42.0);
+    final bias = ((midOut - 0.5 * slope) * 255.0).clamp(-42.0, 42.0);
 
     if (recipe.isMonochrome) {
       final (double wR, double wG, double wB) = switch (recipe.monoFilter) {
@@ -400,10 +448,26 @@ class PictureControlPreviewRenderer {
       final bM = wB * slope;
       final sepiaBoost = recipe.monoToning == 1 ? 10.0 : 0.0;
       return <double>[
-        rM, gM, bM, 0, bias + sepiaBoost,
-        rM, gM, bM, 0, bias + sepiaBoost * 0.25,
-        rM, gM, bM, 0, bias - sepiaBoost * 0.7,
-        0, 0, 0, 1, 0,
+        rM,
+        gM,
+        bM,
+        0,
+        bias + sepiaBoost,
+        rM,
+        gM,
+        bM,
+        0,
+        bias + sepiaBoost * 0.25,
+        rM,
+        gM,
+        bM,
+        0,
+        bias - sepiaBoost * 0.7,
+        0,
+        0,
+        0,
+        1,
+        0,
       ];
     }
 
@@ -427,10 +491,26 @@ class PictureControlPreviewRenderer {
     final sb = (1.0 - s) * lumB;
 
     return <double>[
-      (sr + s) * slope, sg * slope, sb * slope, 0, bias,
-      sr * slope, (sg + s) * slope, sb * slope, 0, bias,
-      sr * slope, sg * slope, (sb + s) * slope, 0, bias,
-      0, 0, 0, 1, 0,
+      (sr + s) * slope,
+      sg * slope,
+      sb * slope,
+      0,
+      bias,
+      sr * slope,
+      (sg + s) * slope,
+      sb * slope,
+      0,
+      bias,
+      sr * slope,
+      sg * slope,
+      (sb + s) * slope,
+      0,
+      bias,
+      0,
+      0,
+      0,
+      1,
+      0,
     ];
   }
 }
