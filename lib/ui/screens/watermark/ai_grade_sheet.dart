@@ -41,59 +41,41 @@ Future<String?> showAiGradeModal({
   List<SpektraStockInfo>? spektraStocks,
   bool preResizedJpeg = false,
 }) {
-  final zc = context.zc;
   final isWide =
       context.zb.isTwoPane ||
       (context.zb.isWide && MediaQuery.sizeOf(context).width >= 640);
 
+  final panel = AiGradeSheet(
+    imageBytes: imageBytes,
+    stats: stats,
+    metadata: metadata,
+    spektraStocks: spektraStocks,
+    preResizedJpeg: preResizedJpeg,
+    onPreviewPayload: onPreviewPayload,
+    onSavePreset: onSavePreset,
+    onToggleCompareOriginal: onToggleCompareOriginal,
+    isDialog: isWide,
+  );
+
   if (isWide) {
-    return showDialog<String>(
+    return showZDialog<String>(
       context: context,
       builder: (dlgCtx) => Dialog(
-        backgroundColor: zc.surfaceElevated,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         insetPadding: const EdgeInsets.all(ZSpace.xl),
-        shape: RoundedRectangleBorder(
-          borderRadius: ZRadius.brLg,
-          side: BorderSide(color: zc.outline, width: 0.8),
-        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 600,
             maxHeight: MediaQuery.sizeOf(dlgCtx).height * 0.88,
           ),
-          child: AiGradeSheet(
-            imageBytes: imageBytes,
-            stats: stats,
-            metadata: metadata,
-            spektraStocks: spektraStocks,
-            preResizedJpeg: preResizedJpeg,
-            onPreviewPayload: onPreviewPayload,
-            onSavePreset: onSavePreset,
-            onToggleCompareOriginal: onToggleCompareOriginal,
-            isDialog: true,
-          ),
+          child: ZGlass(radius: ZRadius.lg, child: panel),
         ),
       ),
     );
   }
 
-  return showZSheet<String>(
-    dark: true,
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => AiGradeSheet(
-      imageBytes: imageBytes,
-      stats: stats,
-      metadata: metadata,
-      spektraStocks: spektraStocks,
-      preResizedJpeg: preResizedJpeg,
-      onPreviewPayload: onPreviewPayload,
-      onSavePreset: onSavePreset,
-      onToggleCompareOriginal: onToggleCompareOriginal,
-      isDialog: false,
-    ),
-  );
+  return showZSheet<String>(context: context, builder: (_) => panel);
 }
 
 /// AI 智能识图调色面板 2.0：
@@ -363,18 +345,6 @@ class _AiGradeSheetState extends State<AiGradeSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!widget.isDialog)
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: ZSpace.md),
-              decoration: BoxDecoration(
-                color: zc.outline,
-                borderRadius: ZRadius.brPill,
-              ),
-            ),
-          ),
         Row(
           children: [
             AiSvgIcon(

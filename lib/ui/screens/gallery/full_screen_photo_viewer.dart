@@ -459,7 +459,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
   }
 
   void _showExifDetailSheet(BuildContext context, CameraMediaGroup group) {
-    final dark = ZyncPalette.dark;
+    final palette = context.zc;
     final l10n = context.l10n;
     final primary = group.primaryItem;
     final key = _currentCacheKey;
@@ -467,7 +467,6 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
 
     showZSheet<void>(
       context: context,
-      dark: true,
       builder: (ctx) => ValueListenableBuilder<int>(
         valueListenable: _metaRevision,
         builder: (_, revision, child) {
@@ -488,13 +487,13 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
                       Text(
                         l10n.galleryExifDetailSheetTitle,
                         style: TextStyle(
-                          color: dark.textPrimary,
+                          color: palette.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       IconButton(
-                        icon: Icon(ZIcons.close, color: dark.textPrimary),
+                        icon: Icon(ZIcons.close, color: palette.textPrimary),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
@@ -503,9 +502,9 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: dark.surfaceHigh,
+                      color: palette.surfaceHigh,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: dark.outline),
+                      border: Border.all(color: palette.outline),
                     ),
                     child: Column(
                       children: [
@@ -581,16 +580,19 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
   }
 
   Widget _buildExifParamItem(String label, String value) {
-    final dark = ZyncPalette.dark;
+    final palette = context.zc;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(label, style: TextStyle(color: dark.textTertiary, fontSize: 10)),
+        Text(
+          label,
+          style: TextStyle(color: palette.textTertiary, fontSize: 10),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           style: TextStyle(
-            color: dark.textPrimary,
+            color: palette.textPrimary,
             fontSize: 13,
             fontWeight: FontWeight.bold,
             fontFamily: 'monospace',
@@ -601,7 +603,7 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
   }
 
   Widget _buildExifMetaRow(String label, String value) {
-    final dark = ZyncPalette.dark;
+    final palette = context.zc;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -609,14 +611,14 @@ class _FullScreenPhotoViewerState extends State<FullScreenPhotoViewer>
           width: 64,
           child: Text(
             label,
-            style: TextStyle(color: dark.textTertiary, fontSize: 11),
+            style: TextStyle(color: palette.textTertiary, fontSize: 11),
           ),
         ),
         Expanded(
           child: Text(
             value,
             style: TextStyle(
-              color: dark.textPrimary,
+              color: palette.textPrimary,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),

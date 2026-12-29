@@ -21,10 +21,8 @@ Future<T?> showZSheet<T>({
   bool isScrollControlled = true,
   bool useSafeArea = true,
   double maxWidth = 560,
-  bool dark = false,
 }) {
   final zc = context.zc;
-  final zt = context.zt;
 
   return showModalBottomSheet<T>(
     context: context,
@@ -38,8 +36,9 @@ Future<T?> showZSheet<T>({
     barrierColor: zc.overlayScrim,
     constraints: BoxConstraints(maxWidth: maxWidth),
     builder: (sheetCtx) {
+      final zc = sheetCtx.zc;
+      final zt = sheetCtx.zt;
       return ZGlass(
-        dark: dark,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         sigma: 18,
         child: SafeArea(

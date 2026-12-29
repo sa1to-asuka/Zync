@@ -16,7 +16,6 @@ Future<String?> showWatermarkFontStoreSheet(
   required String currentFontId,
 }) {
   return showZSheet<String>(
-    dark: context.zc.isDark,
     context: context,
     isScrollControlled: true,
     builder: (ctx) => _WatermarkFontStoreSheet(currentFontId: currentFontId),

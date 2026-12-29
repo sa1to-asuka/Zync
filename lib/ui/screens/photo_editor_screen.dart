@@ -97,7 +97,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     final mode = _controller.denoiseEnabled
         ? PhotoEditSaveMode.saveAsCopy
         : await showZSheet<PhotoEditSaveMode>(
-            dark: context.zc.isDark,
             context: context,
             builder: (ctx) => _buildSaveSheet(ctx),
           );

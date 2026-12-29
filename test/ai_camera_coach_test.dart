@@ -9,7 +9,7 @@ import 'package:zync/engine/ai/ai_color_grader.dart';
 import 'package:zync/engine/ai/ai_provider_config.dart';
 import 'package:zync/engine/picture_control/picture_control_store.dart';
 import 'package:zync/l10n/l10n.dart';
-import 'package:zync/ui/design/theme.dart';
+import 'package:zync/ui/design/design.dart';
 import 'package:zync/ui/screens/capture/ai_coach_overlay.dart';
 import 'package:zync/ui/screens/watermark/ai_grade_sheet.dart';
 
@@ -212,6 +212,75 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('竖屏 2:3'), findsOneWidget);
       expect(find.text('等亮色衣物路人经过'), findsOneWidget);
+    });
+
+    testWidgets('AI grade modal uses one palette for its surface and title', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      for (final size in [const Size(390, 844), const Size(1024, 768)]) {
+        tester.view.physicalSize = size;
+        for (final dark in [false, true]) {
+          final theme = dark ? ZyncTheme.darkTheme : ZyncTheme.lightTheme;
+          final palette = dark ? ZyncPalette.dark : ZyncPalette.light;
+          await tester.pumpWidget(MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(highContrast: true),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showAiGradeModal(
+                    context: context,
+                    imageBytes: Uint8List(0),
+                    stats: const ImageColorStats(
+                      avgLuma: 0.5,
+                      shadowFraction: 0.1,
+                      highlightFraction: 0.1,
+                      dynamicSpread: 0.6,
+                      warmBias: 0,
+                      greenTint: 0,
+                      avgSaturation: 0.3,
+                    ),
+                    onPreviewPayload: (_) {},
+                    onSavePreset: (_, __) async {},
+                  ),
+                  child: const Text('Open AI Grade'),
+                ),
+              ),
+            ),
+          ));
+          await tester.tap(find.text('Open AI Grade'));
+          await tester.pumpAndSettle();
+          final panel = find.byType(AiGradeSheet);
+          expect(panel, findsOneWidget);
+          final backdrop = find.ancestor(
+            of: panel,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).color ==
+                      palette.glassSurfaceOpaque,
+            ),
+          );
+          expect(backdrop, findsOneWidget);
+          final title = tester.element(panel).l10n.aiGradeSheetTitle;
+          expect(
+            tester.widget<Text>(find.text(title).first).style?.color,
+            palette.typography.headline.color,
+          );
+          expect(tester.takeException(), isNull);
+          Navigator.of(tester.element(panel)).pop();
+          await tester.pumpAndSettle();
+        }
+      }
     });
 
     testWidgets('AiGradeSheet 在手机与平板尺寸及中日英三语下无溢出并禁止静默伪装离线结果',

@@ -185,7 +185,7 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
     final l10n = context.l10n;
     final metadata = await _readExportInspectorExif(item, () => mounted);
     if (!mounted) return;
-    final dark = ZyncPalette.dark;
+    final palette = context.zc;
     final details = <(String, String)>[
       (l10n.collageFileSize, '${item.fileName} (${item.sizeFormatted})'),
       if (metadata?.capturedDate.isNotEmpty == true)
@@ -205,7 +205,6 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
     ];
     showZSheet<void>(
       context: context,
-      dark: true,
       builder: (ctx) => SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -216,7 +215,7 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
               Text(
                 l10n.galleryExifDetailSheetTitle,
                 style: TextStyle(
-                  color: dark.textPrimary,
+                  color: palette.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -228,12 +227,12 @@ class _FullScreenLocalImageViewerState extends State<FullScreenLocalImageViewer>
                   contentPadding: EdgeInsets.zero,
                   title: Text(
                     row.$1,
-                    style: TextStyle(color: dark.textTertiary, fontSize: 12),
+                    style: TextStyle(color: palette.textTertiary, fontSize: 12),
                   ),
                   subtitle: Text(
                     row.$2,
                     style: TextStyle(
-                      color: dark.textPrimary,
+                      color: palette.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
