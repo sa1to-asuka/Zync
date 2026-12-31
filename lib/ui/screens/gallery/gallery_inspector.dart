@@ -9,7 +9,7 @@ extension _GalleryInspector on GalleryScreenState {
         : _exportedGalleryData.flatItemsFor(_exportedZoomTier);
     final index = camera
         ? cameraItems.indexWhere(
-            (item) => item.baseName == _inspectedCameraItem,
+            (item) => item.cardKey == _inspectedCameraItem,
           )
         : exports.indexWhere((item) => item.fileName == _inspectedExport);
     if (index < 0) {

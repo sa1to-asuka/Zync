@@ -77,7 +77,7 @@ class ExposureSettingsBracketPort implements BracketPort {
   @override
   Future<CameraFileItem?> capture() async {
     final outcome = await captureController.capture();
-    return outcome is CaptureConfirmed ? outcome.file : null;
+    return outcome is CaptureConfirmed && outcome.singleFrame ? outcome.file : null;
   }
 
   @override
@@ -130,8 +130,8 @@ class DriverFocusStackPort implements FocusStackPort {
     // 表现为焦点一直在动但相机没拍。镜头在 MF 档时普通快门同样不会重新对焦。
     final outcome = await captureController.capture();
     switch (outcome) {
-      case CaptureConfirmed(:final file):
-        return file;
+      case CaptureConfirmed(:final file, :final singleFrame):
+        return singleFrame ? file : null;
       case CaptureRejected(:final responseCode):
         AppLogManager.instance.add(
             '[focus] capture rejected 0x${responseCode.toRadixString(16)}');

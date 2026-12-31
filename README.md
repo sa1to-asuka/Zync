@@ -393,6 +393,18 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | On-device neural network inference runtime for Android (XNNPACK) | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | Offline 468-point 3D face mesh detection driving portrait retouch & sculpt | Apache-2.0 |
 
+Zync 4.1.0 groups verified capture sequences in both the camera card and exported gallery. The workspace saves camera originals locally before processing. It provides video synthesis with playback preview, pixel stacking, and separate star averaging and star-trail modes for up to 512 frames. Pixel stacking can reconstruct a PNG above 100 MP when the original resolution and subpixel coverage are sufficient.
+
+### Camera sequence references
+
+| Project | Reference | Upstream license |
+| --- | --- | --- |
+| [ExifTool](https://github.com/exiftool/exiftool) | Nikon and EXIF metadata tag reference | Perl Artistic License / GPL |
+| [focus-stack](https://github.com/PetteriAimonen/focus-stack) | Focus stacking and frame alignment reference | MIT |
+| [OpenCV](https://github.com/opencv/opencv) | Image registration research reference | Apache-2.0 |
+| [STScI Drizzle](https://github.com/spacetelescope/drizzle) | Subpixel alignment and astronomical resampling research reference | BSD-3-Clause |
+| [Handheld Multi-Frame Super-Resolution](https://github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution) | Handheld burst super-resolution research reference | MIT |
+
 ### Design references
 
 The Zync 4.0.0 interface draws on these published design guidelines.

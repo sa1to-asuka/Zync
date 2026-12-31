@@ -35,7 +35,10 @@ sealed class CaptureOutcome {
 /// 已经在对象列表里看到新文件。
 class CaptureConfirmed extends CaptureOutcome {
   final CameraFileItem file;
-  const CaptureConfirmed(this.file);
+  const CaptureConfirmed(this.file, {this.singleFrame = true});
+
+  /// False when the capture window contains multiple distinct card frames.
+  final bool singleFrame;
 }
 
 /// 快门指令被接受，但在超时时间内没有观察到新文件。

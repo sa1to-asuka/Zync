@@ -949,6 +949,7 @@ class DownloadManager extends ChangeNotifier {
     DownloadTask task,
     File target, {
     required void Function(int current, int total) onProgress,
+    bool Function()? isCancelled,
   }) async {
     if (!driver.isConnected) {
       throw const CameraFailure(CameraFailureKind.disconnected);
@@ -968,6 +969,7 @@ class DownloadManager extends ChangeNotifier {
     final reads = CameraReads.of(driver);
 
     bool shouldStop() =>
+        (isCancelled?.call() ?? false) ||
         _disposed ||
         !driver.isConnected ||
         isPaused ||
@@ -1364,6 +1366,7 @@ class DownloadManager extends ChangeNotifier {
     CameraFileItem file, {
     void Function(double progress)? onProgress,
     String suffix = '',
+    bool Function()? isCancelled,
   }) async {
     if (!driver.isConnected || file.size <= 0) return null;
     final task = DownloadTask(
@@ -1393,6 +1396,7 @@ class DownloadManager extends ChangeNotifier {
       await _downloadToFile(
         task,
         partial,
+        isCancelled: isCancelled,
         onProgress: (current, total) {
           if (total > 0) onProgress?.call((current / total).clamp(0.0, 1.0));
         },
@@ -1402,8 +1406,13 @@ class DownloadManager extends ChangeNotifier {
           : '${partial.path}.media';
       final finalFile = File(finalPath);
       await _deleteIfExists(finalFile);
+      if (isCancelled?.call() ?? false) {
+        await _deleteIfExists(partial);
+        return null;
+      }
       return await partial.rename(finalFile.path);
     } catch (_) {
+      if (isCancelled != null) await _deleteIfExists(partial);
       return null;
     }
   }

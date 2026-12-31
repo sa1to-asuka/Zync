@@ -6,7 +6,8 @@ import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 import 'dart:ui' as ui show Image;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
+import 'package:flutter/foundation.dart'
+    show compute, defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart'
     show
         Drag,
@@ -34,12 +35,16 @@ import '../../core/utils/raw_preview_extractor.dart';
 import '../../core/utils/raw_range_preview.dart';
 import '../../core/utils/video_capture_date.dart';
 import '../../engine/transfer/camera_reads.dart';
+import '../../engine/capture/camera_sequence_store.dart';
+import '../../engine/capture/camera_sequence_detection.dart';
+import 'gallery/sequence_workspace.dart';
 import 'gallery/photo_detail_controller.dart';
 import '../../engine/transfer/download_plan.dart';
 import '../../engine/transfer/download_manager.dart';
 import '../../engine/transfer/export_history_manager.dart';
 import '../../engine/transfer/shoot_and_transfer.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/sequence_l10n.dart';
 import '../../protocol/camera_driver.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../../protocol/nikon_driver.dart';
@@ -52,6 +57,8 @@ import 'transfer_center_screen.dart';
 import 'video_editor_screen.dart';
 
 part 'gallery/camera_media_group.dart';
+part 'gallery/gallery_sequences.dart';
+part 'gallery/exported_sequences.dart';
 part 'gallery/exported_media_image.dart';
 part 'gallery/full_screen_local_viewer.dart';
 part 'gallery/full_screen_photo_viewer.dart';
@@ -100,6 +107,22 @@ class GalleryScreenState extends State<GalleryScreen>
     with TickerProviderStateMixin {
   /// 合并后的相机媒体组列表
   List<CameraMediaGroup> _groups = [];
+  final _sequenceStore = CameraSequenceStore.instance;
+  final _expandedSequences = <String>{};
+  final _checkedCadences = <String>{};
+  final _cadencePreciseTimes = <String, String?>{};
+  final _cadenceContinuous = <String>{};
+  String? _cadenceMetadataOwner;
+  Timer? _cadenceTimer;
+  bool _checkingCadence = false;
+  final _sequenceCovers = <CameraMediaGroup, _VisibleCameraSequence>{};
+  final _sequenceFrameDays = <CameraMediaGroup, CalendarDay?>{};
+  final _localSequenceCovers = <ExportedMediaItem, List<ExportedMediaItem>>{};
+  final _localSequenceRaw = <ExportedMediaItem, ExportedMediaItem>{};
+  final _localSequenceMetadata = <String, CameraExif?>{};
+  final _expandedLocalSequences = <String>{};
+  List<CameraSequence> _archivedSequences = const [];
+  int _localSequenceScan = 0;
   final _cameraMetadata = Expando<CameraExif>();
   final _removedDuringLoad = <int>{};
   final _addedDuringLoad = <int, CameraFileItem>{};
@@ -216,6 +239,8 @@ class GalleryScreenState extends State<GalleryScreen>
     _activeScrollController.zoomOffset = null;
     _dragStartIndex = null;
     _galleryTab = tab;
+    if (tab == 0) _scheduleCadenceScan();
+    if (tab == 1) _scanExportedSequences();
   }
 
   /// 历史导出管理器
@@ -287,6 +312,8 @@ class GalleryScreenState extends State<GalleryScreen>
   @override
   void initState() {
     super.initState();
+    _sequenceStore.addListener(_onCameraSequencesChanged);
+    _loadCameraSequences();
     _appliedRevision = AppSettings.instance.galleryRevision;
     AppSettings.instance.addListener(_applyPreferences);
     final savedFilter = AppSettings.instance.activeFilter;
@@ -343,6 +370,7 @@ class GalleryScreenState extends State<GalleryScreen>
       AppLogManager.instance.add('[gallery] state=$state');
       if (state == CameraConnectionState.connected) {
         setState(() => _activeTab = 0);
+        _loadCameraSequences();
         _loadCameraFiles();
       } else if (state == CameraConnectionState.disconnected) {
         _cacheEpoch++;
@@ -379,6 +407,7 @@ class GalleryScreenState extends State<GalleryScreen>
 
   void _onHistoryChanged() {
     _exportedSectionCache = null;
+    if (_activeTab == 1) _scanExportedSequences();
     if (_activeFilter == _GalleryFilter.synced ||
         _activeFilter == _GalleryFilter.unsynced) {
       _cameraSectionCache = null;
@@ -401,6 +430,8 @@ class GalleryScreenState extends State<GalleryScreen>
     AppSettings.instance.removeListener(_applyPreferences);
     _layoutDelay?.cancel();
     _historyManager.removeListener(_onHistoryChanged);
+    _sequenceStore.removeListener(_onCameraSequencesChanged);
+    _cadenceTimer?.cancel();
     _scrollController.removeListener(_dismissCameraEntranceOnScroll);
     _cancelPinchFrame();
     _pinchSettleController.dispose();
@@ -458,7 +489,7 @@ class GalleryScreenState extends State<GalleryScreen>
         .toList();
     setState(() {
       _updateMediaGroups(remaining);
-      final validBaseNames = _groups.map((g) => g.baseName).toSet();
+      final validBaseNames = _groups.map((g) => g.cardKey).toSet();
       _selectedBaseNames.removeWhere((name) => !validBaseNames.contains(name));
       if (_selectedBaseNames.isEmpty) _isSelectionMode = false;
     });
@@ -780,7 +811,7 @@ class GalleryScreenState extends State<GalleryScreen>
           : '';
       final isVid = item.isVideo || ext == 'MOV' || ext == 'MP4';
 
-      final key = isVid ? '$baseName#video' : baseName;
+      final key = '${item.storageId}:$baseName:${isVid ? 1 : 0}';
 
       if (!groupMap.containsKey(key)) {
         groupMap[key] = CameraMediaGroup(baseName: baseName);
@@ -809,6 +840,7 @@ class GalleryScreenState extends State<GalleryScreen>
         if (byHandle != 0) return byHandle;
         return b.baseName.compareTo(a.baseName);
       });
+    _scheduleCadenceScan();
   }
 
   /// 串行读取当前卡槽（或全部卡槽汇总）的存储容量信息。
@@ -889,8 +921,10 @@ class GalleryScreenState extends State<GalleryScreen>
       _cachedCameraGroups = _groups;
       _cachedCameraFilter = _activeFilter;
       _cameraSectionCache = _GallerySectionCache(
-        _filteredGroups,
-        (g) => parseCaptureDateDay(g.captureDate),
+        _foldCameraSequences(_filteredGroups),
+        (g) => _sequenceFrameDays.containsKey(g)
+            ? _sequenceFrameDays[g]
+            : parseCaptureDateDay(g.captureDate),
       );
     }
     return _cameraSectionCache!;
@@ -898,7 +932,9 @@ class GalleryScreenState extends State<GalleryScreen>
 
   _GallerySectionCache<ExportedMediaItem> get _exportedGalleryData =>
       _exportedSectionCache ??= _GallerySectionCache(
-        _historyManager.items.toList()..sort(ExportedMediaItem.newestFirst),
+        _foldExportedSequences(
+          _historyManager.items.toList()..sort(ExportedMediaItem.newestFirst),
+        ),
         (item) => CalendarDay.fromDateTime(item.galleryTime),
       );
 
@@ -1284,7 +1320,7 @@ class GalleryScreenState extends State<GalleryScreen>
     if (_selectedBaseNames.isEmpty) return '0 KB';
     int totalBytes = 0;
     for (final g in _groups) {
-      if (_selectedBaseNames.contains(g.baseName)) {
+      if (_selectedBaseNames.contains(g.cardKey)) {
         totalBytes += g.totalBytes;
       }
     }
@@ -1469,7 +1505,7 @@ class GalleryScreenState extends State<GalleryScreen>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          final validBaseNames = _groups.map((g) => g.baseName).toSet();
+          final validBaseNames = _groups.map((g) => g.cardKey).toSet();
           _selectedBaseNames.removeWhere(
             (name) => !validBaseNames.contains(name),
           );
@@ -1739,7 +1775,7 @@ class GalleryScreenState extends State<GalleryScreen>
         _selectedBaseNames.clear();
         _isSelectionMode = false;
       } else {
-        _selectedBaseNames.addAll(_groups.map((g) => g.baseName));
+        _selectedBaseNames.addAll(_groups.map((g) => g.cardKey));
         _isSelectionMode = _groups.isNotEmpty;
       }
     });
@@ -1760,7 +1796,7 @@ class GalleryScreenState extends State<GalleryScreen>
 
   void _toggleSelectCameraDay(List<CameraMediaGroup> dayItems) {
     HapticFeedback.selectionClick();
-    final names = dayItems.map((g) => g.baseName).toList();
+    final names = dayItems.map((g) => g.cardKey).toList();
     final allSelected = names.every(_selectedBaseNames.contains);
     setState(() {
       if (allSelected) {
@@ -1801,7 +1837,7 @@ class GalleryScreenState extends State<GalleryScreen>
   List<String> _displayKeys() => _activeTab == 0
       ? _cameraGalleryData
             .flatItemsFor(_cameraZoomTier)
-            .map((g) => g.baseName)
+            .map((g) => g.cardKey)
             .toList()
       : _exportedGalleryData
             .flatItemsFor(_exportedZoomTier)
@@ -2138,7 +2174,7 @@ class GalleryScreenState extends State<GalleryScreen>
 
   Future<void> _handleExport() async {
     final selected = _groups
-        .where((g) => _selectedBaseNames.contains(g.baseName))
+        .where((g) => _selectedBaseNames.contains(g.cardKey))
         .toList();
     if (selected.isEmpty) return;
 
@@ -2243,7 +2279,7 @@ class GalleryScreenState extends State<GalleryScreen>
   // ==========================================
 
   List<CameraMediaGroup> _orderedSelectedGroups() {
-    final byName = {for (final g in _groups) g.baseName: g};
+    final byName = {for (final g in _groups) g.cardKey: g};
     return _selectedBaseNames
         .map((n) => byName[n])
         .whereType<CameraMediaGroup>()
@@ -2407,7 +2443,7 @@ class GalleryScreenState extends State<GalleryScreen>
   /// 多选删除：先选择删除范围，再按“相机先、本地后”逐组删除。
   Future<void> _handleDeleteSelected() async {
     final selected = _groups
-        .where((g) => _selectedBaseNames.contains(g.baseName))
+        .where((g) => _selectedBaseNames.contains(g.cardKey))
         .toList();
     if (selected.isEmpty) return;
 
@@ -2481,7 +2517,7 @@ class GalleryScreenState extends State<GalleryScreen>
       }
 
       if (scope == _DeleteScope.localAndCamera && cameraDeleted) {
-        removedFromCamera.add(group.baseName);
+        removedFromCamera.add(group.cardKey);
         if (_loadInProgress)
           _removedDuringLoad.addAll(files.map((file) => file.handle));
         for (final file in files) {
@@ -2492,10 +2528,10 @@ class GalleryScreenState extends State<GalleryScreen>
         }
       }
       if (cameraDeleted && localDeleted) {
-        handled.add(group.baseName);
+        handled.add(group.cardKey);
       } else {
         if (scope == _DeleteScope.localAndCamera && cameraDeleted) {
-          handled.add(group.baseName);
+          handled.add(group.cardKey);
           localFailedAfterCameraDelete++;
         }
         failed++;
@@ -2506,7 +2542,7 @@ class GalleryScreenState extends State<GalleryScreen>
     setState(() {
       if (removedFromCamera.isNotEmpty) {
         _groups = _groups
-            .where((g) => !removedFromCamera.contains(g.baseName))
+            .where((g) => !removedFromCamera.contains(g.cardKey))
             .toList();
       }
       _selectedBaseNames.removeAll(handled);

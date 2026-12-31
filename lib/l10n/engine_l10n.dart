@@ -526,6 +526,26 @@ abstract final class EngineL10n {
     ),
 
     // ==================== 开源致谢描述 ====================
+    '尼康和 EXIF 元数据字段参考': (
+      en: 'Nikon and EXIF metadata tag reference',
+      ja: 'ニコンと EXIF のメタデータタグの参考資料',
+    ),
+    '对焦堆栈与帧对齐参考': (
+      en: 'Focus stacking and frame alignment reference',
+      ja: '深度合成と位置合わせの参考実装',
+    ),
+    '图像配准算法研究参考': (
+      en: 'Image registration research reference',
+      ja: '画像位置合わせの調査資料',
+    ),
+    '亚像素配准与星空重采样研究参考': (
+      en: 'Subpixel alignment and astronomical resampling research reference',
+      ja: 'サブピクセル位置合わせと天体画像の再サンプリングの調査資料',
+    ),
+    '手持连拍多帧超分辨率研究参考': (
+      en: 'Handheld burst super-resolution research reference',
+      ja: '手持ち連写の多フレーム超解像の調査資料',
+    ),
     'Z 系列三代能力分级、PTP/IP 0x000D 探活应答、0x9431 大文件分块与取景帧头遥测解析参考': (
       en: 'Reference for Z-series capability tiers, PTP/IP 0x000D keep-alive probe, 0x9431 large-object chunking and live-view header telemetry',
       ja: 'Zシリーズの世代別ケイパビリティ、PTP/IP 0x000D 生存確認、0x9431 大容量分割転送、ライブビューヘッダ解析のリファレンス',

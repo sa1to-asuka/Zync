@@ -470,9 +470,12 @@ class _FullScreenExportedVideoViewerState
               child: _isLoading
                   ? CircularProgressIndicator(color: dark.accent)
                   : (_controller != null && _controller!.value.isInitialized)
-                  ? AspectRatio(
-                      aspectRatio: _controller!.value.aspectRatio,
-                      child: VideoPlayer(_controller!),
+                  ? FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox.fromSize(
+                        size: _controller!.value.size,
+                        child: VideoPlayer(_controller!),
+                      ),
                     )
                   : Icon(
                       Icons.broken_image_outlined,

@@ -132,6 +132,35 @@ class VideoEditorBridge {
     }
   }
 
+  static Future<bool> supportsPhotoSequence(int width, int height, int fps) async {
+    try {
+      return await _channel.invokeMethod<bool>('supportsPhotoSequence', {
+        'width': width, 'height': height, 'fps': fps,
+      }) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<void> exportPhotoSequence({
+    required List<String> paths,
+    required String outputPath,
+    required int width,
+    required int height,
+    required int fps,
+    required int framesPerPhoto,
+    required int bitrate,
+    required bool crop,
+  }) async {
+    _installHandler();
+    await _channel.invokeMethod<Object?>('exportPhotoSequence', {
+      'paths': paths, 'outputPath': outputPath, 'width': width, 'height': height,
+      'fps': fps, 'framesPerPhoto': framesPerPhoto, 'bitrate': bitrate, 'crop': crop,
+    });
+  }
+
   static Future<VideoProxyResult?> createProxy(String path,
       {int targetHeight = 1080}) async {
     _installHandler();

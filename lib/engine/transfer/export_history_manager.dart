@@ -304,6 +304,15 @@ class ExportHistoryManager extends ChangeNotifier {
     return a.pathSegments.first==b.pathSegments.first && a.pathSegments.last==b.pathSegments.last;
   }
 
+  ExportedMediaItem? findByRecordedSource(String key) {
+    final uri = _sources[key];
+    if (uri == null) return null;
+    for (final item in _exportedItems) {
+      if (_sameMedia(item.mediaUri, uri)) return item;
+    }
+    return null;
+  }
+
   /// 有扩展名时只匹配同类型文件；不以 RAW 副本替代 JPG。
   ExportedMediaItem? findExportedItem(String fileName, {String? sourceKey}) {
     final upper = fileName.toUpperCase().trim();

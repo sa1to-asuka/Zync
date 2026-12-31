@@ -397,6 +397,18 @@ Wi-Fi 与 USB 传输遵循公开的 Picture Transfer Protocol 模型：
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android 端侧神经网络推理运行时（XNNPACK） | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | 离线 468 点 3D 人脸网格检测（驱动自然瘦脸、大眼、黑眼圈与牙齿精修） | Apache-2.0 |
 
+Zync 4.1.0 的相机卡与「已导出」都支持折叠拍摄序列。自动分组优先使用拍摄批次和尼康连续驱动标记，并核对精确拍摄间隔。工作台会先将相机卡原片同步到本地，再提供可预览的视频合成、像素堆栈，以及最多 512 张的星空堆栈和星轨模式。像素堆栈在原片分辨率和亚像素采样充分时可重建导出超过 1 亿像素的 PNG。
+
+### 相机序列参考项目
+
+| 项目 | 参考内容 | 上游许可证 |
+| --- | --- | --- |
+| [ExifTool](https://github.com/exiftool/exiftool) | 尼康和 EXIF 元数据字段参考 | Perl Artistic License / GPL |
+| [focus-stack](https://github.com/PetteriAimonen/focus-stack) | 对焦堆栈与帧对齐参考 | MIT |
+| [OpenCV](https://github.com/opencv/opencv) | 图像配准算法研究参考 | Apache-2.0 |
+| [STScI Drizzle](https://github.com/spacetelescope/drizzle) | 亚像素配准与星空重采样研究参考 | BSD-3-Clause |
+| [Handheld Multi-Frame Super-Resolution](https://github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution) | 手持连拍多帧超分辨率研究参考 | MIT |
+
 ### 界面设计参考
 
 Zync 4.0.0 的界面设计参考了以下公开指南。

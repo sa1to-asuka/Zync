@@ -543,7 +543,7 @@ extension _GalleryCards on GalleryScreenState {
                   count: sections[s].items.length,
                   isSelectionMode: _isSelectionMode,
                   allSelectedInDay: sections[s].items.every(
-                    (g) => _selectedBaseNames.contains(g.baseName),
+                    (g) => _selectedBaseNames.contains(g.cardKey),
                   ),
                   onToggleDay: () => _toggleSelectCameraDay(sections[s].items),
                 ),
@@ -562,7 +562,7 @@ extension _GalleryCards on GalleryScreenState {
                     final group = section.items[localIdx];
                     final globalIndex = section.startIndex + localIdx;
                     final isSelected = _selectedBaseNames.contains(
-                      group.baseName,
+                      group.cardKey,
                     );
                     final card = _buildMediaGroupCard(
                       group,
@@ -770,6 +770,12 @@ extension _GalleryCards on GalleryScreenState {
             label: l10n.galleryCollageButton,
             onPressed: count > 0 ? _handleCollageFromCamera : null,
           ),
+          if (count >= 2 && cameraSequenceIdentity(widget.driver) != null)
+            _selectionAction(
+              icon: Icons.collections_bookmark_outlined,
+              label: SequenceText.of(context).createGroup,
+              onPressed: _createCameraSequence,
+            ),
           _selectionAction(
             icon: Icons.delete_outline_rounded,
             label: l10n.commonDelete,
@@ -805,6 +811,17 @@ extension _GalleryCards on GalleryScreenState {
       selectAll: _selectAllLocal,
       allSelected: count > 0 && count == _historyManager.items.length,
       actions: [
+        _selectionAction(
+          icon: Icons.auto_awesome_motion_outlined,
+          label: SequenceText.of(context).compose,
+          onPressed:
+              _orderedSelectedLocalItems()
+                      .where((item) => !item.isVideo)
+                      .length >=
+                  2
+              ? _openSelectedLocalSequence
+              : null,
+        ),
         _selectionAction(
           icon: Icons.auto_awesome_mosaic_outlined,
           label: l10n.galleryCollageButton,
@@ -980,7 +997,7 @@ extension _GalleryCards on GalleryScreenState {
             movingTile: (item, tier) => ExportedMediaImage(
               key: ValueKey(item.mediaUri ?? item.file.path),
               item: item,
-              fit: BoxFit.cover,
+              fit: item.isVideo ? BoxFit.contain : BoxFit.cover,
               cacheWidth: tier.thumbCacheWidth,
               showVideoOverlay: false,
               retryGeneration: _exportPreviewGeneration,
@@ -1071,6 +1088,7 @@ extension _GalleryCards on GalleryScreenState {
     final zc = context.zc;
     final l10n = context.l10n;
     final isDense = tier.isDenseOverview;
+    final sequence = _localSequenceCovers[item];
     final isSelected =
         !isPreview &&
         !isDense &&
@@ -1087,6 +1105,10 @@ extension _GalleryCards on GalleryScreenState {
                   return;
                 }
                 if (!_isLocalSelectionMode) {
+                  if (sequence != null) {
+                    _openExportedSequence(sequence);
+                    return;
+                  }
                   if (_showsInspector) {
                     _refresh(() => _inspectedExport = item.fileName);
                   } else {
@@ -1133,7 +1155,7 @@ extension _GalleryCards on GalleryScreenState {
               _elasticThumbnail(
                 ExportedMediaImage(
                   item: item,
-                  fit: BoxFit.cover,
+                  fit: item.isVideo ? BoxFit.contain : BoxFit.cover,
                   cacheWidth: tier.thumbCacheWidth,
                   showVideoOverlay: !isDense,
                   retryGeneration: _exportPreviewGeneration,
@@ -1147,6 +1169,20 @@ extension _GalleryCards on GalleryScreenState {
                 ),
               ),
 
+              if (!isPreview &&
+                  !isDense &&
+                  !_isLocalSelectionMode &&
+                  sequence != null)
+                _sequenceToggle(
+                  expanded: _expandedLocalSequences.contains(item.favoriteKey),
+                  onTap: () => _refresh(() {
+                    _clearGalleryZoom();
+                    if (!_expandedLocalSequences.remove(item.favoriteKey)) {
+                      _expandedLocalSequences.add(item.favoriteKey);
+                    }
+                    _exportedSectionCache = null;
+                  }),
+                ),
               if (isSelected) ColoredBox(color: zc.accent.withAlpha(48)),
               if (!isPreview)
                 Positioned(
@@ -1299,6 +1335,7 @@ extension _GalleryCards on GalleryScreenState {
     final zc = context.zc;
     final l10n = context.l10n;
     final isDense = tier.isDenseOverview;
+    final sequence = _sequenceCovers[group];
     final isExported = !isDense && _historyManager.isExported(group.baseName);
     final isPartial =
         !isDense &&
@@ -1319,9 +1356,11 @@ extension _GalleryCards on GalleryScreenState {
                   return;
                 }
                 if (_isSelectionMode) {
-                  _toggleSelectGroup(group.baseName);
+                  _toggleSelectGroup(group.cardKey);
+                } else if (sequence != null) {
+                  _openCameraSequence(sequence);
                 } else if (_showsInspector) {
-                  _refresh(() => _inspectedCameraItem = group.baseName);
+                  _refresh(() => _inspectedCameraItem = group.cardKey);
                 } else if (group.isVideo) {
                   _openVideoEditor(group);
                 } else {
@@ -1344,7 +1383,7 @@ extension _GalleryCards on GalleryScreenState {
                         !isDense &&
                         _showsInspector &&
                         !_isSelectionMode &&
-                        _inspectedCameraItem == group.baseName)
+                        _inspectedCameraItem == group.cardKey)
                 ? Border.all(color: zc.accent, width: 2)
                 : null,
           ),
@@ -1362,6 +1401,11 @@ extension _GalleryCards on GalleryScreenState {
               ),
 
               if (isSelected) ColoredBox(color: zc.accent.withAlpha(48)),
+              if (sequence != null &&
+                  !isDense &&
+                  !isPreview &&
+                  !_isSelectionMode)
+                _cameraSequenceToggle(sequence),
 
               // 密集总览态（按月 / 按年）隐藏全部角标
               if (!isDense) ...[
@@ -1383,7 +1427,7 @@ extension _GalleryCards on GalleryScreenState {
                     right: 5,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => _toggleSelectGroup(group.baseName),
+                      onTap: () => _toggleSelectGroup(group.cardKey),
                       child: Container(
                         width: 22,
                         height: 22,

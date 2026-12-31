@@ -45,6 +45,9 @@ class IntervalShootingController extends ChangeNotifier {
   int _confirmed = 0;
   DateTime? _nextShotAt;
   CaptureOutcome? _lastOutcome;
+  final _captured = <CameraFileItem>[];
+  List<CameraFileItem> get capturedFiles => List.unmodifiable(_captured);
+
   IntervalHint _hint = IntervalHint.none;
 
   bool _running = false;
@@ -75,6 +78,7 @@ class IntervalShootingController extends ChangeNotifier {
   Future<void> start(IntervalShootingConfig config) async {
     if (_disposed || isActive) return;
     _config = config;
+    _captured.clear();
     _attempts = 0;
     _confirmed = 0;
     _lastOutcome = null;
@@ -141,6 +145,7 @@ class IntervalShootingController extends ChangeNotifier {
         _lastOutcome = outcome;
 
         if (outcome is CaptureConfirmed) {
+          if (outcome.singleFrame) _captured.add(outcome.file);
           _confirmed++;
         } else if (outcome is CaptureUnconfirmed) {
           _hint = IntervalHint.unconfirmed;

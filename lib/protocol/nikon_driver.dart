@@ -342,6 +342,7 @@ class NikonDriver
   /// `connected` 状态会在 GetDeviceInfo 之前就发出，此时还不知道相机是否
   /// 处于受限配对态。依赖存储卡/属性的调用方应等待该 Future 再动手。
   Completer<void>? _sessionInfoCompleter;
+  Object? get sequenceSessionIdentity => _sessionInfoCompleter;
 
   Future<void> get sessionInfoReady =>
       _sessionInfoCompleter?.future ?? Future<void>.value();

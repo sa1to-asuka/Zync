@@ -392,6 +392,18 @@ Wi-Fi と USB の転送は、公開されている Picture Transfer Protocol の
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Android オンデバイスニューラルネット推論ランタイム（XNNPACK） | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | オフライン 468 点 3D 顔メッシュ検出（人物美肌・小顔・デカ目補正を駆動） | Apache-2.0 |
 
+Zync 4.1.0 ではカメラカードと書き出し済みアルバムの両方で、確認できた撮影シーケンスを折りたたみます。カメラの原本を端末に保存してから、再生プレビュー付きの動画作成、画素スタック、最大 512 枚の星空スタックや星の軌跡の合成を行います。原画の解像度とサブピクセルのサンプリングが十分な場合は、1 億画素を超える PNG を再構成できます。
+
+### 撮影シーケンスの参考プロジェクト
+
+| プロジェクト | 参考内容 | 上流ライセンス |
+| --- | --- | --- |
+| [ExifTool](https://github.com/exiftool/exiftool) | ニコンと EXIF のメタデータタグの参考資料 | Perl Artistic License / GPL |
+| [focus-stack](https://github.com/PetteriAimonen/focus-stack) | 深度合成と位置合わせの参考実装 | MIT |
+| [OpenCV](https://github.com/opencv/opencv) | 画像位置合わせの調査資料 | Apache-2.0 |
+| [STScI Drizzle](https://github.com/spacetelescope/drizzle) | サブピクセル位置合わせと天体画像の再サンプリングの調査資料 | BSD-3-Clause |
+| [Handheld Multi-Frame Super-Resolution](https://github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution) | 手持ち連写の多フレーム超解像の調査資料 | MIT |
+
 ### UI デザイン参考資料
 
 Zync 4.0.0 の UI 設計は、以下の公開ガイドラインを参考にしています。

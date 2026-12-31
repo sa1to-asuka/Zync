@@ -573,6 +573,14 @@ class MainActivity: FlutterActivity() {
                     }
                 }
                 "photoSize", "photoRegion" -> mediaTask(result) { PhotoRegions.read(call) }
+                "renderPhotoStack" -> mediaTask(result) {
+                    val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+                    PhotoSequenceStack.render(call, manager.memoryClass)
+                }
+                "cancelPhotoStack" -> {
+                    call.argument<String>("job")?.let(PhotoSequenceStack::cancel)
+                    result.success(null)
+                }
                 "photoMemory" -> result.success((getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass)
                 "availableSpace" -> mediaTask(result) { (getExternalFilesDir(null) ?: filesDir).usableSpace }
                 "savedLength" -> mediaTask(result) {
@@ -2716,7 +2724,7 @@ class MainActivity: FlutterActivity() {
     private fun extractVideoThumbnail(videoPath: String, width: Int, height: Int): String? {
         val thumbDir = File(cacheDir, "video_thumbs")
         if (!thumbDir.exists()) thumbDir.mkdirs()
-        val hash = (videoPath + "_" + width + "_" + height).hashCode().toString()
+        val hash = (videoPath + "_fit2_" + width + "_" + height).hashCode().toString()
         val target = File(thumbDir, "thumb_$hash.jpg")
         if (target.exists() && target.length() > 0) return target.absolutePath
 
@@ -2738,10 +2746,14 @@ class MainActivity: FlutterActivity() {
                 retriever.frameAtTime
             } ?: return null
 
-            FileOutputStream(target).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            try {
+                FileOutputStream(target).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                }
+                target.absolutePath
+            } finally {
+                bitmap.recycle()
             }
-            target.absolutePath
         } catch (e: Exception) {
             Log.w(TAG, "extractVideoThumbnail failed: ${e.message}")
             null

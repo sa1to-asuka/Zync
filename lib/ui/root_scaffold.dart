@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/exif_helper.dart';
 import '../../engine/capture/capture_controller.dart';
+import '../engine/capture/camera_sequence_store.dart';
+import '../protocol/camera_driver.dart';
 import '../../engine/capture/interval_shooting_controller.dart';
 import '../../engine/capture/exposure_settings_controller.dart';
 import '../../engine/capture/movie_recording_controller.dart';
@@ -175,6 +177,12 @@ class _RootScaffoldState extends State<RootScaffold>
       capture: () => _captureController.capture(),
     );
     _cameraFolderController = CameraFolderController(driver: _driver);
+    _watchCaptureSequence(_intervalController, CameraSequenceKind.interval,
+        () => _intervalController.isActive, () => _intervalController.capturedFiles);
+    _watchCaptureSequence(_bracketController, CameraSequenceKind.exposure,
+        () => _bracketController.isActive, () => _bracketController.capturedFiles);
+    _watchCaptureSequence(_focusStackController, CameraSequenceKind.focus,
+        () => _focusStackController.isActive, () => _focusStackController.capturedFiles);
     AppSettings.instance.addListener(_syncLiveViewSettings);
     if (Platform.isAndroid) {
       _launchActionSubscription = CameraNativeBridge.launchActions.listen(
@@ -215,6 +223,28 @@ class _RootScaffoldState extends State<RootScaffold>
       // 持久化不可用不应影响正常传输，退化为纯内存队列。
       debugPrint('download queue persistence unavailable: $e');
     }
+  }
+
+  void _watchCaptureSequence(
+    Listenable controller,
+    CameraSequenceKind kind,
+    bool Function() isActive,
+    List<CameraFileItem> Function() captured,
+  ) {
+    String? camera;
+    controller.addListener(() {
+      if (isActive()) {
+        camera ??= cameraSequenceIdentity(_driver);
+        return;
+      }
+      final owner = camera;
+      camera = null;
+      if (owner != null && owner == cameraSequenceIdentity(_driver)) {
+        unawaited(CameraSequenceStore.instance
+            .record(owner, kind, captured())
+            .catchError((Object error) => debugPrint('Capture sequence: $error')));
+      }
+    });
   }
 
   void _handleUnexpectedDisconnect() {

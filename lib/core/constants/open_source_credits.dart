@@ -27,6 +27,36 @@ class OpenSourceCredit {
 
 const List<OpenSourceCredit> openSourceProjectCredits = [
   OpenSourceCredit(
+    name: 'ExifTool',
+    description: '尼康和 EXIF 元数据字段参考',
+    url: 'https://github.com/exiftool/exiftool',
+    license: 'Perl Artistic License / GPL',
+  ),
+  OpenSourceCredit(
+    name: 'focus-stack',
+    description: '对焦堆栈与帧对齐参考',
+    url: 'https://github.com/PetteriAimonen/focus-stack',
+    license: 'MIT',
+  ),
+  OpenSourceCredit(
+    name: 'OpenCV',
+    description: '图像配准算法研究参考',
+    url: 'https://github.com/opencv/opencv',
+    license: 'Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'STScI Drizzle',
+    description: '亚像素配准与星空重采样研究参考',
+    url: 'https://github.com/spacetelescope/drizzle',
+    license: 'BSD-3-Clause',
+  ),
+  OpenSourceCredit(
+    name: 'Handheld Multi-Frame Super-Resolution',
+    description: '手持连拍多帧超分辨率研究参考',
+    url: 'https://github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution',
+    license: 'MIT',
+  ),
+  OpenSourceCredit(
     name: 'SCUNet',
     description: '真实照片降噪模型，官方 PSNR 权重与离线原尺寸分块推理',
     url: 'https://github.com/cszn/SCUNet',

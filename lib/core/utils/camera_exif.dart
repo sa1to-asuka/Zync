@@ -3,7 +3,14 @@ part of 'raw_range_preview.dart';
 /// Read the primary TIFF, EXIF, and GPS directories. Nikon's embedded JPEG
 /// often omits exposure tags and can have its own, unrelated TIFF directory.
 class CameraExif {
-  CameraExif._(this.date, this.metadata);
+  CameraExif._(
+    this.date,
+    this.metadata, {
+    this.preciseCaptureDate,
+    this.nikonContinuous,
+  });
+  final String? preciseCaptureDate;
+  final bool? nikonContinuous;
   final String date;
   final PhotoMetadata metadata;
 
@@ -50,6 +57,7 @@ class _ExifReader {
   int height = 0;
   int base = 0;
   int? gpsIfdOffset;
+  bool? nikonContinuous;
   double? latitude;
   double? longitude;
   double? altitude;
@@ -107,6 +115,13 @@ class _ExifReader {
     }
     final date = tags[0x9003] ?? tags[0x9004] ?? tags[0x0132] ?? '';
     final orientation = int.tryParse(tags[0x0112] ?? '') ?? 1;
+    final subSecond = tags[0x9291];
+    final precise =
+        tags[0x9003] != null &&
+            subSecond != null &&
+            RegExp(r'^\d{1,6}$').hasMatch(subSecond)
+        ? '$date.$subSecond'
+        : null;
     return CameraExif._(
       date,
       ExifHelper.fromCameraTags(tags, date).copyWith(
@@ -117,6 +132,8 @@ class _ExifReader {
         longitude: longitude,
         altitude: altitude,
       ),
+      preciseCaptureDate: precise,
+      nikonContinuous: nikonContinuous,
     );
   }
 
@@ -193,6 +210,12 @@ class _ExifReader {
         exif = value;
       } else if (tag == 0x8825 && n == 1 && type == 4) {
         gpsIfdOffset = value;
+      } else if (tag == 0x927c &&
+          type == 7 &&
+          n >= 18 &&
+          value >= 8 &&
+          base + value + n <= limit) {
+        await _readNikonShootingMode(value, n);
       } else if (const {
         0x010f,
         0x0110,
@@ -200,6 +223,7 @@ class _ExifReader {
         0x0132,
         0x9003,
         0x9004,
+        0x9291,
       }.contains(tag)) {
         if (type != 2 || n == 0 || n > 256) continue;
         if (n > 4 && (value < 8 || base + value + n > limit)) continue;
@@ -234,6 +258,35 @@ class _ExifReader {
       }
     }
     return exif;
+  }
+
+  Future<void> _readNikonShootingMode(int offset, int length) async {
+    final header = await _at(offset, 18);
+    if (String.fromCharCodes(header.take(6)) != 'Nikon\u0000' || header[6] != 2)
+      return;
+    final data = ByteData.sublistView(header, 10);
+    final endian = switch (data.getUint16(0)) {
+      0x4949 => Endian.little,
+      0x4d4d => Endian.big,
+      _ => null,
+    };
+    if (endian == null || data.getUint16(2, endian) != 42) return;
+    final entries = data.getUint32(4, endian) + 10;
+    if (entries < 18 || entries + 2 > length) return;
+    final count = ByteData.sublistView(await _at(offset + entries, 2))
+        .getUint16(0, endian);
+    if (count > 256 || entries + 2 + count * 12 > length) return;
+    final ifd = ByteData.sublistView(
+      await _at(offset + entries + 2, count * 12),
+    );
+    for (var pos = 0; pos < ifd.lengthInBytes; pos += 12) {
+      if (ifd.getUint16(pos, endian) == 0x89 &&
+          ifd.getUint16(pos + 2, endian) == 3 &&
+          ifd.getUint32(pos + 4, endian) == 1) {
+        nikonContinuous = (ifd.getUint16(pos + 8, endian) & 1) != 0;
+        return;
+      }
+    }
   }
 
   Future<void> _readGpsDirectory(int offset) async {

@@ -77,10 +77,12 @@ class ZWorkspaceTabs extends StatelessWidget {
     required this.controller,
     required this.tabs,
     this.scrollable = false,
+    this.labelPadding = const EdgeInsets.symmetric(horizontal: 14),
   });
   final TabController controller;
   final List<Widget> tabs;
   final bool scrollable;
+  final EdgeInsetsGeometry labelPadding;
   @override
   Widget build(BuildContext context) {
     final p = context.zc;
@@ -109,7 +111,7 @@ class ZWorkspaceTabs extends StatelessWidget {
             borderRadius: ZRadius.brPill,
             color: p.accentContainer,
           ),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+          labelPadding: labelPadding,
           labelColor: p.accent,
           unselectedLabelColor: p.textSecondary,
           labelStyle: context.zt.label.copyWith(fontWeight: FontWeight.w700),

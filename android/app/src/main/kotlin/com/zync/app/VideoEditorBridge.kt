@@ -93,6 +93,14 @@ class VideoEditorBridge(
                 val outputPath = call.argument<String>("outputPath").orEmpty()
                 export(projectJson, outputPath, result)
             }
+            "supportsPhotoSequence" -> result.success(
+                supportsPhotoSequence(
+                    call.argument<Int>("width") ?: 0,
+                    call.argument<Int>("height") ?: 0,
+                    call.argument<Int>("fps") ?: 0,
+                )
+            )
+            "exportPhotoSequence" -> exportPhotoSequence(call, result)
             "captureFrame" -> {
                 val path = call.argument<String>("path").orEmpty()
                 val timeUs = call.argument<Number>("timeUs")?.toLong() ?: 0L
@@ -647,6 +655,82 @@ class VideoEditorBridge(
         transformer?.start(composition, output.absolutePath)
     }
 
+    private fun supportsPhotoSequence(width: Int, height: Int, fps: Int): Boolean {
+        if (width !in 2..3840 || height !in 2..3840 || fps !in listOf(24, 25, 30, 60)) return false
+        return try {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                if (!info.isEncoder || !info.supportedTypes.contains(MimeTypes.VIDEO_H264)) {
+                    false
+                } else {
+                    val capabilities = info.getCapabilitiesForType(MimeTypes.VIDEO_H264)
+                    capabilities.videoCapabilities.areSizeAndRateSupported(width, height, fps.toDouble())
+                }
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    private fun exportPhotoSequence(call: MethodCall, result: MethodChannel.Result) {
+        if (transformer != null || pendingResult != null) {
+            result.error("VIDEO_BUSY", "A video task is already running", null)
+            return
+        }
+        val paths = call.argument<List<String>>("paths").orEmpty()
+        val outputPath = call.argument<String>("outputPath").orEmpty()
+        val width = call.argument<Int>("width") ?: 0
+        val height = call.argument<Int>("height") ?: 0
+        val fps = call.argument<Int>("fps") ?: 0
+        val hold = call.argument<Int>("framesPerPhoto") ?: 0
+        val bitrate = call.argument<Int>("bitrate") ?: 12_000_000
+        if (paths.size < 2 || outputPath.isBlank() || hold !in 1..3600 ||
+            paths.any { !File(it).isFile } || !supportsPhotoSequence(width, height, fps)) {
+            result.error("VIDEO_SEQUENCE_INPUT", "Unsupported output or missing source frames", null)
+            return
+        }
+        val output = File(outputPath)
+        val crop = call.argument<Boolean>("crop") == true
+        val durationUs = hold * 1_000_000L / fps
+        val presentation = Presentation.createForWidthAndHeight(
+            width, height,
+            if (crop) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
+        )
+        val effects = Effects(emptyList(), listOf(presentation))
+        val items = paths.map { path ->
+            val item = MediaItem.Builder()
+                .setUri(Uri.fromFile(File(path)))
+                .setMimeType(MimeTypes.IMAGE_JPEG)
+                .setImageDurationMs((durationUs + 999L) / 1000L)
+                .build()
+            EditedMediaItem.Builder(item)
+                .setDurationUs(durationUs)
+                .setFrameRate(fps)
+                .setEffects(effects)
+                .build()
+        }
+        val sequence = EditedMediaItemSequence.withVideoFrom(items)
+        val composition = Composition.Builder(sequence).build()
+        val encoderFactory = DefaultEncoderFactory.Builder(context)
+            .setRequestedVideoEncoderSettings(
+                VideoEncoderSettings.Builder().setBitrate(bitrate).build()
+            )
+            .build()
+        pendingResult = result
+        pendingOutput = output
+        pendingDurationUs = durationUs * paths.size
+        try {
+            transformer = Transformer.Builder(context)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setEncoderFactory(encoderFactory)
+                .addListener(listener(output, isProxy = false))
+                .build()
+            transformer?.start(composition, output.absolutePath)
+            startProgressPolling()
+        } catch (error: RuntimeException) {
+            cancel()
+        }
+    }
+
     private fun projectDurationUs(clips: JSONArray): Long {
         var end = 0L
         for (i in 0 until clips.length()) {
@@ -684,6 +768,7 @@ class VideoEditorBridge(
         object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 mainHandler.post {
+                    if (pendingOutput !== output) return@post
                     stopProgressPolling()
                     val result = pendingResult
                     pendingResult = null
@@ -710,6 +795,7 @@ class VideoEditorBridge(
                 exportException: ExportException,
             ) {
                 mainHandler.post {
+                    if (pendingOutput !== output) return@post
                     stopProgressPolling()
                     val result = pendingResult
                     pendingResult = null
@@ -725,6 +811,7 @@ class VideoEditorBridge(
         stopProgressPolling()
         transformer?.cancel()
         transformer = null
+        pendingResult?.error("VIDEO_CANCELLED", "Video task cancelled", null)
         pendingResult = null
         pendingOutput = null
         pendingDurationUs = 0L

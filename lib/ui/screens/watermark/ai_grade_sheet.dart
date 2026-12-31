@@ -61,7 +61,7 @@ Future<String?> showAiGradeModal({
     return showZDialog<String>(
       context: context,
       builder: (dlgCtx) => Dialog(
-        backgroundColor: Colors.transparent,
+        backgroundColor: ZSwatch.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.all(ZSpace.xl),
         child: ConstrainedBox(

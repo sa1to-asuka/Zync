@@ -94,7 +94,11 @@ class CaptureController extends ChangeNotifier {
       (f) => !f.isFolder && !f.isRaw,
       orElse: () => files.last,
     );
-    return CaptureConfirmed(primary);
+    final names = files.where((file) => !file.isVideo).map((file) {
+      final base = file.fileName.replaceFirst(RegExp(r'\.[^.]+$'), '');
+      return (file.storageId, base.toUpperCase());
+    }).toSet();
+    return CaptureConfirmed(primary, singleFrame: names.length == 1 && !primary.isVideo);
   }
 
   /// 同时监听 `ObjectAdded` 事件与轮询对象列表，返回本次快门产生的所有新文件。

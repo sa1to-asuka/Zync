@@ -14,6 +14,8 @@ class CameraMediaGroup {
     this.videoItem,
   });
 
+  String get cardKey => '${primaryItem.storageId}:$baseName:${isVideo ? 1 : 0}';
+
   /// 主展示对象 (优先用 JPG 提取缩略图与 EXIF，若无则用 RAW 或视频)
   CameraFileItem get primaryItem => (jpegItem ?? rawItem ?? videoItem)!;
 

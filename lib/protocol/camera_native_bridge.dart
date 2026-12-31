@@ -619,6 +619,18 @@ class CameraNativeBridge {
     }
   }
 
+  static Future<List<int>?> renderPhotoStack({
+    required String output,
+    required String job,
+    required String mode,
+    required List<Map<String, Object>> frames,
+  }) => _channel.invokeListMethod<int>('renderPhotoStack', {
+    'output': output, 'job': job, 'mode': mode, 'frames': frames,
+  });
+
+  static Future<void> cancelPhotoStack(String job) =>
+      _channel.invokeMethod<void>('cancelPhotoStack', {'job': job});
+
   static Future<List<int>?> photoDimensions(String path) async {
     try {
       final result = await _channel.invokeListMethod<num>(
