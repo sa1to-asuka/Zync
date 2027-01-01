@@ -2232,6 +2232,12 @@ abstract class AppLocalizations {
   /// **'Untitled Preset'**
   String get presetUnnamed;
 
+  /// No description provided for @videoPlaybackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot play this video. The file may have been removed or its format may be unsupported.'**
+  String get videoPlaybackFailed;
+
   /// No description provided for @videoReadMetaFailed.
   ///
   /// In en, this message translates to:

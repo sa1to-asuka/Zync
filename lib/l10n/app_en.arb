@@ -732,6 +732,7 @@
   "presetEmptyMatch": "No matching presets",
   "presetNoAdjustments": "No adjustments",
   "presetUnnamed": "Untitled Preset",
+  "videoPlaybackFailed": "Cannot play this video. The file may have been removed or its format may be unsupported.",
   "videoReadMetaFailed": "Cannot read video metadata",
   "videoUnsupportedCodec": "Cannot play this video; verify codec support on device",
   "videoGeneratingProxyToast": "Generating 4s grade/LUT preview proxy…",

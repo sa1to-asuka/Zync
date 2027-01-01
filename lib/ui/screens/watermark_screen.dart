@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/capture_date.dart';
+import '../../core/utils/app_log_manager.dart';
 import '../../core/utils/exif_helper.dart';
 import '../../engine/ai/ai_color_grader.dart';
 import '../../engine/ai/ai_provider_config.dart';
@@ -895,11 +896,12 @@ class WatermarkScreenState extends State<WatermarkScreen>
       });
       _syncFilmPreview();
     } catch (e) {
-      if (mounted) setState(() => _isLoadingImage = false);
+      AppLogManager.instance.add('Watermark image decode failed: $e');
       if (mounted) {
+        setState(() => _isLoadingImage = false);
         showZToast(
           context,
-          context.l10n.wmParseImageFailed('$e'),
+          context.l10n.wmDecodeImageFailed,
           tone: ZStatusTone.danger,
         );
       }

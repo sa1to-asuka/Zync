@@ -46,7 +46,7 @@ class _HubAction {
 /// 摄影师工作台式主页 (Bento Studio Hub)：
 /// - 顶部：智能自动探测相机舱（已连接实时仪表盘+边拍边传开关 / 未连接自动识别 USB/Wi-Fi 直连双按钮+连接指南）
 /// - 中部：2×2 Bento 核心功能磁贴（选片快传、水印暗房、拼图工坊、传输中心）
-/// - 底部：最近影像直览流（点图即修/即看）
+/// - 底部：最近影像直览流（点击后查看照片或播放视频）
 class ConnectScreen extends StatefulWidget {
   final CameraDriver driver;
   final VoidCallback onConnected;
@@ -61,6 +61,8 @@ class ConnectScreen extends StatefulWidget {
     bool openFilter,
   })?
   onOpenWatermark;
+  final void Function(ExportedMediaItem, List<ExportedMediaItem>)?
+  onOpenRecentMedia;
   final VoidCallback? onOpenTransferCenter;
 
   /// 打开实时取景（手机端会全屏进入，平板端切到拍摄页）。
@@ -78,6 +80,7 @@ class ConnectScreen extends StatefulWidget {
     this.onDisconnect,
     this.onNavigateToGallery,
     this.onOpenWatermark,
+    this.onOpenRecentMedia,
     this.onOpenTransferCenter,
     this.onOpenCapture,
     this.onImportColor,
@@ -1143,19 +1146,7 @@ class ConnectScreenState extends State<ConnectScreen>
               itemBuilder: (context, idx) {
                 final item = items[idx];
                 return GestureDetector(
-                  onTap: () async {
-                    try {
-                      final file = await ExportHistoryManager().ensureLocalFile(
-                        item,
-                      );
-                      final bytes = await file.readAsBytes();
-                      final meta = await ExifHelper.parseBytes(bytes);
-                      widget.onOpenWatermark?.call(
-                        initialBytes: bytes,
-                        meta: meta,
-                      );
-                    } catch (_) {}
-                  },
+                  onTap: () => widget.onOpenRecentMedia?.call(item, items),
                   child: Container(
                     width: thumbSize,
                     decoration: BoxDecoration(
@@ -1171,6 +1162,7 @@ class ConnectScreenState extends State<ConnectScreen>
                           item: item,
                           fit: BoxFit.cover,
                           cacheWidth: 200,
+                          showVideoOverlay: item.isVideo,
                         ),
                         Positioned(
                           bottom: 4,

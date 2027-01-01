@@ -268,6 +268,7 @@ extension _GallerySequences on GalleryScreenState {
   Widget _cameraSequenceToggle(_VisibleCameraSequence sequence) {
     return _sequenceToggle(
       expanded: _expandedSequences.contains(sequence.record.id),
+      onCompose: () => _openCameraSequence(sequence),
       onTap: () => _refresh(() {
         _clearGalleryZoom();
         if (!_expandedSequences.remove(sequence.record.id)) {
@@ -281,41 +282,84 @@ extension _GallerySequences on GalleryScreenState {
   Widget _sequenceToggle({
     required bool expanded,
     required VoidCallback onTap,
+    required VoidCallback onCompose,
   }) {
     final strings = SequenceText.of(context);
     return Positioned.fill(
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Semantics(
-          expanded: expanded,
-          child: Tooltip(
-            message: expanded ? strings.collapse : strings.expand,
-            child: Material(
-              color: ZSwatch.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: onTap,
-                child: SizedBox(
-                  width: 44,
-                  height: 48,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: ZSwatch.pureBlack.withValues(alpha: .56),
-                          borderRadius: BorderRadius.circular(11),
+      child: Stack(
+        children: [
+          if (expanded)
+            Align(
+              alignment: Alignment.bottomLeft,
+              child: FractionallySizedBox(
+                widthFactor: .46,
+                alignment: Alignment.centerLeft,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 2, bottom: 2),
+                    child: IconButton(
+                      tooltip: strings.compose,
+                      onPressed: onCompose,
+                      icon: const Icon(Icons.layers_outlined, size: 19),
+                      style: IconButton.styleFrom(
+                        minimumSize: Size.zero,
+                        fixedSize: const Size.square(40),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: ZSwatch.pureWhite,
+                        backgroundColor: ZSwatch.pureBlack.withValues(
+                          alpha: .56,
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FractionallySizedBox(
+              widthFactor: .46,
+              alignment: Alignment.centerRight,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Semantics(
+                  expanded: expanded,
+                  child: Tooltip(
+                    message: expanded ? strings.collapse : strings.expand,
+                    child: Material(
+                      color: ZSwatch.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: onTap,
                         child: SizedBox(
-                          width: 25,
-                          height: 34,
-                          child: Icon(
-                            expanded
-                                ? Icons.chevron_left_rounded
-                                : Icons.chevron_right_rounded,
-                            size: 19,
-                            color: ZSwatch.pureWhite,
+                          width: 44,
+                          height: 48,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ZSwatch.pureBlack.withValues(
+                                    alpha: .56,
+                                  ),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: SizedBox(
+                                  width: 25,
+                                  height: 34,
+                                  child: Icon(
+                                    expanded
+                                        ? Icons.chevron_left_rounded
+                                        : Icons.chevron_right_rounded,
+                                    size: 19,
+                                    color: ZSwatch.pureWhite,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -325,7 +369,7 @@ extension _GallerySequences on GalleryScreenState {
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

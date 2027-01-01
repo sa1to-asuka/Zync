@@ -2119,24 +2119,32 @@ class GalleryScreenState extends State<GalleryScreen>
 
   void _openFullScreenLocalPreview(
     int initialIndex,
-    List<ExportedMediaItem> flatItems,
+    List<ExportedMediaItem> items,
   ) {
-    final items = flatItems;
-    if (initialIndex >= 0 && initialIndex < items.length) {
-      final target = items[initialIndex];
-      if (target.isVideo) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => FullScreenExportedVideoViewer(
-              item: target,
-              onDelete: (it) => _historyManager.deleteItem(it),
-            ),
+    if (initialIndex < 0 || initialIndex >= items.length) return;
+    openExportedMedia(items[initialIndex], items);
+  }
+
+  void openExportedMedia(
+    ExportedMediaItem target,
+    List<ExportedMediaItem> media,
+  ) {
+    if (target.isVideo) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FullScreenExportedVideoViewer(
+            item: target,
+            onDelete: _historyManager.deleteItem,
           ),
-        );
-        return;
-      }
+        ),
+      );
+      return;
     }
+
+    final items = media.where((item) => !item.isVideo).toList();
+    final initialIndex = items.indexOf(target);
+    if (initialIndex < 0) return;
 
     Navigator.push(
       context,

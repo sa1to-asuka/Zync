@@ -259,9 +259,11 @@ void showZToast(
         ),
         dismissDirection: DismissDirection.horizontal,
         content: ZGlass(
-          radius: 18,
-          sigma: 14,
-          borderColor: borderColor.withAlpha(170),
+          radius: 22,
+          sigma: 18,
+          borderColor: (effectiveError ? zc.outline : borderColor).withAlpha(
+            110,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: InkWell(
             onTap: () => messenger.hideCurrentSnackBar(),

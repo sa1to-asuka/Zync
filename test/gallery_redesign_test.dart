@@ -248,6 +248,9 @@ Future<void> _flushTimers(WidgetTester tester) async {
   }
 }
 
+final _fixtureYear = DateTime.now().year;
+final _previousFixtureYear = _fixtureYear - 1;
+
 void main() {
   late Directory directory;
   const paths = MethodChannel('plugins.flutter.io/path_provider');
@@ -622,7 +625,7 @@ void main() {
         format: 0x3801,
         size: (6.4 * 1024 * 1024).round(),
         fileName: 'DSC_0253.JPG',
-        captureDate: '20261217T090000',
+        captureDate: '${_fixtureYear}1217T090000',
       ),
       CameraFileItem(
         handle: 2,
@@ -630,7 +633,7 @@ void main() {
         format: 0x3801,
         size: (6.4 * 1024 * 1024).round(),
         fileName: 'DSC_0254.JPG',
-        captureDate: '20261216T180000',
+        captureDate: '${_fixtureYear}1216T180000',
       ),
       CameraFileItem(
         handle: 3,
@@ -638,7 +641,7 @@ void main() {
         format: 0x3801,
         size: (8.2 * 1024 * 1024).round(),
         fileName: 'DSC_0100.JPG',
-        captureDate: '20251201T120000',
+        captureDate: '${_previousFixtureYear}1201T120000',
       ),
     ];
 
@@ -675,10 +678,10 @@ void main() {
     // 日期标题按新到旧排列
     expect(find.text('12月17日'), findsOneWidget);
     expect(find.text('12月16日'), findsOneWidget);
-    expect(find.text('2025年12月1日'), findsOneWidget);
+    expect(find.text('${_previousFixtureYear}年12月1日'), findsOneWidget);
     final y17 = tester.getTopLeft(find.text('12月17日')).dy;
     final y16 = tester.getTopLeft(find.text('12月16日')).dy;
-    final yLastYear = tester.getTopLeft(find.text('2025年12月1日')).dy;
+    final yLastYear = tester.getTopLeft(find.text('${_previousFixtureYear}年12月1日')).dy;
     expect(y17, lessThan(y16));
     expect(y16, lessThan(yLastYear));
 
@@ -708,7 +711,7 @@ void main() {
           format: 0x3801,
           size: 4096,
           fileName: 'DSC_0001.JPG',
-          captureDate: '20261217T090000',
+          captureDate: '${_fixtureYear}1217T090000',
         ),
       ],
     );
@@ -865,14 +868,14 @@ void main() {
         'uri': f1.path,
         'name': 'DSC_0301.JPG',
         'size': (6.4 * 1024 * 1024).round(),
-        'modified': DateTime(2026, 12, 17, 10, 0).millisecondsSinceEpoch,
+        'modified': DateTime(_fixtureYear, 12, 17, 10, 0).millisecondsSinceEpoch,
         'path': f1.path,
       },
       {
         'uri': f2.path,
         'name': 'DSC_0302.JPG',
         'size': (4.2 * 1024 * 1024).round(),
-        'modified': DateTime(2025, 12, 1, 10, 0).millisecondsSinceEpoch,
+        'modified': DateTime(_previousFixtureYear, 12, 1, 10, 0).millisecondsSinceEpoch,
         'path': f2.path,
       },
     ];
@@ -911,7 +914,7 @@ void main() {
     }
 
     expect(find.text('12月17日'), findsOneWidget);
-    expect(find.text('2025年12月1日'), findsOneWidget);
+    expect(find.text('${_previousFixtureYear}年12月1日'), findsOneWidget);
     expect(find.text('DSC_0301.JPG'), findsNothing);
     expect(find.text('DSC_0302.JPG'), findsNothing);
     expect(find.text('6.4 MB'), findsNothing);
@@ -938,7 +941,7 @@ void main() {
         format: 0x3801,
         size: 4096,
         fileName: 'DSC_0401.JPG',
-        captureDate: '20261217T100000',
+        captureDate: '${_fixtureYear}1217T100000',
       ),
       CameraFileItem(
         handle: 2,
@@ -946,7 +949,7 @@ void main() {
         format: 0x3801,
         size: 4096,
         fileName: 'DSC_0402.JPG',
-        captureDate: '20261217T090000',
+        captureDate: '${_fixtureYear}1217T090000',
       ),
       CameraFileItem(
         handle: 3,
@@ -954,7 +957,7 @@ void main() {
         format: 0x3801,
         size: 4096,
         fileName: 'DSC_0403.JPG',
-        captureDate: '20261216T120000',
+        captureDate: '${_fixtureYear}1216T120000',
       ),
     ];
 
@@ -1086,7 +1089,7 @@ void main() {
         format: 0xB101,
         size: 16 * 1024 * 1024,
         fileName: 'DSC_0501.NEF',
-        captureDate: '20261217T100000',
+        captureDate: '${_fixtureYear}1217T100000',
       ),
       CameraFileItem(
         handle: 2,
@@ -1094,7 +1097,7 @@ void main() {
         format: 0x3801,
         size: 4096,
         fileName: 'DSC_0502.JPG',
-        captureDate: '20261105T100000',
+        captureDate: '${_fixtureYear}1105T100000',
       ),
       CameraFileItem(
         handle: 3,
@@ -1102,7 +1105,7 @@ void main() {
         format: 0x3801,
         size: 4096,
         fileName: 'DSC_0503.JPG',
-        captureDate: '20251201T100000',
+        captureDate: '${_previousFixtureYear}1201T100000',
       ),
     ];
 
@@ -1191,13 +1194,13 @@ void main() {
     expect(AppSettings.instance.cameraGalleryZoomTier, 1);
     expect(rawBadge, findsOneWidget);
 
-    // 5 → 8（按月：2026年12月 / 2026年11月 / 2025年12月，隐藏角标）
+    // 5 → 8（按月：当年 12 月 / 当年 11 月 / 去年 12 月，隐藏角标）
     await pinchIn();
     expect(currentCols(), 8);
     expect(AppSettings.instance.cameraGalleryZoomTier, 2);
-    expect(find.text('2026年12月'), findsOneWidget);
-    expect(find.text('2026年11月'), findsOneWidget);
-    expect(find.text('2025年12月'), findsOneWidget);
+    expect(find.text('${_fixtureYear}年12月'), findsOneWidget);
+    expect(find.text('${_fixtureYear}年11月'), findsOneWidget);
+    expect(find.text('${_previousFixtureYear}年12月'), findsOneWidget);
     expect(rawBadge, findsNothing);
 
     // 在 8 列点击照片：不打开 FullScreenPhotoViewer，而是平滑放大至 5 列
@@ -1208,13 +1211,13 @@ void main() {
     expect(currentCols(), 5);
     expect(find.text('12月17日'), findsOneWidget);
 
-    // 5 → 8 → 16（按年：2026年 / 2025年）
+    // 5 → 8 → 16（按年：当年 / 去年）
     await pinchIn();
     await pinchIn();
     expect(currentCols(), 16);
     expect(AppSettings.instance.cameraGalleryZoomTier, 3);
-    expect(find.text('2026年'), findsOneWidget);
-    expect(find.text('2025年'), findsOneWidget);
+    expect(find.text('${_fixtureYear}年'), findsOneWidget);
+    expect(find.text('${_previousFixtureYear}年'), findsOneWidget);
     expect(rawBadge, findsNothing);
 
     // 在 16 列点击照片同样平滑放大至 5 列
@@ -1246,7 +1249,7 @@ void main() {
           format: 0x3801,
           size: 4096,
           fileName: 'IMG_${(i + 1).toString().padLeft(4, '0')}.JPG',
-          captureDate: '20261217T100000',
+          captureDate: '${_fixtureYear}1217T100000',
         ),
       ),
     );
@@ -1438,7 +1441,7 @@ void main() {
         'uri': f1.path,
         'name': 'DSC_0601.JPG',
         'size': f1.lengthSync(),
-        'modified': DateTime(2026, 12, 17, 10, 0).millisecondsSinceEpoch,
+        'modified': DateTime(_fixtureYear, 12, 17, 10, 0).millisecondsSinceEpoch,
         'path': f1.path,
       },
     ];
@@ -1455,7 +1458,7 @@ void main() {
           format: 0x3801,
           size: 4096,
           fileName: 'DSC_0602.JPG',
-          captureDate: '20261217T100000',
+          captureDate: '${_fixtureYear}1217T100000',
         ),
       ],
     );
@@ -1497,14 +1500,14 @@ void main() {
 
     expect(currentCols(), 5);
 
-    // 切到已导出：应直接呈现 8 列与 2026年12月，且不出现转圈或破损图标
+    // 切到已导出：应直接呈现 8 列与当年 12 月，且不出现转圈或破损图标
     await tester.tap(find.textContaining('已导出'));
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byIcon(Icons.broken_image), findsNothing);
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     expect(currentCols(), 8);
-    expect(find.text('2026年12月'), findsOneWidget);
+    expect(find.text('${_fixtureYear}年12月'), findsOneWidget);
 
     await _flushTimers(tester);
   });

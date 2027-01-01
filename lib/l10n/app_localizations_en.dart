@@ -1233,6 +1233,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get presetUnnamed => 'Untitled Preset';
 
   @override
+  String get videoPlaybackFailed =>
+      'Cannot play this video. The file may have been removed or its format may be unsupported.';
+
+  @override
   String get videoReadMetaFailed => 'Cannot read video metadata';
 
   @override

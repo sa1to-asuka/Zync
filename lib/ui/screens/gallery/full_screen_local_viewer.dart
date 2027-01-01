@@ -371,41 +371,112 @@ class FullScreenExportedVideoViewer extends StatefulWidget {
 class _FullScreenExportedVideoViewerState
     extends State<FullScreenExportedVideoViewer> {
   VideoPlayerController? _controller;
-  File? _localFile;
   bool _isLoading = true;
   bool _showControls = true;
+  bool _actionInProgress = false;
   Timer? _hideTimer;
+
+  bool get _canPlay {
+    final value = _controller?.value;
+    return value != null &&
+        value.isInitialized &&
+        !value.hasError &&
+        value.duration > Duration.zero &&
+        !value.size.isEmpty;
+  }
 
   @override
   void initState() {
     super.initState();
-    _initVideo();
+    unawaited(_initVideo());
+  }
+
+  Future<VideoPlayerController?> _startPlayer(
+    VideoPlayerController controller,
+  ) async {
+    try {
+      await controller.initialize().timeout(const Duration(seconds: 15));
+      final value = controller.value;
+      if (mounted &&
+          !value.hasError &&
+          value.duration > Duration.zero &&
+          !value.size.isEmpty) {
+        await controller.play();
+        if (mounted && !controller.value.hasError) return controller;
+      }
+    } catch (e) {
+      AppLogManager.instance.add('Video playback initialization failed: $e');
+    }
+    await controller.dispose();
+    return null;
   }
 
   Future<void> _initVideo() async {
-    try {
-      final file = await ExportHistoryManager().ensureLocalFile(widget.item);
-      if (!mounted) return;
-      _localFile = file;
-      final ctrl = VideoPlayerController.file(file);
-      await ctrl.initialize();
-      if (!mounted) {
-        await ctrl.dispose();
-        return;
-      }
-      ctrl.addListener(_onControllerUpdate);
-      _controller = ctrl;
-      _isLoading = false;
-      _controller?.play();
-      _startHideTimer();
-      setState(() {});
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    _hideTimer?.cancel();
+    final previous = _controller;
+    previous?.removeListener(_onControllerUpdate);
+    setState(() {
+      _controller = null;
+      _isLoading = true;
+      _showControls = true;
+    });
+    await previous?.dispose();
+    if (!mounted) return;
+
+    VideoPlayerController? player;
+    final uri = widget.item.mediaUri;
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        uri != null &&
+        uri.startsWith('content://')) {
+      player = await _startPlayer(
+        VideoPlayerController.contentUri(Uri.parse(uri)),
+      );
     }
+    if (mounted && player == null) {
+      try {
+        final file = await ExportHistoryManager().ensureLocalFile(widget.item);
+        if (mounted)
+          player = await _startPlayer(VideoPlayerController.file(file));
+      } catch (e) {
+        AppLogManager.instance.add('Could not open exported video: $e');
+      }
+    }
+    if (!mounted) {
+      await player?.dispose();
+      return;
+    }
+    player?.addListener(_onControllerUpdate);
+    setState(() {
+      _controller = player;
+      _isLoading = false;
+    });
+    _startHideTimer();
   }
 
   void _onControllerUpdate() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_controller?.value.hasError ?? false) {
+      _hideTimer?.cancel();
+      setState(() => _showControls = true);
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _withLocalVideo(Future<void> Function(File) action) async {
+    if (_actionInProgress) return;
+    setState(() => _actionInProgress = true);
+    try {
+      final file = await ExportHistoryManager().ensureLocalFile(widget.item);
+      if (mounted) await action(file);
+    } catch (e) {
+      AppLogManager.instance.add('Could not access exported video: $e');
+      if (mounted) {
+        showZToast(context, context.l10n.videoReadMetaFailed, isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _actionInProgress = false);
+    }
   }
 
   void _startHideTimer() {
@@ -418,7 +489,7 @@ class _FullScreenExportedVideoViewerState
   }
 
   void _togglePlayPause() {
-    if (_controller == null || !_controller!.value.isInitialized) return;
+    if (!_canPlay) return;
     if (_controller!.value.isPlaying) {
       _controller!.pause();
       _hideTimer?.cancel();
@@ -434,6 +505,7 @@ class _FullScreenExportedVideoViewerState
   }
 
   void _toggleControls() {
+    if (!_canPlay) return;
     setState(() => _showControls = !_showControls);
     if (_showControls) _startHideTimer();
   }
@@ -469,7 +541,7 @@ class _FullScreenExportedVideoViewerState
             child: Center(
               child: _isLoading
                   ? CircularProgressIndicator(color: dark.accent)
-                  : (_controller != null && _controller!.value.isInitialized)
+                  : _canPlay
                   ? FittedBox(
                       fit: BoxFit.contain,
                       child: SizedBox.fromSize(
@@ -477,18 +549,37 @@ class _FullScreenExportedVideoViewerState
                         child: VideoPlayer(_controller!),
                       ),
                     )
-                  : Icon(
-                      Icons.broken_image_outlined,
-                      size: 64,
-                      color: dark.textTertiary,
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.videocam_off_outlined,
+                            color: dark.textSecondary,
+                            size: 38,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.videoPlaybackFailed,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: dark.textPrimary),
+                          ),
+                          const SizedBox(height: 12),
+                          ZButton(
+                            label: l10n.commonRetry,
+                            darkSurface: true,
+                            variant: ZButtonVariant.glassProminent,
+                            onTap: _initVideo,
+                          ),
+                        ],
+                      ),
                     ),
             ),
           ),
 
           // 居中播放/暂停大按扭 (仅控件可见时)
-          if (_showControls &&
-              _controller != null &&
-              _controller!.value.isInitialized)
+          if (_showControls && _canPlay)
             Center(
               child: GestureDetector(
                 onTap: _togglePlayPause,
@@ -542,154 +633,180 @@ class _FullScreenExportedVideoViewerState
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (_localFile != null)
+                    if (_canPlay)
                       ZButton(
                         label: l10n.videoEnterEditor,
                         darkSurface: true,
                         variant: ZButtonVariant.glassProminent,
                         icon: ZIcons.film,
                         size: ZButtonSize.sm,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => VideoEditorScreen(
-                                path: _localFile!.path,
-                                fileName: widget.item.fileName,
-                              ),
-                            ),
-                          );
-                        },
+                        onTap: _actionInProgress
+                            ? null
+                            : () => _withLocalVideo((file) async {
+                                await _controller?.pause();
+                                if (!context.mounted) return;
+                                await Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => VideoEditorScreen(
+                                      path: file.path,
+                                      fileName: widget.item.fileName,
+                                    ),
+                                  ),
+                                );
+                              }),
                       ),
                   ],
                 ),
               ),
             ),
           ),
-          Positioned(
-            bottom: MediaQuery.paddingOf(context).bottom + 12,
-            left: 16 + MediaQuery.paddingOf(context).left,
-            right: 16 + MediaQuery.paddingOf(context).right,
-            child: ZReveal(
-              visible: _showControls,
-              child: ZGlassDock(
-                dark: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_controller != null &&
-                        _controller!.value.isInitialized) ...[
-                      Row(
-                        children: [
-                          Text(
-                            _formatDuration(_controller!.value.position),
-                            style: TextStyle(
-                              color: dark.textPrimary,
-                              fontSize: 11,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                          Expanded(
-                            child: SliderTheme(
-                              data: SliderTheme.of(context).copyWith(
-                                trackHeight: 3.0,
-                                activeTrackColor: dark.accent,
-                                inactiveTrackColor: dark.outline,
-                                thumbColor: dark.accent,
-                                thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6,
-                                ),
-                                overlayShape: SliderComponentShape.noOverlay,
-                              ),
-                              child: Slider(
-                                value: _controller!
-                                    .value
-                                    .position
-                                    .inMilliseconds
-                                    .toDouble()
-                                    .clamp(
-                                      0.0,
-                                      _controller!.value.duration.inMilliseconds
-                                          .toDouble(),
-                                    ),
-                                max: _controller!.value.duration.inMilliseconds
-                                    .toDouble(),
-                                onChanged: (val) {
-                                  _controller?.seekTo(
-                                    Duration(milliseconds: val.round()),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                          Text(
-                            _formatDuration(_controller!.value.duration),
-                            style: TextStyle(
-                              color: dark.textSecondary,
-                              fontSize: 11,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        ZIconButton(
-                          darkSurface: true,
-                          size: 44,
-                          icon: (_controller?.value.isPlaying ?? false)
-                              ? ZIcons.pause
-                              : ZIcons.play,
-                          tooltip: (_controller?.value.isPlaying ?? false)
-                              ? l10n.videoPause
-                              : l10n.videoPlay,
-                          onTap: _togglePlayPause,
-                        ),
+          if (_canPlay)
+            Positioned(
+              bottom: MediaQuery.paddingOf(context).bottom + 12,
+              left: 16 + MediaQuery.paddingOf(context).left,
+              right: 16 + MediaQuery.paddingOf(context).right,
+              child: ZReveal(
+                visible: _showControls,
+                child: ZGlassDock(
+                  dark: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ...[
                         Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (_localFile != null)
+                            Text(
+                              _formatDuration(_controller!.value.position),
+                              style: TextStyle(
+                                color: dark.textPrimary,
+                                fontSize: 11,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 3.0,
+                                  activeTrackColor: dark.accent,
+                                  inactiveTrackColor: dark.outline,
+                                  thumbColor: dark.accent,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 6,
+                                  ),
+                                  overlayShape: SliderComponentShape.noOverlay,
+                                ),
+                                child: Slider(
+                                  value: _controller!
+                                      .value
+                                      .position
+                                      .inMilliseconds
+                                      .toDouble()
+                                      .clamp(
+                                        0.0,
+                                        _controller!
+                                            .value
+                                            .duration
+                                            .inMilliseconds
+                                            .toDouble(),
+                                      ),
+                                  max: _controller!
+                                      .value
+                                      .duration
+                                      .inMilliseconds
+                                      .toDouble(),
+                                  onChanged: (val) {
+                                    _controller?.seekTo(
+                                      Duration(milliseconds: val.round()),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _formatDuration(_controller!.value.duration),
+                              style: TextStyle(
+                                color: dark.textSecondary,
+                                fontSize: 11,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          ZIconButton(
+                            darkSurface: true,
+                            size: 44,
+                            icon: (_controller?.value.isPlaying ?? false)
+                                ? ZIcons.pause
+                                : ZIcons.play,
+                            tooltip: (_controller?.value.isPlaying ?? false)
+                                ? l10n.videoPause
+                                : l10n.videoPlay,
+                            onTap: _togglePlayPause,
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               ZIconButton(
                                 darkSurface: true,
                                 size: 44,
                                 icon: ZIcons.share,
                                 tooltip: l10n.pcShareAction,
-                                onTap: () {
-                                  CameraNativeBridge.shareFile(
-                                    _localFile!.path,
-                                    title: widget.item.fileName,
+                                onTap: _actionInProgress
+                                    ? null
+                                    : () => _withLocalVideo((file) async {
+                                        await CameraNativeBridge.shareFile(
+                                          file.path,
+                                          title: widget.item.fileName,
+                                        );
+                                      }),
+                              ),
+                              const SizedBox(width: 8),
+                              ZIconButton(
+                                darkSurface: true,
+                                size: 44,
+                                icon: ZIcons.delete,
+                                tooltip: l10n.commonDelete,
+                                onTap: () async {
+                                  final confirmed = await _confirmViewerDelete(
+                                    context,
+                                    widget.item.fileName,
                                   );
+                                  if (confirmed == true && mounted) {
+                                    final deleted =
+                                        await (widget.onDelete?.call(
+                                              widget.item,
+                                            ) ??
+                                            ExportHistoryManager().deleteItem(
+                                              widget.item,
+                                            ));
+                                    if (!context.mounted) return;
+                                    if (deleted) {
+                                      Navigator.pop(context);
+                                    } else {
+                                      showZToast(
+                                        context,
+                                        l10n.galleryDeleteFailedToast,
+                                        isError: true,
+                                      );
+                                    }
+                                  }
                                 },
                               ),
-                            const SizedBox(width: 8),
-                            ZIconButton(
-                              darkSurface: true,
-                              size: 44,
-                              icon: ZIcons.delete,
-                              tooltip: l10n.commonDelete,
-                              onTap: () async {
-                                final confirmed = await _confirmViewerDelete(
-                                  context,
-                                  widget.item.fileName,
-                                );
-                                if (confirmed == true && mounted) {
-                                  await widget.onDelete?.call(widget.item);
-                                  if (mounted) Navigator.pop(context);
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

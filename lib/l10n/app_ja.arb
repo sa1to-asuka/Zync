@@ -354,6 +354,7 @@
   "presetEmptyMatch": "一致するプリセットがありません",
   "presetNoAdjustments": "調整なし",
   "presetUnnamed": "名称未設定プリセット",
+  "videoPlaybackFailed": "この動画を再生できません。ファイルが削除されたか、形式がサポートされていない可能性があります。",
   "videoReadMetaFailed": "動画メタデータを読み込めません",
   "videoUnsupportedCodec": "この動画を読み込めません。端末がコーデックに対応しているか確認してください",
   "videoGeneratingProxyToast": "4秒のカラー/LUTプレビュープロキシを生成中…",

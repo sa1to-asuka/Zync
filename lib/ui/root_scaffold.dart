@@ -528,6 +528,8 @@ class _RootScaffoldState extends State<RootScaffold>
                 });
               }
             },
+        onOpenRecentMedia: (item, items) =>
+            _galleryKey.currentState?.openExportedMedia(item, items),
         onOpenTransferCenter: () {
           Navigator.push(
             context,

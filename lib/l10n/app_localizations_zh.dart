@@ -1184,6 +1184,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get presetUnnamed => '未命名预设';
 
   @override
+  String get videoPlaybackFailed => '无法播放此视频。文件可能已移除，或设备不支持此格式。';
+
+  @override
   String get videoReadMetaFailed => '无法读取视频元数据';
 
   @override

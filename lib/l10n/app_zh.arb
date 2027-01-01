@@ -354,6 +354,7 @@
   "presetEmptyMatch": "没有匹配的预设",
   "presetNoAdjustments": "未做调整",
   "presetUnnamed": "未命名预设",
+  "videoPlaybackFailed": "无法播放此视频。文件可能已移除，或设备不支持此格式。",
   "videoReadMetaFailed": "无法读取视频元数据",
   "videoUnsupportedCodec": "无法读取该视频，请确认编码受系统支持",
   "videoGeneratingProxyToast": "正在生成 4 秒调色/LUT 预览代理…",

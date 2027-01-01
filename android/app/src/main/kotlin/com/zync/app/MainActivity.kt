@@ -2383,12 +2383,17 @@ class MainActivity: FlutterActivity() {
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, pathColumn,
             MediaStore.Images.ImageColumns.DATE_TAKEN)
         val found = mutableListOf<Map<String, Any>>()
-        val selection = "$pathColumn LIKE ? OR $pathColumn LIKE ?"
+        val selection = buildString {
+            append("($pathColumn LIKE ? OR $pathColumn LIKE ?)")
+            if (Build.VERSION.SDK_INT >= 29) append(" AND ${MediaStore.MediaColumns.IS_PENDING} = 0")
+            if (Build.VERSION.SDK_INT >= 30) append(" AND ${MediaStore.MediaColumns.IS_TRASHED} = 0")
+        }
         contentResolver.query(collection, columns, selection, arrayOf("%/Zync/%", "Zync/%"), null)?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(4) ?: continue
                 if (!path.replace('\\', '/').split('/').any { it.equals("Zync", true) }) continue
                 val name = c.getString(1) ?: continue
+                if (name.startsWith(".") || c.getLong(2) <= 0L) continue
                 if (!Regex("(?i).*\\.(jpg|jpeg|png|nef|nrw|mov|mp4)$").matches(name)) continue
                 val uri = if (Build.VERSION.SDK_INT < 29) path else
                     Uri.withAppendedPath(resolveSaveTarget(name).first, c.getLong(0).toString()).toString()

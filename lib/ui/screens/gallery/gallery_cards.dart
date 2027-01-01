@@ -1089,6 +1089,7 @@ extension _GalleryCards on GalleryScreenState {
     final l10n = context.l10n;
     final isDense = tier.isDenseOverview;
     final sequence = _localSequenceCovers[item];
+    final sequenceExpanded = _expandedLocalSequences.contains(item.favoriteKey);
     final isSelected =
         !isPreview &&
         !isDense &&
@@ -1105,7 +1106,7 @@ extension _GalleryCards on GalleryScreenState {
                   return;
                 }
                 if (!_isLocalSelectionMode) {
-                  if (sequence != null) {
+                  if (sequence != null && !sequenceExpanded) {
                     _openExportedSequence(sequence);
                     return;
                   }
@@ -1174,7 +1175,8 @@ extension _GalleryCards on GalleryScreenState {
                   !_isLocalSelectionMode &&
                   sequence != null)
                 _sequenceToggle(
-                  expanded: _expandedLocalSequences.contains(item.favoriteKey),
+                  expanded: sequenceExpanded,
+                  onCompose: () => _openExportedSequence(sequence),
                   onTap: () => _refresh(() {
                     _clearGalleryZoom();
                     if (!_expandedLocalSequences.remove(item.favoriteKey)) {
@@ -1336,6 +1338,7 @@ extension _GalleryCards on GalleryScreenState {
     final l10n = context.l10n;
     final isDense = tier.isDenseOverview;
     final sequence = _sequenceCovers[group];
+    final sequenceExpanded = _expandedSequences.contains(sequence?.record.id);
     final isExported = !isDense && _historyManager.isExported(group.baseName);
     final isPartial =
         !isDense &&
@@ -1357,7 +1360,7 @@ extension _GalleryCards on GalleryScreenState {
                 }
                 if (_isSelectionMode) {
                   _toggleSelectGroup(group.cardKey);
-                } else if (sequence != null) {
+                } else if (sequence != null && !sequenceExpanded) {
                   _openCameraSequence(sequence);
                 } else if (_showsInspector) {
                   _refresh(() => _inspectedCameraItem = group.cardKey);

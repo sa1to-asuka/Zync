@@ -326,6 +326,8 @@ class ExportHistoryManager extends ChangeNotifier {
     return candidates.length == 1 ? candidates.single : null;
   }
 
+  static bool _isVisibleMediaName(String name) => name.isNotEmpty && !name.startsWith('.');
+
   /// 归一化提取文件名主干 (如 DSC_0001.JPG -> DSC_0001)
   static String _cleanBaseName(String name) {
     var s = name;
@@ -457,7 +459,6 @@ class ExportHistoryManager extends ChangeNotifier {
       } catch (_) {}
 
       final seenPaths = <String>{};
-      final candidateNames = <String>[];
 
       for (final dir in targetDirs) {
         if (!await dir.exists()) continue;
@@ -470,6 +471,7 @@ class ExportHistoryManager extends ChangeNotifier {
               if (seenPaths.contains(path)) continue;
 
               final name = entry.uri.pathSegments.last;
+              if (!_isVisibleMediaName(name)) continue;
               final lower = name.toLowerCase();
 
               // 支持照片、视频与水印导出图
@@ -480,9 +482,9 @@ class ExportHistoryManager extends ChangeNotifier {
                   lower.endsWith('.nrw') ||
                   lower.endsWith('.mov') ||
                   lower.endsWith('.mp4')) {
-                seenPaths.add(path);
-                candidateNames.add(name);
                 final stat = await entry.stat();
+                if (stat.size <= 0) continue;
+                seenPaths.add(path);
                 final base = _cleanBaseName(name);
 
                 foundItems.add(ExportedMediaItem(
@@ -508,6 +510,8 @@ class ExportHistoryManager extends ChangeNotifier {
             e.file.path.startsWith('/storage/'));
         for (final row in rows) {
           final name = row['name'] as String;
+          final size = (row['size'] as num).toInt();
+          if (!_isVisibleMediaName(name) || size <= 0) continue;
           final uri = row['uri'] as String;
           final path = row['path'] as String?;
           final taken = (row['taken'] as num?)?.toInt() ?? 0;
@@ -515,7 +519,7 @@ class ExportHistoryManager extends ChangeNotifier {
             file: File(path?.isNotEmpty == true ? path! : uri),
             capturedAt: taken > 0 && taken < 253402300800000
                 ? DateTime.fromMillisecondsSinceEpoch(taken) : null,
-            fileName: name, baseName: _cleanBaseName(name), size: (row['size'] as num).toInt(),
+            fileName: name, baseName: _cleanBaseName(name), size: size,
             modifiedTime: DateTime.fromMillisecondsSinceEpoch((row['modified'] as num).toInt()),
             mediaUri: uri, isOverwritten: _overwrittenNames.contains(name.toUpperCase()),
           ));

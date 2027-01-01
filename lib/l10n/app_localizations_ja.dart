@@ -1197,6 +1197,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get presetUnnamed => '名称未設定プリセット';
 
   @override
+  String get videoPlaybackFailed =>
+      'この動画を再生できません。ファイルが削除されたか、形式がサポートされていない可能性があります。';
+
+  @override
   String get videoReadMetaFailed => '動画メタデータを読み込めません';
 
   @override
