@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -22,11 +23,29 @@ class PhotoStackResult {
   final Uint8List bytes;
   final int width;
   final int height;
+
+  (int, int) estimateFullSize(int width, int height) {
+    final xs = registration.map((sample) => (sample.x * width).round());
+    final ys = registration.map((sample) => (sample.y * height).round());
+    return (
+      width + xs.reduce(math.min) - xs.reduce(math.max),
+      height + ys.reduce(math.min) - ys.reduce(math.max),
+    );
+  }
+}
+
+void runStackPreview((SendPort, PhotoStackInput) request) {
+  final (port, input) = request;
+  final result = stackSequencePhotos(input, onProgress: port.send);
+  Isolate.exit(port, (result,));
 }
 
 /// Aligns bounded-size previews and crops their shared valid rectangle.
 /// Registration uses zero-mean correlation rather than absolute brightness.
-PhotoStackResult? stackSequencePhotos(PhotoStackInput input) {
+PhotoStackResult? stackSequencePhotos(
+  PhotoStackInput input, {
+  void Function(double)? onProgress,
+}) {
   final streaming =
       input.mode == PhotoStackMode.stars ||
       input.mode == PhotoStackMode.pixels ||
@@ -42,8 +61,21 @@ PhotoStackResult? stackSequencePhotos(PhotoStackInput input) {
   var top = 0;
   var right = 0;
   var bottom = 0;
+  void accumulate(Float32List buffer, int offset, int channel) {
+    final value = linear[channel];
+    buffer[offset] = trails
+        ? math.max(buffer[offset], value)
+        : buffer[offset] + value;
+  }
+
   for (final (index, path) in input.paths.indexed) {
-    final decoded = img.decodeImage(File(path).readAsBytesSync());
+    onProgress?.call(index / input.paths.length);
+    img.Image? decoded;
+    try {
+      decoded = img.decodeImage(File(path).readAsBytesSync());
+    } on Exception {
+      continue;
+    }
     if (decoded == null) continue;
     final frame = img.bakeOrientation(decoded);
     reference ??= frame;
@@ -74,17 +106,10 @@ PhotoStackResult? stackSequencePhotos(PhotoStackInput input) {
       var at = (y * frame.width + left) * 3;
       for (var x = left; x < right; x++) {
         frame.getPixel(x + offset.x, y + offset.y, sample);
-        for (final channel in [
-          sample.r.toInt(),
-          sample.g.toInt(),
-          sample.b.toInt(),
-        ]) {
-          final value = linear[channel];
-          buffer[at] = trails
-              ? math.max(buffer[at], value)
-              : buffer[at] + value;
-          at++;
-        }
+        accumulate(buffer, at, sample.r.toInt());
+        accumulate(buffer, at + 1, sample.g.toInt());
+        accumulate(buffer, at + 2, sample.b.toInt());
+        at += 3;
       }
     }
   }
@@ -119,14 +144,21 @@ PhotoStackResult? stackSequencePhotos(PhotoStackInput input) {
         ? SequenceCompositor.fuseFocusStack(aligned)
         : SequenceCompositor.fuseExposures(aligned);
   }
-  return PhotoStackResult(img.encodeJpg(output, quality: 96), width, height, [
-    for (final (i, offset) in offsets.indexed)
-      (
-        index: indices[i],
-        x: offset.x / reference!.width,
-        y: offset.y / reference.height,
-      ),
-  ]);
+  final result = PhotoStackResult(
+    img.encodeJpg(output, quality: 96),
+    width,
+    height,
+    [
+      for (final (i, offset) in offsets.indexed)
+        (
+          index: indices[i],
+          x: offset.x / reference!.width,
+          y: offset.y / reference.height,
+        ),
+    ],
+  );
+  onProgress?.call(1);
+  return result;
 }
 
 ({int x, int y})? _register(img.Image reference, img.Image frame) {

@@ -146,6 +146,7 @@ class AppSettings extends ChangeNotifier {
     defaultRecentExportFolders,
   );
   bool resumeTransfersAfterReconnect = defaultResumeTransfersAfterReconnect;
+  bool backgroundAppUpdates = true;
   bool powerProtectionEnabled = defaultPowerProtectionEnabled;
   int powerThreshold = defaultPowerThreshold;
   AppThemeMode themeMode = defaultThemeMode;
@@ -227,6 +228,7 @@ class AppSettings extends ChangeNotifier {
     maxRetries = 4;
     notifyDownloads = true;
     resumeTransfersAfterReconnect = defaultResumeTransfersAfterReconnect;
+    backgroundAppUpdates = true;
     shootAndTransferEnabled = defaultShootAndTransferEnabled;
     downloadRaw = defaultDownloadRaw;
     exportFolder = defaultExportFolder;
@@ -360,6 +362,7 @@ class AppSettings extends ChangeNotifier {
         'resumeTransfersAfterReconnect',
         defaultResumeTransfersAfterReconnect,
       );
+      backgroundAppUpdates = _readBool(m, 'backgroundAppUpdates', true);
       powerProtectionEnabled = _readBool(
         m,
         'powerProtectionEnabled',
@@ -668,6 +671,7 @@ class AppSettings extends ChangeNotifier {
           'exportFolder': exportFolder,
           'recentExportFolders': recentExportFolders,
           'resumeTransfersAfterReconnect': resumeTransfersAfterReconnect,
+          'backgroundAppUpdates': backgroundAppUpdates,
           'powerProtectionEnabled': powerProtectionEnabled,
           'powerThreshold': powerThreshold,
           'themeMode': themeMode.name,
@@ -923,6 +927,13 @@ class AppSettings extends ChangeNotifier {
   void setResumeTransfersAfterReconnect(bool value) {
     if (value == resumeTransfersAfterReconnect) return;
     resumeTransfersAfterReconnect = value;
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void setBackgroundAppUpdates(bool value) {
+    if (value == backgroundAppUpdates) return;
+    backgroundAppUpdates = value;
     notifyListeners();
     _scheduleSave();
   }

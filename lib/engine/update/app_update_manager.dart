@@ -6,10 +6,14 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/settings/app_settings.dart';
+import '../../l10n/background_transfer_l10n.dart';
 import '../../l10n/l10n.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../../ui/design/design.dart';
 import '../../ui/widgets/markdown_text.dart';
+import '../transfer/keep_alive_arbiter.dart';
+import 'resumable_apk_download.dart';
 
 /// 远程版本发布信息模型
 class AppReleaseInfo {
@@ -22,6 +26,7 @@ class AppReleaseInfo {
   final String sourceName;
   final int? fileSize;
   final DateTime? publishedAt;
+  final int? assetId;
 
   AppReleaseInfo({
     required this.tagName,
@@ -33,6 +38,7 @@ class AppReleaseInfo {
     required this.sourceName,
     this.fileSize,
     this.publishedAt,
+    this.assetId,
   });
 
   factory AppReleaseInfo.fromGitHubJson(Map<String, dynamic> json) {
@@ -85,6 +91,7 @@ class AppReleaseInfo {
       releasePageUrl: 'https://github.com/sa1to-asuka/Zync/releases',
       sourceName: 'GitHub',
       fileSize: size,
+      assetId: (chosen?['id'] as num?)?.toInt(),
       publishedAt: DateTime.tryParse(json['published_at'] as String? ?? ''),
     );
   }
@@ -94,8 +101,8 @@ class AppReleaseInfo {
 class AppUpdateManager {
   AppUpdateManager._();
 
-  static String currentVersion = '4.1.1';
-  static int currentVersionCode = 36;
+  static String currentVersion = '4.2.0';
+  static int currentVersionCode = 37;
 
   static const String githubApiUrl =
       'https://api.github.com/repos/sa1to-asuka/Zync/releases/latest';
@@ -259,98 +266,116 @@ class AppUpdateManager {
     return match?.group(0)?.toLowerCase() ?? '';
   }
 
-  /// 下载 APK 安装包并实时汇报进度。
-  ///
-  /// [expectedSha256] 非空时做完整性校验，不一致则返回 null 且不落盘。
-  static Future<String?> downloadApk({
-    required String downloadUrl,
-    required String versionName,
-    required void Function(
-      int received,
-      int total,
-      double progress,
-      String speedStr,
-    )
-    onProgress,
-    void Function(String error)? onError,
-    CancelToken? cancelToken,
-    String? expectedSha256,
-  }) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+  static final _jobs = <String, _UpdateDownloadJob>{};
+  static AppReleaseInfo? _pendingRelease;
+  static bool _startupChecked = false;
+
+  static _UpdateDownloadJob _jobFor(AppReleaseInfo release) =>
+      _jobs.putIfAbsent(
+        '${release.downloadUrl}|${release.assetId}',
+        () => _UpdateDownloadJob(release),
+      );
+
+  static Future<Directory> _downloadDirectory() async {
+    final data = await getApplicationSupportDirectory();
+    return Directory('${data.path}/updates');
+  }
+
+  static Future<void> _pruneUpdateFiles(AppReleaseInfo? keep) async {
     try {
-      final tempDir = await getTemporaryDirectory();
-      final savePath = '${tempDir.path}/Zync-release-$versionName.apk';
-      final file = File(savePath);
-      if (await file.exists()) {
-        await file.delete();
-      }
-
-      final uri = Uri.parse(downloadUrl);
-      final request = await client.getUrl(uri);
-      request.followRedirects = true;
-      request.maxRedirects = 5;
-      request.headers.set('User-Agent', 'Zync-Android/1.0.0');
-
-      final response = await request.close();
-      if (response.statusCode != 200 && response.statusCode != 206) {
-        onError?.call('${L10n.tr('下载服务返回异常状态码')}: ${response.statusCode}');
-        return null;
-      }
-
-      final totalBytes = response.contentLength;
-      int receivedBytes = 0;
-      final sink = file.openWrite();
-
-      final startTime = DateTime.now();
-      int lastReportTime = 0;
-
-      await for (final chunk in response) {
-        if (cancelToken?.isCancelled == true) {
-          await sink.close();
-          if (await file.exists()) await file.delete();
-          onError?.call(L10n.tr('用户已取消下载'));
-          return null;
+      final directory = await _downloadDirectory();
+      if (!await directory.exists()) return;
+      final retained = <String>{
+        if (keep != null)
+          (await _jobFor(keep)._download()).file.uri.pathSegments.last,
+        for (final job in _jobs.values.where((job) => job.running))
+          (await job._download()).file.uri.pathSegments.last,
+      };
+      final generated = RegExp(
+        r'^[a-f0-9]{64}\.apk(?:\.part|\.json(?:\.tmp)?)?$',
+      );
+      await for (final entry in directory.list()) {
+        if (entry is! File ||
+            !generated.hasMatch(entry.uri.pathSegments.last)) {
+          continue;
         }
-
-        sink.add(chunk);
-        receivedBytes += chunk.length;
-
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        if (nowMs - lastReportTime > 200 || receivedBytes == totalBytes) {
-          lastReportTime = nowMs;
-          final elapsedSec =
-              DateTime.now().difference(startTime).inMilliseconds / 1000.0;
-          final speedBytesPerSec = elapsedSec > 0.1
-              ? (receivedBytes / elapsedSec)
-              : 0.0;
-          final speedStr = _formatSpeed(speedBytesPerSec);
-          final progress = totalBytes > 0
-              ? (receivedBytes / totalBytes).clamp(0.0, 1.0)
-              : 0.0;
-          onProgress(receivedBytes, totalBytes, progress, speedStr);
-        }
+        final apkName = entry.uri.pathSegments.last.substring(0, 68);
+        if (!retained.contains(apkName)) await entry.delete();
       }
+    } on Exception catch (error) {
+      debugPrint('[AppUpdateManager] prune cached packages: $error');
+    }
+  }
 
-      await sink.flush();
-      await sink.close();
-
-      // 完整性校验：不匹配即删除并拒绝安装
-      if (expectedSha256 != null && expectedSha256.isNotEmpty) {
-        final actual = await computeSha256(savePath);
-        if (actual != expectedSha256.toLowerCase()) {
-          if (await file.exists()) await file.delete();
-          onError?.call(L10n.tr('安装包 SHA-256 校验失败，已拒绝安装'));
-          return null;
-        }
-      }
-
-      return savePath;
-    } catch (e) {
-      onError?.call('${L10n.tr('下载失败')}: $e');
+  static Future<AppReleaseInfo?> _cachedRelease() async {
+    try {
+      final directory = await _downloadDirectory();
+      final data = (jsonDecode(
+        await File('${directory.path}/latest.json').readAsString(),
+      ) as Map).cast<String, dynamic>();
+      return AppReleaseInfo(
+        tagName: data['tag'] as String,
+        versionName: data['version'] as String,
+        title: data['title'] as String,
+        changelog: data['notes'] as String,
+        downloadUrl: data['url'] as String,
+        releasePageUrl: githubWebUrl,
+        sourceName: 'GitHub',
+        fileSize: data['size'] as int?,
+        assetId: data['assetId'] as int?,
+      );
+    } on Exception {
       return null;
-    } finally {
-      client.close();
+    }
+  }
+
+  static Future<void> _rememberRelease(AppReleaseInfo release) async {
+    _pendingRelease = release;
+    try {
+      final directory = await _downloadDirectory();
+      await directory.create(recursive: true);
+      final file = File('${directory.path}/latest.json');
+      final temp = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      await temp.writeAsString(
+        jsonEncode({
+          'tag': release.tagName,
+          'version': release.versionName,
+          'title': release.title,
+          'notes': release.changelog,
+          'url': release.downloadUrl,
+          'size': release.fileSize,
+          'assetId': release.assetId,
+        }),
+        flush: true,
+      );
+      await temp.rename(file.path);
+    } on Exception catch (error) {
+      debugPrint('[AppUpdateManager] cache release: $error');
+    }
+  }
+
+  static void resumeBackgroundDownload() {
+    final release = _pendingRelease;
+    if (release == null ||
+        !AppSettings.instance.backgroundAppUpdates ||
+        !isNewerVersion(release.versionName, currentVersion) ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    unawaited(_jobFor(release).start(background: true));
+  }
+
+  static void backgroundPreferenceChanged(bool enabled) {
+    AppSettings.instance.setBackgroundAppUpdates(enabled);
+    if (enabled) {
+      if (_pendingRelease case final release?)
+        _jobFor(release).autoPaused = false;
+      resumeBackgroundDownload();
+    } else if (_pendingRelease case final release?) {
+      final job = _jobFor(release);
+      if (job.inBackground) job.pause();
     }
   }
 
@@ -376,30 +401,33 @@ class AppUpdateManager {
 
   // ==================== 应用启动与设置页调用入口 ====================
 
-  /// App 启动静默检测入口：仅在有更新且未跳过该版本时弹窗提示
+  /// Checks once per process and starts downloading while the app is visible.
   static Future<void> checkOnStartup(BuildContext context) async {
+    if (_startupChecked) return;
+    _startupChecked = true;
     try {
-      final info = await fetchLatestRelease(
-        timeout: const Duration(seconds: 6),
-      );
+      final info =
+          await fetchLatestRelease(timeout: const Duration(seconds: 6)) ??
+          await _cachedRelease();
       if (info == null) return;
-
-      // 比对版本
       if (!isNewerVersion(info.versionName, currentVersion)) {
-        return; // 当前已是最新或更高版本
-      }
-
-      // 检查跳过记录
-      final skipped = await getSkippedVersion();
-      if (skipped != null && skipped == info.versionName) {
-        debugPrint('[AppUpdateManager] 用户已跳过版本 v${info.versionName}，启动时不弹窗提醒');
+        await _pruneUpdateFiles(null);
         return;
       }
-
+      if (await getSkippedVersion() == info.versionName) return;
+      await _rememberRelease(info);
+      await _pruneUpdateFiles(info);
+      final job = _jobFor(info);
+      await job.loadReady();
       if (!context.mounted) return;
+      if (AppSettings.instance.backgroundAppUpdates && job.path == null) {
+        resumeBackgroundDownload();
+        return;
+      }
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        return;
       showDialog(
         context: context,
-        barrierDismissible: true,
         builder: (_) =>
             AppUpdateDialog(releaseInfo: info, isManualCheck: false),
       );
@@ -417,9 +445,13 @@ class AppUpdateManager {
     );
 
     try {
-      final info = await fetchLatestRelease(
-        timeout: const Duration(seconds: 8),
-      );
+      final info =
+          await fetchLatestRelease(timeout: const Duration(seconds: 8)) ??
+          await _cachedRelease();
+      if (info != null && isNewerVersion(info.versionName, currentVersion)) {
+        await _rememberRelease(info);
+        await _jobFor(info).loadReady();
+      }
       if (!context.mounted) return;
       Navigator.of(context, rootNavigator: true).pop(); // 关闭加载框
 
@@ -526,9 +558,93 @@ class AppUpdateManager {
   }
 }
 
-class CancelToken {
-  bool isCancelled = false;
-  void cancel() => isCancelled = true;
+class _UpdateDownloadJob extends ChangeNotifier {
+  _UpdateDownloadJob(this.release);
+
+  final AppReleaseInfo release;
+  ApkDownloadCancellation? _cancellation;
+  ApkDownloadProgress? progress;
+  String? path;
+  bool failed = false;
+  bool autoPaused = false;
+  bool inBackground = false;
+  bool get running => _cancellation != null;
+
+  Future<ResumableApkDownload> _download({String? hash}) async =>
+      ResumableApkDownload(
+        await AppUpdateManager._downloadDirectory(),
+        Uri.parse(release.downloadUrl),
+        assetId: release.assetId,
+        assetSize: release.fileSize,
+        expectedHash: hash,
+      );
+
+  Future<void> loadReady() async {
+    if (running || release.downloadUrl.isEmpty) return;
+    try {
+      final package = await _download();
+      final ready = await package.readyPath();
+      if (!running) {
+        path = ready;
+        notifyListeners();
+      }
+    } on Exception catch (error) {
+      debugPrint('[AppUpdateManager] read package: $error');
+    }
+  }
+
+  Future<void> start({required bool background}) async {
+    if (running || path != null || (background && autoPaused)) return;
+    final cancellation = ApkDownloadCancellation();
+    _cancellation = cancellation;
+    inBackground = background;
+    failed = false;
+    final keepAlive = KeepAliveArbiter.instance;
+    final source = 'app-update:${release.downloadUrl}|${release.assetId}';
+    notifyListeners();
+    try {
+      final local = await _download();
+      path = await local.readyPath();
+      if (path != null || cancellation.cancelled) return;
+      keepAlive.acquire(source, title: 'Zync', requestPermission: false);
+      final hash = await AppUpdateManager.fetchExpectedSha256(
+        release.downloadUrl,
+      );
+      if (cancellation.cancelled) return;
+      final package = hash == null ? local : await _download(hash: hash);
+      for (var attempt = 0; attempt < (background ? 3 : 1); attempt++) {
+        try {
+          path = await package.run(cancellation, (value) {
+            progress = value;
+            keepAlive.update(
+              source,
+              completed: (value.fraction * 100).floor(),
+              total: 100,
+            );
+            notifyListeners();
+          });
+          break;
+        } on Exception {
+          if (!background || attempt == 2) rethrow;
+          await Future<void>.delayed(Duration(seconds: 2 << attempt));
+          if (cancellation.cancelled) break;
+        }
+      }
+    } catch (error) {
+      failed = !background && !cancellation.cancelled;
+      debugPrint('[AppUpdateManager] download interrupted: $error');
+    } finally {
+      keepAlive.release(source);
+      _cancellation = null;
+      inBackground = false;
+      notifyListeners();
+    }
+  }
+
+  void pause() {
+    autoPaused = true;
+    _cancellation?.cancel();
+  }
 }
 
 /// 检查更新加载中弹窗
@@ -583,76 +699,44 @@ class AppUpdateDialog extends StatefulWidget {
 }
 
 class _AppUpdateDialogState extends State<AppUpdateDialog> {
-  bool _isDownloading = false;
-  double _downloadProgress = 0.0;
-  String _speedText = '';
-  int _receivedBytes = 0;
-  int _totalBytes = 0;
-  String? _downloadedApkPath;
-  String? _errorMessage;
-  CancelToken? _cancelToken;
+  late final _job = AppUpdateManager._jobFor(widget.releaseInfo);
 
-  void _startDownload() async {
-    final l10n = context.l10n;
-    setState(() {
-      _isDownloading = true;
-      _downloadProgress = 0.0;
-      _speedText = l10n.updatePreparing;
-      _errorMessage = null;
-      _cancelToken = CancelToken();
-    });
+  bool get _isDownloading => _job.running;
+  double get _downloadProgress => _job.progress?.fraction ?? 0;
+  String get _speedText => _job.progress == null
+      ? context.l10n.updatePreparing
+      : AppUpdateManager._formatSpeed(_job.progress!.bytesPerSecond);
+  int get _receivedBytes => _job.progress?.received ?? 0;
+  int get _totalBytes => _job.progress?.total ?? 0;
+  String? get _downloadedApkPath => _job.path;
+  String? get _errorMessage =>
+      _job.failed ? context.backgroundTransfer.interrupted : null;
 
-    // 尽力获取发布校验值；拿不到则不阻断下载。
-    final expectedSha256 = await AppUpdateManager.fetchExpectedSha256(
-      widget.releaseInfo.downloadUrl,
-    );
-
-    final path = await AppUpdateManager.downloadApk(
-      downloadUrl: widget.releaseInfo.downloadUrl,
-      versionName: widget.releaseInfo.versionName,
-      cancelToken: _cancelToken,
-      expectedSha256: expectedSha256,
-      onProgress: (received, total, progress, speed) {
-        if (!mounted) return;
-        setState(() {
-          _receivedBytes = received;
-          _totalBytes = total;
-          _downloadProgress = progress;
-          _speedText = speed;
-        });
-      },
-      onError: (err) {
-        if (!mounted) return;
-        setState(() {
-          _isDownloading = false;
-          _errorMessage = err;
-        });
-      },
-    );
-
-    if (!mounted) return;
-    if (path != null) {
-      setState(() {
-        _isDownloading = false;
-        _downloadedApkPath = path;
-      });
-
-      // 下载完成，直接调起系统安装器
-      _installDownloadedApk();
-    }
+  @override
+  void initState() {
+    super.initState();
+    _job.addListener(_refreshJob);
+    unawaited(_job.loadReady());
   }
 
-  void _cancelDownload() {
-    _cancelToken?.cancel();
-    setState(() {
-      _isDownloading = false;
-      _speedText = '';
-    });
+  void _refreshJob() {
+    if (mounted) setState(() {});
   }
+
+  @override
+  void dispose() {
+    _job.removeListener(_refreshJob);
+    super.dispose();
+  }
+
+  void _startDownload() => unawaited(_job.start(background: false));
+
+  void _cancelDownload() => _job.pause();
 
   void _installDownloadedApk() async {
-    if (_downloadedApkPath == null) return;
-    final success = await CameraNativeBridge.installApk(_downloadedApkPath!);
+    final path = _downloadedApkPath;
+    if (path == null) return;
+    final success = await CameraNativeBridge.installApk(path);
     if (!success && mounted) {
       final zc = context.zc;
       final l10n = context.l10n;
@@ -673,6 +757,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
   void _skipThisVersion() async {
     await AppUpdateManager.setSkippedVersion(widget.releaseInfo.versionName);
+    _job.pause();
     if (!mounted) return;
     final l10n = context.l10n;
     // 先展示轻提示再关闭对话框，避免在失活的 context 上查找 ScaffoldMessenger。
@@ -690,7 +775,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final l10n = context.l10n;
     final info = widget.releaseInfo;
     return PopScope(
-      canPop: !_isDownloading,
+      canPop: true,
       child: Dialog(
         backgroundColor: ZSwatch.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -961,7 +1046,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                                   vertical: 2,
                                 ),
                                 child: Text(
-                                  l10n.commonCancel,
+                                  context.backgroundTransfer.pause,
                                   style: TextStyle(
                                     color: zc.danger,
                                     fontSize: 12,
@@ -991,7 +1076,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               // 底部操作按钮栏
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Row(
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  overflowSpacing: 6,
                   children: [
                     // 跳过此版本 (仅在启动自动检查且未在下载时展示)
                     if (!widget.isManualCheck && !_isDownloading)
@@ -1008,20 +1096,17 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       ),
 
                     // 稍后提醒 / 取消
-                    if (!_isDownloading)
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: TextButton.styleFrom(
-                          foregroundColor: zc.textSecondary,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                        ),
-                        child: Text(
-                          l10n.updateLater,
-                          style: const TextStyle(fontSize: 13),
-                        ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: zc.textSecondary,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
-
-                    const Spacer(),
+                      child: Text(
+                        l10n.updateLater,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
 
                     // 下载并安装 / 立即安装
                     if (!_isDownloading) ...[
@@ -1053,7 +1138,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           onPressed: _startDownload,
                           icon: const Icon(Icons.download_rounded, size: 18),
                           label: Text(
-                            l10n.updateDownloadAndInstall,
+                            context.backgroundTransfer.download,
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           style: ElevatedButton.styleFrom(

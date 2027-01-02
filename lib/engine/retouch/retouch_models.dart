@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 /// 端侧 AI 模型标识符（按需下载至私有目录，绝不打包进 APK）。
 enum RetouchModelId {
@@ -157,6 +157,9 @@ class RetouchDetectedFace {
   final List<double> rightEye; // [cx, cy, r]
   final List<double> underEyeLeft;
   final List<double> underEyeRight;
+  final List<double> faceContour;
+  final List<double> browPolyLeft;
+  final List<double> browPolyRight;
   final List<double> eyePolyLeft;
   final List<double> eyePolyRight;
   final List<double> nasolabialLeft;
@@ -178,6 +181,9 @@ class RetouchDetectedFace {
     this.rightEye = const [],
     this.underEyeLeft = const [],
     this.underEyeRight = const [],
+    this.faceContour = const [],
+    this.browPolyLeft = const [],
+    this.browPolyRight = const [],
     this.eyePolyLeft = const [],
     this.eyePolyRight = const [],
     this.nasolabialLeft = const [],
@@ -193,27 +199,36 @@ class RetouchDetectedFace {
     this.noseBridge = const [],
   });
 
+  Rect? get bounds {
+    if (bbox.length != 4 || bbox.any((value) => !value.isFinite)) return null;
+    final rect = Rect.fromLTRB(bbox[0], bbox[1], bbox[2], bbox[3]);
+    return rect.isEmpty ? null : rect;
+  }
+
   Map<String, dynamic> toMap() => {
-        'bbox': bbox,
-        'center': center,
-        'leftEye': leftEye,
-        'rightEye': rightEye,
-        'underEyeLeft': underEyeLeft,
-        'underEyeRight': underEyeRight,
-        'eyePolyLeft': eyePolyLeft,
-        'eyePolyRight': eyePolyRight,
-        'nasolabialLeft': nasolabialLeft,
-        'nasolabialRight': nasolabialRight,
-        'outerLipPoly': outerLipPoly,
-        'teethPoly': teethPoly,
-        'jawLeft': jawLeft,
-        'jawRight': jawRight,
-        'chinTip': chinTip,
-        'foreheadTop': foreheadTop,
-        'noseWingLeft': noseWingLeft,
-        'noseWingRight': noseWingRight,
-        'noseBridge': noseBridge,
-      };
+    'bbox': bbox,
+    'center': center,
+    'leftEye': leftEye,
+    'rightEye': rightEye,
+    'underEyeLeft': underEyeLeft,
+    'underEyeRight': underEyeRight,
+    'faceContour': faceContour,
+    'browPolyLeft': browPolyLeft,
+    'browPolyRight': browPolyRight,
+    'eyePolyLeft': eyePolyLeft,
+    'eyePolyRight': eyePolyRight,
+    'nasolabialLeft': nasolabialLeft,
+    'nasolabialRight': nasolabialRight,
+    'outerLipPoly': outerLipPoly,
+    'teethPoly': teethPoly,
+    'jawLeft': jawLeft,
+    'jawRight': jawRight,
+    'chinTip': chinTip,
+    'foreheadTop': foreheadTop,
+    'noseWingLeft': noseWingLeft,
+    'noseWingRight': noseWingRight,
+    'noseBridge': noseBridge,
+  };
 
   factory RetouchDetectedFace.fromMap(Map<dynamic, dynamic> map) {
     List<double> numList(String k) =>
@@ -228,6 +243,9 @@ class RetouchDetectedFace {
       rightEye: numList('rightEye'),
       underEyeLeft: numList('underEyeLeft'),
       underEyeRight: numList('underEyeRight'),
+      faceContour: numList('faceContour'),
+      browPolyLeft: numList('browPolyLeft'),
+      browPolyRight: numList('browPolyRight'),
       eyePolyLeft: numList('eyePolyLeft'),
       eyePolyRight: numList('eyePolyRight'),
       nasolabialLeft: numList('nasolabialLeft'),
@@ -256,6 +274,28 @@ class RetouchFaceMeshResult {
   });
 
   bool get hasFaces => faces.isNotEmpty;
+
+  /// Select by normalized position, since the detector can reorder faces after a rescan.
+  RetouchFaceMeshResult forPortraitTarget(Rect? target) {
+    if (target == null) return this;
+    double score(Rect candidate) {
+      final overlap = candidate.intersect(target);
+      if (overlap.isEmpty) return 0;
+      final intersection = overlap.width * overlap.height;
+      return intersection /
+          (candidate.width * candidate.height + target.width * target.height - intersection);
+    }
+
+    final matches = [
+      for (final face in faces)
+        if (face.bounds case final bounds?) (face: face, score: score(bounds)),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+    if (matches.isEmpty || matches.first.score < .35 ||
+        (matches.length > 1 && matches.first.score - matches[1].score < .12)) {
+      return RetouchFaceMeshResult(error: error);
+    }
+    return RetouchFaceMeshResult(faces: [matches.first.face], error: error);
+  }
 
   Map<String, dynamic> toMap() => {
         'faces': [for (final f in faces) f.toMap()],
@@ -409,6 +449,58 @@ class EraseStrokeOp {
       id, engine, brushRadiusNorm, isLasso, Object.hashAll(points));
 }
 
+/// A correction to the face mask, separate from the pixel-healing brush.
+class SkinMaskStroke {
+  SkinMaskStroke({
+    required Iterable<Offset> points,
+    required this.radius,
+    required this.restores,
+    this.geometry = '',
+  }) : points = List.unmodifiable(points);
+
+  final List<Offset> points;
+  final double radius;
+  final bool restores;
+  final String geometry;
+
+  Map<String, Object> toMap() => {
+    'points': [for (final p in points) ...[p.dx, p.dy]],
+    'radius': radius,
+    'restores': restores,
+    'geometry': geometry,
+  };
+
+  factory SkinMaskStroke.fromMap(Map<String, dynamic> map) {
+    final values = map['points'] as List? ?? const [];
+    return SkinMaskStroke(
+      points: [
+        for (var i = 0; i + 1 < values.length; i += 2)
+          if (values[i] is num && values[i + 1] is num)
+            Offset((values[i] as num).toDouble(), (values[i + 1] as num).toDouble()),
+      ],
+      radius: (map['radius'] as num?)?.toDouble() ?? .03,
+      restores: map['restores'] == true,
+      geometry: map['geometry'] as String? ?? '',
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! SkinMaskStroke || radius != other.radius ||
+        restores != other.restores || geometry != other.geometry ||
+        points.length != other.points.length) {
+      return false;
+    }
+    for (var i = 0; i < points.length; i++) {
+      if (points[i] != other.points[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(radius, restores, geometry, Object.hashAll(points));
+}
+
 /// 主体抠图背景模式。
 enum MatteBgMode { bokeh, solidWhite, solidGray, solidBlue, transparent }
 
@@ -429,8 +521,13 @@ enum RetouchPortraitPreset {
 
 /// 不可变精修状态快照（不持有位图，仅存参数与外部 mask 文件路径）。
 class RetouchState {
+  final double portraitIntensity;
+  final Rect? portraitTarget;
+  final List<SkinMaskStroke> skinMaskStrokes;
+
   // 美肤匀净
   final double skinSmooth;
+  final double blemishFade;
   final double skinWhiten;
   final double skinRosy;
   final double shineReduction;
@@ -462,7 +559,11 @@ class RetouchState {
   final MatteBgMode bgMode;
 
   const RetouchState({
+    this.portraitIntensity = 1.0,
+    this.portraitTarget,
+    this.skinMaskStrokes = const [],
     this.skinSmooth = 0.0,
+    this.blemishFade = 0.0,
     this.skinWhiten = 0.0,
     this.skinRosy = 0.0,
     this.shineReduction = 0.0,
@@ -498,6 +599,7 @@ class RetouchState {
 
   bool get isPortraitActive =>
       skinSmooth > 0.01 ||
+      blemishFade > 0.01 ||
       skinWhiten > 0.01 ||
       skinRosy > 0.01 ||
       shineReduction > 0.01 ||
@@ -513,15 +615,16 @@ class RetouchState {
       noseSlim > 0.01;
 
   bool get isActive =>
-      isPortraitActive ||
+      (portraitIntensity > 0.01 && isPortraitActive) ||
       eraseOps.isNotEmpty ||
       liquifyStrokes.isNotEmpty ||
       hasMatteEffects;
 
-  /// 应用一键人像预设（仅更新 14 项人像参数，保留消除/液化/抠图结果）。
+  /// 应用一键人像预设（仅更新人像参数，保留消除/液化/抠图结果）。
   RetouchState applyPortraitPreset(RetouchPortraitPreset preset) {
     return switch (preset) {
       RetouchPortraitPreset.reset => copyWith(
+          blemishFade: 0,
           skinSmooth: 0,
           skinWhiten: 0,
           skinRosy: 0,
@@ -538,6 +641,7 @@ class RetouchState {
           noseSlim: 0,
         ),
       RetouchPortraitPreset.naturalTexture => copyWith(
+          blemishFade: 0.36,
           skinSmooth: 0.35,
           skinWhiten: 0.12,
           skinRosy: 0.18,
@@ -548,12 +652,13 @@ class RetouchState {
           eyeBrighten: 0.30,
           teethWhiten: 0.25,
           lipEnhance: 0.20,
-          faceSlim: 0.20,
-          chinShrink: 0.10,
-          eyeEnlarge: 0.12,
-          noseSlim: 0.10,
+          faceSlim: 0,
+          chinShrink: 0,
+          eyeEnlarge: 0,
+          noseSlim: 0,
         ),
       RetouchPortraitPreset.coolPorcelain => copyWith(
+          blemishFade: 0.4,
           skinSmooth: 0.55,
           skinWhiten: 0.48,
           skinRosy: 0.28,
@@ -570,6 +675,7 @@ class RetouchState {
           noseSlim: 0.18,
         ),
       RetouchPortraitPreset.sculptedCamera => copyWith(
+          blemishFade: 0.28,
           skinSmooth: 0.45,
           skinWhiten: 0.24,
           skinRosy: 0.25,
@@ -586,6 +692,7 @@ class RetouchState {
           noseSlim: 0.36,
         ),
       RetouchPortraitPreset.menClean => copyWith(
+          blemishFade: 0.32,
           skinSmooth: 0.22,
           skinWhiten: 0.05,
           skinRosy: 0.05,
@@ -605,6 +712,11 @@ class RetouchState {
   }
 
   RetouchState copyWith({
+    double? portraitIntensity,
+    Rect? portraitTarget,
+    bool clearPortraitTarget = false,
+    List<SkinMaskStroke>? skinMaskStrokes,
+    double? blemishFade,
     double? skinSmooth,
     double? skinWhiten,
     double? skinRosy,
@@ -630,6 +742,10 @@ class RetouchState {
     MatteBgMode? bgMode,
   }) =>
       RetouchState(
+        portraitIntensity: portraitIntensity ?? this.portraitIntensity,
+        portraitTarget: clearPortraitTarget ? null : (portraitTarget ?? this.portraitTarget),
+        skinMaskStrokes: skinMaskStrokes ?? this.skinMaskStrokes,
+        blemishFade: blemishFade ?? this.blemishFade,
         skinSmooth: skinSmooth ?? this.skinSmooth,
         skinWhiten: skinWhiten ?? this.skinWhiten,
         skinRosy: skinRosy ?? this.skinRosy,
@@ -657,6 +773,11 @@ class RetouchState {
       );
 
   Map<String, dynamic> toMap() => {
+        'portraitIntensity': portraitIntensity,
+        if (portraitTarget case final target?)
+          'portraitTarget': [target.left, target.top, target.right, target.bottom],
+        'skinMaskStrokes': [for (final stroke in skinMaskStrokes) stroke.toMap()],
+        'blemishFade': blemishFade,
         'skinSmooth': skinSmooth,
         'skinWhiten': skinWhiten,
         'skinRosy': skinRosy,
@@ -681,9 +802,28 @@ class RetouchState {
         'bgMode': bgMode.name,
       };
 
+  RetouchState forSkinGeometry(String geometry) {
+    final active = skinMaskStrokes.where((stroke) => stroke.geometry == geometry).toList();
+    return active.length == skinMaskStrokes.length
+        ? this
+        : copyWith(skinMaskStrokes: active);
+  }
+
   String toJsonString() => jsonEncode(toMap());
 
   factory RetouchState.fromMap(Map<String, dynamic> map) => RetouchState(
+        portraitIntensity: (map['portraitIntensity'] as num?)?.toDouble() ?? 1.0,
+        portraitTarget: switch (map['portraitTarget']) {
+          [num left, num top, num right, num bottom] => Rect.fromLTRB(
+              left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble(),
+            ),
+          _ => null,
+        },
+        skinMaskStrokes: [
+          for (final item in map['skinMaskStrokes'] as List? ?? const [])
+            if (item is Map<String, dynamic>) SkinMaskStroke.fromMap(item),
+        ],
+        blemishFade: (map['blemishFade'] as num?)?.toDouble() ?? 0.0,
         skinSmooth: (map['skinSmooth'] as num?)?.toDouble() ?? 0.0,
         skinWhiten: (map['skinWhiten'] as num?)?.toDouble() ?? 0.0,
         skinRosy: (map['skinRosy'] as num?)?.toDouble() ?? 0.0,
@@ -722,7 +862,11 @@ class RetouchState {
   @override
   bool operator ==(Object other) {
     if (other is! RetouchState) return false;
-    if (other.skinSmooth != skinSmooth ||
+    if (other.portraitIntensity != portraitIntensity ||
+        other.portraitTarget != portraitTarget ||
+        other.skinMaskStrokes.length != skinMaskStrokes.length ||
+        other.blemishFade != blemishFade ||
+        other.skinSmooth != skinSmooth ||
         other.skinWhiten != skinWhiten ||
         other.skinRosy != skinRosy ||
         other.shineReduction != shineReduction ||
@@ -746,6 +890,9 @@ class RetouchState {
         other.liquifyStrokes.length != liquifyStrokes.length) {
       return false;
     }
+    for (var i = 0; i < skinMaskStrokes.length; i++) {
+      if (other.skinMaskStrokes[i] != skinMaskStrokes[i]) return false;
+    }
     for (var i = 0; i < eraseOps.length; i++) {
       if (other.eraseOps[i] != eraseOps[i]) return false;
     }
@@ -757,6 +904,10 @@ class RetouchState {
 
   @override
   int get hashCode => Object.hashAll([
+        portraitIntensity,
+        portraitTarget,
+        Object.hashAll(skinMaskStrokes),
+        blemishFade,
         skinSmooth,
         skinWhiten,
         skinRosy,
@@ -787,12 +938,14 @@ class RetouchHistory {
   static const int maxSteps = 30;
   final List<RetouchState> _stack = <RetouchState>[RetouchState.empty];
   int _cursor = 0;
+  RetouchState? _preview;
 
-  RetouchState get current => _stack[_cursor];
+  RetouchState get current => _preview ?? _stack[_cursor];
   bool get canUndo => _cursor > 0;
   bool get canRedo => _cursor < _stack.length - 1;
 
   void commit(RetouchState next) {
+    _preview = null;
     if (next == current) return;
     if (_cursor < _stack.length - 1) {
       _stack.removeRange(_cursor + 1, _stack.length);
@@ -804,17 +957,32 @@ class RetouchHistory {
     _cursor = _stack.length - 1;
   }
 
+  void updatePreview(RetouchState next) {
+    _preview = next;
+  }
+
+  bool commitPreview() {
+    final preview = _preview;
+    if (preview == null) return false;
+    final changed = preview != _stack[_cursor];
+    commit(preview);
+    return changed;
+  }
+
   RetouchState undo() {
+    _preview = null;
     if (canUndo) _cursor--;
     return current;
   }
 
   RetouchState redo() {
+    _preview = null;
     if (canRedo) _cursor++;
     return current;
   }
 
   void clear() {
+    _preview = null;
     _stack
       ..clear()
       ..add(RetouchState.empty);

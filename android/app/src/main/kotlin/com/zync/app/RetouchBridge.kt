@@ -117,6 +117,13 @@ class RetouchBridge(
         )
 
         // MediaPipe / ML Kit 468 canonical face mesh landmark indices
+        private val FACE_CONTOUR = intArrayOf(
+            10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365,
+            379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93,
+            234, 127, 162, 21, 54, 103, 67, 109,
+        )
+        private val BROW_LEFT = intArrayOf(70, 63, 105, 66, 107, 55, 65, 52, 53, 46)
+        private val BROW_RIGHT = intArrayOf(336, 296, 334, 293, 300, 276, 283, 282, 295, 285)
         private val UNDER_EYE_LEFT = intArrayOf(33, 7, 163, 144, 145, 153, 154, 155, 133, 128, 121, 120, 119, 118, 117, 111)
         private val UNDER_EYE_RIGHT = intArrayOf(362, 382, 381, 380, 374, 373, 390, 249, 263, 340, 346, 347, 348, 349, 350, 357)
         private val NASOLABIAL_LEFT = intArrayOf(205, 50, 187, 207, 216, 212, 202, 204, 194, 32, 92, 206)
@@ -155,12 +162,19 @@ class RetouchBridge(
             w: Int,
             h: Int,
             params: FloatArray,
-            faceBoxes: FloatArray,
+            faceContours: FloatArray,
+            protectedFeatures: FloatArray,
+            skinMaskStrokes: FloatArray,
             underEyePolys: FloatArray,
             nasolabialPolys: FloatArray,
             eyePolys: FloatArray,
             outerLipPolys: FloatArray,
             teethPolys: FloatArray,
+        ): ByteArray?
+
+        @JvmStatic
+        private external fun nativeSkinMaskPreview(
+            w: Int, h: Int, contours: FloatArray, protectedFeatures: FloatArray, strokes: FloatArray,
         ): ByteArray?
 
         @JvmStatic
@@ -405,6 +419,28 @@ class RetouchBridge(
                 }
             }
 
+            "skinMaskPreview" -> {
+                val width = call.argument<Int>("width") ?: 0
+                val height = call.argument<Int>("height") ?: 0
+                if (!ensureNative() || width !in 1..1024 || height !in 1..1024) {
+                    result.success(null)
+                    return
+                }
+                val faceMap = call.argument<Map<String, Any?>>("faceMesh")
+                val strokes = packSkinMaskStrokes(call.argument<List<*>>("strokes"))
+                renderExecutor.execute {
+                    try {
+                        val faces = readPortraitFaces(faceMap)
+                        val alpha = nativeSkinMaskPreview(
+                            width, height, facePolygons(faces, "faceContour"), skinProtectedPolygons(faces), strokes,
+                        )
+                        main.post { result.success(alpha) }
+                    } catch (error: Exception) {
+                        main.post { result.error("skin_mask_failed", error.message, null) }
+                    }
+                }
+            }
+
             "applyRetouch" -> {
                 if (!ensureNative()) {
                     result.error("unavailable", "Native retouch library unavailable", null)
@@ -414,13 +450,14 @@ class RetouchBridge(
                 val stateMap = call.argument<Map<String, Any?>>("state") ?: emptyMap()
                 val faceMap = call.argument<Map<String, Any?>>("faceMesh")
                 val jpegQuality = call.argument<Int>("jpegQuality") ?: 95
+                val lossless = call.argument<Boolean>("lossless") == true
                 if (imageBytes == null || imageBytes.isEmpty()) {
                     result.error("bad_args", "Missing imageBytes", null)
                     return
                 }
                 renderExecutor.execute {
                     try {
-                        val outBytes = applyRetouchSync(imageBytes, stateMap, faceMap, jpegQuality)
+                        val outBytes = applyRetouchSync(imageBytes, stateMap, faceMap, jpegQuality, lossless)
                         main.post { result.success(outBytes) }
                     } catch (t: Throwable) {
                         Log.e(TAG, "applyRetouch failed", t)
@@ -897,6 +934,25 @@ class RetouchBridge(
                     return listOf((sx / cnt).toDouble(), (sy / cnt).toDouble(), r.toDouble())
                 }
 
+                val contour = extractPoly(FACE_CONTOUR)
+                val browLeft = extractPoly(BROW_LEFT)
+                val browRight = extractPoly(BROW_RIGHT)
+                val eyeLeft = extractPoly(EYE_POLY_LEFT)
+                val eyeRight = extractPoly(EYE_POLY_RIGHT)
+                val outerLip = extractPoly(OUTER_LIPS)
+                if (contour.size != FACE_CONTOUR.size * 2 ||
+                    browLeft.size != BROW_LEFT.size * 2 ||
+                    browRight.size != BROW_RIGHT.size * 2 ||
+                    eyeLeft.size != EYE_POLY_LEFT.size * 2 ||
+                    eyeRight.size != EYE_POLY_RIGHT.size * 2 ||
+                    outerLip.size != OUTER_LIPS.size * 2 ||
+                    min((x1 - x0) * detW, (y1 - y0) * detH) < 32f ||
+                    contour.indices.step(2).count { i ->
+                        contour[i] <= 0.0 || contour[i] >= 1.0 ||
+                            contour[i + 1] <= 0.0 || contour[i + 1] >= 1.0
+                    } > FACE_CONTOUR.size / 8
+                ) continue
+
                 val noseCenter = ptByIdx[4] ?: Pair((x0 + x1) * 0.5f, (y0 + y1) * 0.55f)
                 facesOut.add(
                     mapOf(
@@ -908,9 +964,12 @@ class RetouchBridge(
                         "underEyeRight" to extractPoly(UNDER_EYE_RIGHT),
                         "nasolabialLeft" to extractPoly(NASOLABIAL_LEFT),
                         "nasolabialRight" to extractPoly(NASOLABIAL_RIGHT),
-                        "eyePolyLeft" to extractPoly(EYE_POLY_LEFT),
-                        "eyePolyRight" to extractPoly(EYE_POLY_RIGHT),
-                        "outerLipPoly" to extractPoly(OUTER_LIPS),
+                        "faceContour" to contour,
+                        "browPolyLeft" to browLeft,
+                        "browPolyRight" to browRight,
+                        "eyePolyLeft" to eyeLeft,
+                        "eyePolyRight" to eyeRight,
+                        "outerLipPoly" to outerLip,
                         "teethPoly" to extractPoly(INNER_LIPS),
                         "jawLeft" to extractPoly(JAW_LEFT),
                         "jawRight" to extractPoly(JAW_RIGHT),
@@ -1046,11 +1105,54 @@ class RetouchBridge(
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun readPortraitFaces(faceMap: Map<String, Any?>?): List<Map<String, Any?>> =
+        (faceMap?.get("faces") as? List<Map<String, Any?>>).orEmpty()
+
+    private fun facePolygons(faces: List<Map<String, Any?>>, vararg keys: String): FloatArray {
+        val polygons = faces.flatMap { face ->
+            keys.mapNotNull { key ->
+                val raw = face[key] as? List<*> ?: return@mapNotNull null
+                val points = raw.mapNotNull { (it as? Number)?.toFloat() }
+                points.takeIf { it.size == raw.size && it.size >= 6 && it.size % 2 == 0 &&
+                    it.all { point -> point.isFinite() && point in 0f..1f } }
+            }
+        }
+        if (polygons.isEmpty()) return FloatArray(0)
+        return buildList<Float> {
+            add(polygons.size.toFloat())
+            for (points in polygons) {
+                add((points.size / 2).toFloat())
+                addAll(points)
+            }
+        }.toFloatArray()
+    }
+
+    private fun skinProtectedPolygons(faces: List<Map<String, Any?>>): FloatArray =
+        facePolygons(faces, "browPolyLeft", "browPolyRight", "eyePolyLeft", "eyePolyRight", "outerLipPoly")
+
+    private fun packSkinMaskStrokes(strokes: List<*>?): FloatArray = buildList<Float> {
+        for (raw in strokes.orEmpty().take(128)) {
+            val map = raw as? Map<*, *> ?: continue
+            val coordinates = map["points"] as? List<*> ?: continue
+            if (coordinates.size !in 2..1024 || coordinates.size % 2 != 0) continue
+            val points = coordinates.mapNotNull { (it as? Number)?.toFloat() }
+            if (points.size != coordinates.size || points.any { !it.isFinite() || it !in 0f..1f }) continue
+            val radius = (map["radius"] as? Number)?.toFloat() ?: continue
+            if (!radius.isFinite() || radius !in 0.008f..0.09f) continue
+            add(if (map["restores"] == true) 1f else 0f)
+            add(radius)
+            add((points.size / 2).toFloat())
+            addAll(points)
+        }
+    }.toFloatArray()
+
     private fun applyRetouchSync(
         imageBytes: ByteArray,
         stateMap: Map<String, Any?>,
         faceMap: Map<String, Any?>?,
         jpegQuality: Int,
+        lossless: Boolean,
     ): ByteArray {
         val decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
             ?: throw IllegalStateException("Unable to decode image")
@@ -1085,17 +1187,22 @@ class RetouchBridge(
             }
         }
 
+        val portraitIntensity = ((stateMap["portraitIntensity"] as? Number)?.toFloat() ?: 1f)
+            .coerceIn(0f, 1f)
+        fun portraitValue(key: String): Float =
+            ((stateMap[key] as? Number)?.toFloat() ?: 0f).coerceIn(0f, 1f) * portraitIntensity
+
         // 2. Liquify warps (ML Kit auto faceSlim/chinShrink/eyeEnlarge/noseSlim + manual strokes)
-        val faceSlim = (stateMap["faceSlim"] as? Number)?.toFloat() ?: 0f
-        val chinShrink = (stateMap["chinShrink"] as? Number)?.toFloat() ?: 0f
-        val eyeEnlarge = (stateMap["eyeEnlarge"] as? Number)?.toFloat() ?: 0f
-        val noseSlim = (stateMap["noseSlim"] as? Number)?.toFloat() ?: 0f
+        val faceSlim = portraitValue("faceSlim")
+        val chinShrink = portraitValue("chinShrink")
+        val eyeEnlarge = portraitValue("eyeEnlarge")
+        val noseSlim = portraitValue("noseSlim")
         @Suppress("UNCHECKED_CAST")
         val manualLiquify = (stateMap["liquifyStrokes"] as? List<Map<String, Any?>>) ?: emptyList()
 
         val liquifyFloats = mutableListOf<Float>()
         @Suppress("UNCHECKED_CAST")
-        val faces = (faceMap?.get("faces") as? List<Map<String, Any?>>) ?: emptyList()
+        val faces = readPortraitFaces(faceMap)
 
         if (faces.isNotEmpty()) {
             for (face in faces) {
@@ -1208,21 +1315,17 @@ class RetouchBridge(
             liquifyFloats.add((st["radiusNorm"] as? Number)?.toFloat() ?: 0.12f)
             liquifyFloats.add((st["strength"] as? Number)?.toFloat() ?: 0.5f)
         }
-        if (liquifyFloats.size >= 7) {
-            rgba = nativeLiquifyWarp(rgba, w, h, liquifyFloats.toFloatArray()) ?: rgba
-        }
-
         // 3. 10-channel Skin & Facial Retouch
-        val skinSmooth = (stateMap["skinSmooth"] as? Number)?.toFloat() ?: 0f
-        val skinWhiten = (stateMap["skinWhiten"] as? Number)?.toFloat() ?: 0f
-        val skinRosy = (stateMap["skinRosy"] as? Number)?.toFloat() ?: 0f
-        val shineReduction = (stateMap["shineReduction"] as? Number)?.toFloat() ?: 0f
-        val denoise = (stateMap["denoise"] as? Number)?.toFloat() ?: 0f
-        val darkCircle = (stateMap["darkCircle"] as? Number)?.toFloat() ?: 0f
-        val nasolabial = (stateMap["nasolabial"] as? Number)?.toFloat() ?: 0f
-        val eyeBrighten = (stateMap["eyeBrighten"] as? Number)?.toFloat() ?: 0f
-        val teethWhiten = (stateMap["teethWhiten"] as? Number)?.toFloat() ?: 0f
-        val lipEnhance = (stateMap["lipEnhance"] as? Number)?.toFloat() ?: 0f
+        val skinSmooth = portraitValue("skinSmooth")
+        val skinWhiten = portraitValue("skinWhiten")
+        val skinRosy = portraitValue("skinRosy")
+        val shineReduction = portraitValue("shineReduction")
+        val denoise = portraitValue("denoise")
+        val darkCircle = portraitValue("darkCircle")
+        val nasolabial = portraitValue("nasolabial")
+        val eyeBrighten = portraitValue("eyeBrighten")
+        val teethWhiten = portraitValue("teethWhiten")
+        val lipEnhance = portraitValue("lipEnhance")
 
         val skinParams = floatArrayOf(
             skinSmooth,
@@ -1235,56 +1338,29 @@ class RetouchBridge(
             eyeBrighten,
             teethWhiten,
             lipEnhance,
+            portraitValue("blemishFade"),
         )
         if (skinParams.any { it > 0.01f }) {
-            val faceBoxFloats = mutableListOf<Float>()
-            val underEyePolys = mutableListOf<List<Float>>()
-            val nasoPolys = mutableListOf<List<Float>>()
-            val eyePolys = mutableListOf<List<Float>>()
-            val outerLipPolys = mutableListOf<List<Float>>()
-            val teethPolys = mutableListOf<List<Float>>()
-
-            for (face in faces) {
-                @Suppress("UNCHECKED_CAST")
-                val bbox = (face["bbox"] as? List<Number>)?.map { it.toFloat() }
-                if (bbox != null && bbox.size >= 4) faceBoxFloats.addAll(bbox.subList(0, 4))
-
-                fun collect(keys: List<String>, out: MutableList<List<Float>>) {
-                    for (k in keys) {
-                        @Suppress("UNCHECKED_CAST")
-                        val p = (face[k] as? List<Number>)?.map { it.toFloat() }
-                        if (p != null && p.size >= 6) out.add(p)
-                    }
-                }
-                collect(listOf("underEyeLeft", "underEyeRight"), underEyePolys)
-                collect(listOf("nasolabialLeft", "nasolabialRight"), nasoPolys)
-                collect(listOf("eyePolyLeft", "eyePolyRight"), eyePolys)
-                collect(listOf("outerLipPoly"), outerLipPolys)
-                collect(listOf("teethPoly"), teethPolys)
-            }
-
-            fun packPolys(polys: List<List<Float>>): FloatArray {
-                if (polys.isEmpty()) return FloatArray(0)
-                val packed = mutableListOf(polys.size.toFloat())
-                for (p in polys) {
-                    packed.add((p.size / 2).toFloat())
-                    packed.addAll(p)
-                }
-                return packed.toFloatArray()
-            }
-
             rgba = nativeSkinRetouch(
                 rgba,
                 w,
                 h,
                 skinParams,
-                faceBoxFloats.toFloatArray(),
-                packPolys(underEyePolys),
-                packPolys(nasoPolys),
-                packPolys(eyePolys),
-                packPolys(outerLipPolys),
-                packPolys(teethPolys),
+                facePolygons(faces, "faceContour"),
+                skinProtectedPolygons(faces),
+                packSkinMaskStrokes(stateMap["skinMaskStrokes"] as? List<*>),
+                facePolygons(faces, "underEyeLeft", "underEyeRight"),
+                facePolygons(faces, "nasolabialLeft", "nasolabialRight"),
+                facePolygons(faces, "eyePolyLeft", "eyePolyRight"),
+                facePolygons(faces, "outerLipPoly"),
+                facePolygons(faces, "teethPoly"),
             ) ?: rgba
+        }
+
+        // Finish local color and texture edits in mesh coordinates before
+        // warping both the original pixels and the applied corrections.
+        if (liquifyFloats.size >= 7) {
+            rgba = nativeLiquifyWarp(rgba, w, h, liquifyFloats.toFloatArray()) ?: rgba
         }
 
         // 4. Matte Compositing (Bokeh / Exposure split / Background swap)
@@ -1293,7 +1369,7 @@ class RetouchBridge(
         val subjectExp = (stateMap["subjectExposure"] as? Number)?.toFloat() ?: 0f
         val bgExp = (stateMap["bgExposure"] as? Number)?.toFloat() ?: 0f
         val bgModeStr = stateMap["bgMode"] as? String ?: "bokeh"
-        var encodePng = false
+        var encodePng = lossless
 
         if (!matteMaskPath.isNullOrBlank()) {
             val maskFile = File(matteMaskPath)

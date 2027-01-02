@@ -49,6 +49,7 @@ List<List<CameraFileItem>> nikonRecordedBursts(
   for (final files in cards.values) {
     var run = <CameraFileItem>[];
     int? last;
+    int? previousGap;
     for (final file in files) {
       final key = cameraSequenceFrameKey(file);
       final time = _time(timestamps[key] ?? file.effectiveCaptureDate);
@@ -63,9 +64,13 @@ List<List<CameraFileItem>> nikonRecordedBursts(
           gap == null ||
           gap <= 0 ||
           gap > 520000 ||
+          (previousGap != null && gap >= 180000 && gap >= previousGap * 3) ||
           !cameraFramesAreConsecutive(run.last, file)) {
         if (run.length >= 2) groups.add(run);
         run = [];
+        previousGap = null;
+      } else {
+        previousGap = gap;
       }
       if (eligible) run.add(file);
       last = eligible ? time.time : null;

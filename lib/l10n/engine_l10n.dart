@@ -579,6 +579,22 @@ abstract final class EngineL10n {
     '平板右侧纵向导航与独立控制区': (en: 'Right-side vertical tablet navigation and dedicated control space', ja: 'タブレット右側の縦型ナビゲーションと独立した操作領域'),
     '大屏相册列表与详情、编辑器画布与工具双栏': (en: 'Adaptive gallery list-detail and editor supporting panes', ja: 'ギャラリーのリスト詳細と編集画面の補助ペインの適応レイアウト'),
     '设计参考': (en: 'Design reference', ja: 'デザイン参考資料'),
+    '人像选区手工修正与原尺寸验收工作流参考': (
+      en: 'Workflow reference for refining portrait masks and checking full-resolution results',
+      ja: '人物マスクの手動修正と原寸確認の作業手順を参考',
+    ),
+    '人像磨皮的边缘保护与皮肤纹理保留研究参考': (
+      en: 'Research reference for protecting edges and preserving skin texture in portrait retouching',
+      ja: '人物レタッチで輪郭と肌の質感を保つための研究参考資料',
+    ),
+    '人像磨皮与提亮效果对照': (
+      en: 'Visual reference for portrait smoothing and brightening',
+      ja: '人物の美肌・明るさ補正の比較参考',
+    ),
+    '频率分离与局部提亮参数设计参考': (
+      en: 'Design reference for frequency separation and local brightening controls',
+      ja: '周波数分離と局所的な明るさ補正の設計参考',
+    ),
     '未声明许可证': (en: 'No license declared', ja: 'ライセンス未記載'),
     '尼康协议与设备能力参考': (
       en: 'Nikon protocol and device capability reference',

@@ -1391,7 +1391,7 @@
       }
     }
   },
-  "retouchFaceNone": "未检测到人脸 · 已启用基础磨皮与降噪",
+  "retouchFaceNone": "未检测到可可靠定位的人脸 · 本图跳过自动精修",
   "retouchFaceUnavailable": "人脸网格仅支持手机端实时运行",
   "retouchRedetectFace": "重检人脸",
   "retouchSliderSkinSmooth": "自然磨皮",
@@ -1485,7 +1485,7 @@
   },
   "retouchProcessingHint": "正在精修渲染...",
   "galleryCollageVideosSkippedToast": "已自动跳过视频文件，请至少选择 2 张静态照片（支持 JPG/PNG/NEF）",
-  "retouchPortraitSummary": "人像精修 · 14 项精雕",
+  "retouchPortraitSummary": "人像精修 · 15 项精雕",
   "retouchMatteModnetTitle": "MODNet 人像",
   "retouchMatteModnetSub": "25 MB · 快速发丝",
   "retouchMatteBirefTitle": "BiRefNet 高精",

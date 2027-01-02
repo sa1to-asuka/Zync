@@ -111,23 +111,52 @@ class RetouchNativeBridge {
     return res?['maskPath'] as String?;
   }
 
+  static Future<Uint8List?> previewSkinMask({
+    required int width,
+    required int height,
+    required RetouchState state,
+    required RetouchFaceMeshResult faceMesh,
+  }) async {
+    final selected = faceMesh.forPortraitTarget(state.portraitTarget);
+    if (!selected.hasFaces) return null;
+    try {
+      final result = await _channel.invokeMethod<Uint8List>('skinMaskPreview', {
+        'width': width,
+        'height': height,
+        'faceMesh': selected.toMap(),
+        'strokes': [for (final stroke in state.skinMaskStrokes) stroke.toMap()],
+      }).timeout(const Duration(seconds: 10));
+      return result?.length == width * height ? result : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<Uint8List?> applyRetouch({
     required Uint8List imageBytes,
     required RetouchState state,
     RetouchFaceMeshResult? faceMesh,
     int jpegQuality = 95,
+    bool lossless = false,
   }) async {
     if (!state.isActive) return imageBytes;
+    final selectedMesh = faceMesh?.forPortraitTarget(state.portraitTarget);
+    if ((selectedMesh == null || selectedMesh.faces.isEmpty) &&
+        state.eraseOps.isEmpty &&
+        state.liquifyStrokes.isEmpty &&
+        !state.hasMatteEffects) {
+      return imageBytes;
+    }
     try {
-      return await _channel.invokeMethod<Uint8List>(
-        'applyRetouch',
-        {
-          'imageBytes': imageBytes,
-          'state': state.toMap(),
-          'faceMesh': faceMesh?.toMap(),
-          'jpegQuality': jpegQuality,
-        },
-      ).timeout(const Duration(seconds: 45));
+      return await _channel
+          .invokeMethod<Uint8List>('applyRetouch', {
+            'imageBytes': imageBytes,
+            'state': state.toMap(),
+            'faceMesh': selectedMesh?.toMap(),
+            'jpegQuality': jpegQuality,
+            'lossless': lossless,
+          })
+          .timeout(const Duration(seconds: 45));
     } catch (_) {
       return null;
     }

@@ -187,7 +187,14 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
     final selected = _retouchSubTool == tool;
     return InkWell(
       onTap: () {
-        _updateState(() => _retouchSubTool = tool);
+        _finishPortraitSlider();
+        final leavingMask = _editingSkinMask && tool != RetouchSubTool.portrait;
+        _updateState(() {
+          if (leavingMask) _closeSkinMask();
+          _retouchSubTool = tool;
+          _portraitShowBefore = false;
+        });
+        if (leavingMask) _scheduleRetouchPreview(immediate: true);
         if (tool == RetouchSubTool.portrait) {
           _ensureRetouchFaceScan();
         }
@@ -230,11 +237,93 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
   Widget _buildRetouchPortraitSubPanel() {
     final zc = context.zc;
     final l10n = context.l10n;
-    final facesCount = _retouchFaceMesh?.faces.length ?? 0;
+    final strings = PortraitText(context);
+    final mesh = _retouchFaceMesh;
+    final facesCount = mesh?.faces.length ?? 0;
     final hasFace = facesCount > 0;
+    final target = _retouchState.portraitTarget;
+    final selection = mesh?.forPortraitTarget(target).faces.firstOrNull;
+    final canAdjust = hasFace && (target == null || selection != null);
+    if (_editingSkinMask) {
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(strings.skinSelection)),
+              TextButton(
+                onPressed: _toggleSkinMask,
+                child: Text(strings.done),
+              ),
+            ],
+          ),
+          Text(
+            !_buildingSkinMask && _skinMaskOverlay == null
+                ? strings.maskUnavailable
+                : strings.maskHint,
+            style: TextStyle(color: zc.textSecondary, fontSize: 12),
+          ),
+          if (_buildingSkinMask)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: LinearProgressIndicator(),
+            ),
+          Wrap(
+            spacing: 6,
+            children: [
+              ChoiceChip(
+                label: Text(strings.protect),
+                selected: !_restoringSkinMask,
+                onSelected: (_) => setState(() => _restoringSkinMask = false),
+              ),
+              ChoiceChip(
+                label: Text(strings.restore),
+                selected: _restoringSkinMask,
+                onSelected: (_) => setState(() => _restoringSkinMask = true),
+              ),
+              TextButton(
+                onPressed: _retouchState.skinMaskStrokes.isEmpty
+                    ? null
+                    : () => _updateRetouchState(
+                        _retouchState.copyWith(skinMaskStrokes: const []),
+                        immediate: true,
+                      ),
+                child: Text(strings.clearSelection),
+              ),
+            ],
+          ),
+          Text(strings.brushSize, style: TextStyle(color: zc.textSecondary)),
+          Slider(
+            value: _skinMaskBrushRadius,
+            min: .008,
+            max: .09,
+            divisions: 20,
+            semanticFormatterCallback: (value) => '${(value * 200).round()}%',
+            onChanged: (value) => setState(() => _skinMaskBrushRadius = value),
+          ),
+        ],
+      );
+    }
+    final faces = [
+      for (final face in mesh?.faces ?? const <RetouchDetectedFace>[])
+        if (face.bounds case final bounds?) (face: face, bounds: bounds),
+    ]..sort((a, b) => a.bounds.center.dx.compareTo(b.bounds.center.dx));
+    Widget portraitSlider({
+      required String label,
+      required double value,
+      required ValueChanged<double> change,
+      bool enabled = true,
+    }) => _retouchSlider(
+      label: label,
+      value: value,
+      enabled: enabled,
+      onChanged: change,
+      onChangeStart: (_) => _startPortraitSlider(),
+      onChangeEnd: (_) => _finishPortraitSlider(),
+    );
 
     final presets = <(RetouchPortraitPreset, String)>[
-      (RetouchPortraitPreset.reset, l10n.retouchPresetReset),
+      (RetouchPortraitPreset.reset, strings.reset),
       (RetouchPortraitPreset.naturalTexture, l10n.retouchPresetNatural),
       (RetouchPortraitPreset.coolPorcelain, l10n.retouchPresetPorcelain),
       (RetouchPortraitPreset.sculptedCamera, l10n.retouchPresetSculpted),
@@ -302,6 +391,70 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
           ),
         ),
         const SizedBox(height: 8),
+        if (faces.length > 1 || target != null) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text(strings.everyone),
+                  selected: target == null,
+                  onSelected: (_) => _selectPortraitTarget(null),
+                ),
+                for (final (index, entry) in faces.indexed)
+                  ChoiceChip(
+                    key: ValueKey('retouch_target_${index + 1}'),
+                    label: Text(strings.face(index + 1)),
+                    avatar: const Icon(Icons.face_outlined, size: 15),
+                    selected: target != null && identical(entry.face, selection),
+                    onSelected: (_) => _selectPortraitTarget(entry.bounds),
+                  ),
+              ],
+            ),
+          ),
+          if (!canAdjust && target != null && !_retouchDetectingFaces)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(strings.missingTarget, style: TextStyle(color: zc.textSecondary)),
+            ),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: portraitSlider(
+                label: strings.intensity,
+                value: _retouchState.portraitIntensity,
+                enabled: canAdjust && _retouchState.isPortraitActive,
+                change: (value) => _updateRetouchState(
+                  _retouchState.copyWith(portraitIntensity: value),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              key: const ValueKey('retouch_compare_toggle'),
+              tooltip: _portraitShowBefore ? strings.showAfter : strings.showBefore,
+              isSelected: _portraitShowBefore,
+              icon: const Icon(Icons.compare_outlined),
+              selectedIcon: const Icon(Icons.compare),
+              onPressed: !_retouchState.isActive
+                  ? null
+                  : () => setState(() => _portraitShowBefore = !_portraitShowBefore),
+            ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('retouch_skin_mask_open'),
+            icon: const Icon(Icons.brush_outlined, size: 17),
+            onPressed: canAdjust && !_editController.previewPending
+                ? _toggleSkinMask
+                : null,
+            label: Text(strings.skinSelection),
+          ),
+        ),
         // 一键人像预设栏
         SizedBox(
           height: 30,
@@ -319,14 +472,21 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 label: Text(p.$2, style: const TextStyle(fontSize: 11)),
                 selected: selected,
-                onSelected: (_) {
-                  _activePortraitPreset =
-                      p.$1 == RetouchPortraitPreset.reset ? null : p.$1;
-                  _updateRetouchState(
-                    _retouchState.applyPortraitPreset(p.$1),
-                    immediate: true,
-                  );
-                },
+                onSelected: !canAdjust && p.$1 != RetouchPortraitPreset.reset
+                    ? null
+                    : (_) {
+                        _finishPortraitSlider();
+                        final reset = p.$1 == RetouchPortraitPreset.reset;
+                        _activePortraitPreset = reset ? null : p.$1;
+                        var next = _retouchState.applyPortraitPreset(p.$1);
+                        if (!reset && next.portraitIntensity <= 0.01) {
+                          next = next.copyWith(portraitIntensity: 1);
+                        }
+                        _updateRetouchState(
+                          next,
+                          immediate: true,
+                        );
+                      },
               );
             },
           ),
@@ -381,125 +541,139 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
         ),
         const SizedBox(height: 6),
         if (_portraitCategory == PortraitRetouchCategory.skin) ...[
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderSkinSmooth,
             value: _retouchState.skinSmooth,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(skinSmooth: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
+            label: strings.blemishes,
+            value: _retouchState.blemishFade,
+            enabled: canAdjust,
+            change: (value) {
+              _activePortraitPreset = null;
+              _updateRetouchState(_retouchState.copyWith(blemishFade: value));
+            },
+          ),
+          portraitSlider(
             label: l10n.retouchSliderSkinWhiten,
             value: _retouchState.skinWhiten,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(skinWhiten: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderSkinRosy,
             value: _retouchState.skinRosy,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(skinRosy: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderShine,
             value: _retouchState.shineReduction,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(shineReduction: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderDenoise,
             value: _retouchState.denoise,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(denoise: v));
             },
           ),
         ] else if (_portraitCategory == PortraitRetouchCategory.feature) ...[
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderDarkCircle,
             value: _retouchState.darkCircle,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(darkCircle: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderNasolabial,
             value: _retouchState.nasolabial,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(nasolabial: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderEyeBrighten,
             value: _retouchState.eyeBrighten,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(eyeBrighten: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderTeethWhiten,
             value: _retouchState.teethWhiten,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(teethWhiten: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderLipEnhance,
             value: _retouchState.lipEnhance,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(lipEnhance: v));
             },
           ),
         ] else ...[
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderFaceSlim,
             value: _retouchState.faceSlim,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(faceSlim: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderChinShrink,
             value: _retouchState.chinShrink,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(chinShrink: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderEyeEnlarge,
             value: _retouchState.eyeEnlarge,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(eyeEnlarge: v));
             },
           ),
-          _retouchSlider(
+          portraitSlider(
             label: l10n.retouchSliderNoseSlim,
             value: _retouchState.noseSlim,
-            enabled: hasFace,
-            onChanged: (v) {
+            enabled: canAdjust,
+            change: (v) {
               _activePortraitPreset = null;
               _updateRetouchState(_retouchState.copyWith(noseSlim: v));
             },
@@ -956,6 +1130,8 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
     required ValueChanged<double> onChanged,
     bool enabled = true,
     String? displayPercent,
+    ValueChanged<double>? onChangeStart,
+    ValueChanged<double>? onChangeEnd,
   }) {
     final zc = context.zc;
     final v = value.clamp(0.0, 1.0);
@@ -967,11 +1143,14 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
           children: [
             SizedBox(
               width: 82,
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 11.5, color: zc.textPrimary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Tooltip(
+                message: label,
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 11.5, color: zc.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             Expanded(
@@ -986,6 +1165,8 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
                 child: Slider(
                   value: v,
                   onChanged: enabled ? onChanged : null,
+                  onChangeStart: enabled ? onChangeStart : null,
+                  onChangeEnd: enabled ? onChangeEnd : null,
                 ),
               ),
             ),
@@ -1181,6 +1362,7 @@ extension _WatermarkScreenRetouchPanel on WatermarkScreenState {
 class _RetouchStrokeOverlayPainter extends CustomPainter {
   final Rect imageRect;
   final List<Offset> activeEraseStroke;
+  final Color? activeStrokeColor;
   final bool activeIsLasso;
   final double eraseRadiusNorm;
   final List<EraseStrokeOp> pendingAiEraseOps;
@@ -1191,6 +1373,7 @@ class _RetouchStrokeOverlayPainter extends CustomPainter {
   const _RetouchStrokeOverlayPainter({
     required this.imageRect,
     required this.activeEraseStroke,
+    this.activeStrokeColor,
     required this.activeIsLasso,
     required this.eraseRadiusNorm,
     required this.pendingAiEraseOps,
@@ -1271,7 +1454,7 @@ class _RetouchStrokeOverlayPainter extends CustomPainter {
       activeEraseStroke,
       eraseRadiusNorm,
       activeIsLasso,
-      ZRetouchSwatch.maskActive,
+      activeStrokeColor ?? ZRetouchSwatch.maskActive,
     );
 
     if (liquifyStart != null && liquifyCurrent != null) {
@@ -1308,6 +1491,7 @@ class _RetouchStrokeOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant _RetouchStrokeOverlayPainter old) =>
       old.imageRect != imageRect ||
       old.activeEraseStroke != activeEraseStroke ||
+      old.activeStrokeColor != activeStrokeColor ||
       old.activeIsLasso != activeIsLasso ||
       old.eraseRadiusNorm != eraseRadiusNorm ||
       old.pendingAiEraseOps != pendingAiEraseOps ||

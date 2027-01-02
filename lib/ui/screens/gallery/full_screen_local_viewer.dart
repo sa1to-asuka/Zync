@@ -425,18 +425,23 @@ class _FullScreenExportedVideoViewerState
 
     VideoPlayerController? player;
     final uri = widget.item.mediaUri;
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        uri != null &&
-        uri.startsWith('content://')) {
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final viewType = isAndroid
+        ? VideoViewType.platformView
+        : VideoViewType.textureView;
+    if (isAndroid && uri != null && uri.startsWith('content://')) {
       player = await _startPlayer(
-        VideoPlayerController.contentUri(Uri.parse(uri)),
+        VideoPlayerController.contentUri(Uri.parse(uri), viewType: viewType),
       );
     }
     if (mounted && player == null) {
       try {
         final file = await ExportHistoryManager().ensureLocalFile(widget.item);
-        if (mounted)
-          player = await _startPlayer(VideoPlayerController.file(file));
+        if (mounted) {
+          player = await _startPlayer(
+            VideoPlayerController.file(file, viewType: viewType),
+          );
+        }
       } catch (e) {
         AppLogManager.instance.add('Could not open exported video: $e');
       }
@@ -542,12 +547,9 @@ class _FullScreenExportedVideoViewerState
               child: _isLoading
                   ? CircularProgressIndicator(color: dark.accent)
                   : _canPlay
-                  ? FittedBox(
-                      fit: BoxFit.contain,
-                      child: SizedBox.fromSize(
-                        size: _controller!.value.size,
-                        child: VideoPlayer(_controller!),
-                      ),
+                  ? AspectRatio(
+                      aspectRatio: _controller!.value.aspectRatio,
+                      child: VideoPlayer(_controller!),
                     )
                   : Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 32),

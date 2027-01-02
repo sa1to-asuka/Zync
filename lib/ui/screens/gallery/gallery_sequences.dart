@@ -50,8 +50,13 @@ extension _GallerySequences on GalleryScreenState {
     try {
       await _sequenceStore.load(camera);
       if (!active()) return;
-      final known = {
-        for (final record in _sequenceStore.sequences(camera)) ...record.frames,
+      final records = _sequenceStore.sequences(camera);
+      final known = {for (final record in records) ...record.frames};
+      final bursts = {
+        for (final record in records.where(
+          (record) => record.kind == CameraSequenceKind.burst,
+        ))
+          for (final key in record.frames) key: record,
       };
       for (final group in snapshot) {
         if (group.rawItem case final raw?
@@ -62,12 +67,21 @@ extension _GallerySequences on GalleryScreenState {
       final items = snapshot.map((group) => group.primaryItem).toList();
       final byFile = {for (final group in snapshot) group.primaryItem: group};
       final pending = <CameraFileItem>{};
+      final touchingBursts = <CameraSequence>{};
       final lastNewerByCard = <int, CameraFileItem>{};
       for (final older in items) {
         final newer = lastNewerByCard[older.storageId];
         lastNewerByCard[older.storageId] = older;
         if (newer == null || !cameraBurstNeedsPreciseTime(older, newer))
           continue;
+        final olderKey = cameraSequenceFrameKey(older);
+        final newerKey = cameraSequenceFrameKey(newer);
+        if (!known.contains(olderKey) && bursts[newerKey] != null) {
+          touchingBursts.add(bursts[newerKey]!);
+        }
+        if (!known.contains(newerKey) && bursts[olderKey] != null) {
+          touchingBursts.add(bursts[olderKey]!);
+        }
         for (final frame in [newer, older]) {
           final key = cameraSequenceFrameKey(frame);
           if (!known.contains(key) && !_cadencePreciseTimes.containsKey(key)) {
@@ -75,6 +89,14 @@ extension _GallerySequences on GalleryScreenState {
           }
         }
       }
+      final extending = {for (final record in touchingBursts) ...record.frames};
+      pending.addAll(
+        items.where((file) {
+          final key = cameraSequenceFrameKey(file);
+          return extending.contains(key) &&
+              !_cadencePreciseTimes.containsKey(key);
+        }),
+      );
       for (final frame in pending.take(24).toList()) {
         if (!active()) return;
         final result = await _readCameraExif(
@@ -117,7 +139,7 @@ extension _GallerySequences on GalleryScreenState {
         items,
         _cadencePreciseTimes,
         _cadenceContinuous,
-        excluded: known,
+        excluded: known.difference(extending),
       )) {
         if (!active()) return;
         if (frames.any(pending.contains)) continue;

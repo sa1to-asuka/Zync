@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:zync/core/constants/open_source_credits.dart';
 import 'package:zync/engine/ai/ai_provider_config.dart';
 import 'package:zync/engine/retouch/retouch_models.dart';
+import 'package:zync/engine/retouch/retouch_native_bridge.dart';
 import 'package:zync/engine/transfer/export_history_manager.dart';
 import 'package:zync/l10n/app_localizations.dart';
 import 'package:zync/ui/design/design.dart';
@@ -22,6 +23,144 @@ Uint8List _sampleJpg() {
 }
 
 void main() {
+  test('skin mask edits retain geometry and undo independently of skin strength', () {
+    const original = RetouchState(skinSmooth: .4);
+    final protect = SkinMaskStroke(
+      points: const [Offset(.2, .3), Offset(.3, .4)],
+      radius: .035,
+      restores: false,
+      geometry: 'crop-a',
+    );
+    final edited = original.copyWith(skinMaskStrokes: [protect]);
+    expect(RetouchState.fromMap(edited.toMap()), edited);
+    expect(edited.forSkinGeometry('crop-b').skinMaskStrokes, isEmpty);
+    expect(edited.forSkinGeometry('crop-a').skinMaskStrokes, [protect]);
+    final history = RetouchHistory()..commit(original)..commit(edited);
+    expect(history.undo(), original);
+    expect(history.redo(), edited);
+  });
+
+  testWidgets('skin mask preview and final render forward the same corrections', (tester) async {
+    const channel = MethodChannel('com.zync.app/retouch');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call);
+      return call.method == 'skinMaskPreview' ? Uint8List(8) : _sampleJpg();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final state = const RetouchState(skinSmooth: .5).copyWith(skinMaskStrokes: [
+      SkinMaskStroke(points: const [Offset(.3, .3)], radius: .03, restores: false),
+    ]);
+    const mesh = RetouchFaceMeshResult(faces: [
+      RetouchDetectedFace(bbox: [.1, .1, .8, .8], center: [.4, .4]),
+    ]);
+    final alpha = await RetouchNativeBridge.previewSkinMask(
+      width: 4, height: 2, state: state, faceMesh: mesh,
+    );
+    await RetouchNativeBridge.applyRetouch(
+      imageBytes: _sampleJpg(), state: state, faceMesh: mesh,
+    );
+    expect(alpha, hasLength(8));
+    expect(requests.map((call) => call.method), ['skinMaskPreview', 'applyRetouch']);
+    expect(requests.first.arguments['strokes'], requests.last.arguments['state']['skinMaskStrokes']);
+    expect(requests.first.arguments['faceMesh'], requests.last.arguments['faceMesh']);
+  });
+
+  test('portrait target survives reordering and never falls back to another face', () {
+    const left = RetouchDetectedFace(bbox: [.1, .2, .35, .6], center: [.2, .4]);
+    const right = RetouchDetectedFace(bbox: [.6, .15, .9, .67], center: [.75, .4]);
+    const moved = RetouchDetectedFace(bbox: [.62, .16, .92, .68], center: [.76, .41]);
+    const ambiguous = RetouchDetectedFace(
+      bbox: [.605, .152, .905, .672],
+      center: [.755, .402],
+    );
+    final target = right.bounds!;
+    const reordered = RetouchFaceMeshResult(faces: [moved, left]);
+    expect(reordered.forPortraitTarget(target).faces, [moved]);
+    expect(reordered.forPortraitTarget(null).faces, [moved, left]);
+    expect(const RetouchFaceMeshResult(faces: [left]).forPortraitTarget(target).faces, isEmpty);
+    expect(
+      const RetouchFaceMeshResult(faces: [ambiguous, right])
+          .forPortraitTarget(target)
+          .faces,
+      isEmpty,
+    );
+  });
+
+  test('master portrait intensity persists independently of manual edits', () {
+    final recipe = const RetouchState().applyPortraitPreset(RetouchPortraitPreset.naturalTexture);
+    expect(recipe.blemishFade, greaterThan(0));
+    expect(recipe.faceSlim + recipe.chinShrink + recipe.eyeEnlarge + recipe.noseSlim, 0);
+    const anchor = Rect.fromLTRB(.1, .2, .3, .4);
+    final muted = recipe.copyWith(portraitIntensity: 0, portraitTarget: anchor);
+    expect(muted.isPortraitActive, isTrue);
+    expect(muted.isActive, isFalse);
+    expect(RetouchState.fromMap(muted.toMap()), muted);
+    expect(muted.copyWith(clearPortraitTarget: true).portraitTarget, isNull);
+    expect(
+      muted.copyWith(matteMaskPath: 'matte.png', bokehStrength: .3).isActive,
+      isTrue,
+    );
+  });
+
+  test('a slider drag only adds one undo step', () {
+    final history = RetouchHistory();
+    const initial = RetouchState(blemishFade: .15);
+    history.commit(initial);
+    for (var i = 1; i <= 100; i++) {
+      history.updatePreview(initial.copyWith(blemishFade: i / 100));
+    }
+    expect(history.current.blemishFade, 1);
+    expect(history.commitPreview(), isTrue);
+    expect(history.undo(), initial);
+    expect(history.redo().blemishFade, 1);
+  });
+
+  testWidgets('portrait masks cross the bridge and an empty scan is lossless', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('com.zync.app/retouch');
+    final requests = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call);
+      return _sampleJpg();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final input = _sampleJpg();
+    const state = RetouchState(skinSmooth: 0.5);
+    final skipped = await RetouchNativeBridge.applyRetouch(
+      imageBytes: input,
+      state: state,
+      faceMesh: const RetouchFaceMeshResult(error: 'No reliable landmarks'),
+      lossless: true,
+    );
+    expect(skipped, same(input));
+    expect(requests, isEmpty);
+
+    const contour = [0.1, 0.1, 0.9, 0.2, 0.5, 0.9];
+    const leftBrow = [0.2, 0.2, 0.3, 0.2, 0.25, 0.3];
+    const rightBrow = [0.7, 0.2, 0.8, 0.2, 0.75, 0.3];
+    final face = RetouchDetectedFace.fromMap({
+      'faceContour': contour,
+      'browPolyLeft': leftBrow,
+      'browPolyRight': rightBrow,
+    });
+    await RetouchNativeBridge.applyRetouch(
+      imageBytes: input,
+      state: state,
+      faceMesh: RetouchFaceMeshResult(faces: [face]),
+      lossless: true,
+    );
+    final request = requests.single.arguments as Map;
+    final masks = ((request['faceMesh'] as Map)['faces'] as List).single as Map;
+    expect(masks['faceContour'], contour);
+    expect(masks['browPolyLeft'], leftBrow);
+    expect(masks['browPolyRight'], rightBrow);
+    expect(request['lossless'], isTrue);
+  });
+
   group('API Key 配置指南修复验证', () {
     test('三语标题不再包含 3.0.1，且大图入口文案为 处理 / Process / 現像', () async {
       final zh = await AppLocalizations.delegate.load(const Locale('zh'));

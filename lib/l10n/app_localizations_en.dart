@@ -4418,7 +4418,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retouchFaceNone =>
-      'No face detected · Skin smooth & denoise ready';
+      'No face could be located reliably · Automatic retouch skipped';
 
   @override
   String get retouchFaceUnavailable =>
@@ -4620,7 +4620,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Videos were skipped; please select at least 2 photos (JPG/PNG/NEF).';
 
   @override
-  String get retouchPortraitSummary => 'Portrait · 14 Studio Controls';
+  String get retouchPortraitSummary => 'Portrait · 15 Studio Controls';
 
   @override
   String get retouchMatteModnetTitle => 'MODNet Portrait';

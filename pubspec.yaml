@@ -1,7 +1,7 @@
 name: zync
 description: "Zync - Pro Nikon Z-Series Wireless Tethering, Transfer & Watermark Studio"
 publish_to: 'none'
-version: 4.1.1+36
+version: 4.2.0+37
 
 environment:
   sdk: '>=3.13.0 <4.0.0'

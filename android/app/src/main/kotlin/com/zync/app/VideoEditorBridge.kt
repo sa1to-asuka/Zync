@@ -697,9 +697,15 @@ class VideoEditorBridge(
         )
         val effects = Effects(emptyList(), listOf(presentation))
         val items = paths.map { path ->
+            val file = File(path)
+            val mime = when (file.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                else -> MimeTypes.IMAGE_JPEG
+            }
             val item = MediaItem.Builder()
-                .setUri(Uri.fromFile(File(path)))
-                .setMimeType(MimeTypes.IMAGE_JPEG)
+                .setUri(Uri.fromFile(file))
+                .setMimeType(mime)
                 .setImageDurationMs((durationUs + 999L) / 1000L)
                 .build()
             EditedMediaItem.Builder(item)

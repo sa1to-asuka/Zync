@@ -93,14 +93,14 @@ extension _ExportedSequences on GalleryScreenState {
     final original = <CameraFileItem, ExportedMediaItem>{};
     final continuous = <String>{};
     for (final item in items) {
-      if (item.isVideo || paired.containsKey(item)) continue;
+      if ((!item.isJpeg && !item.isRaw) || paired.containsKey(item)) continue;
       final exif = _localSequenceMetadata[_localSequenceKey(item)];
-      if (exif?.nikonContinuous != true || exif?.preciseCaptureDate == null)
-        continue;
-      final file = _localSourceFile(item, exif!);
+      final file = _localSourceFile(item, exif);
       sources.add(file);
       original[file] = item;
-      continuous.add(cameraSequenceFrameKey(file));
+      if (exif?.nikonContinuous == true) {
+        continuous.add(cameraSequenceFrameKey(file));
+      }
     }
     sources.sort((a, b) => b.captureDate.compareTo(a.captureDate));
     final grouped = <ExportedMediaItem, List<ExportedMediaItem>>{};

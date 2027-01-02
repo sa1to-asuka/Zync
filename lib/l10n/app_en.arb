@@ -2168,7 +2168,7 @@
       }
     }
   },
-  "retouchFaceNone": "No face detected · Skin smooth & denoise ready",
+  "retouchFaceNone": "No face could be located reliably · Automatic retouch skipped",
   "retouchFaceUnavailable": "468-pt face mesh runs on Android devices",
   "retouchRedetectFace": "Re-scan",
   "retouchSliderSkinSmooth": "Skin Smooth",
@@ -2262,7 +2262,7 @@
   },
   "retouchProcessingHint": "Rendering retouch...",
   "galleryCollageVideosSkippedToast": "Videos were skipped; please select at least 2 photos (JPG/PNG/NEF).",
-  "retouchPortraitSummary": "Portrait · 14 Studio Controls",
+  "retouchPortraitSummary": "Portrait · 15 Studio Controls",
   "retouchMatteModnetTitle": "MODNet Portrait",
   "retouchMatteModnetSub": "25 MB · Fast Hair Matte",
   "retouchMatteBirefTitle": "BiRefNet HD",

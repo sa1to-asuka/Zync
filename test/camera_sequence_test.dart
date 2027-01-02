@@ -64,6 +64,65 @@ void main() {
     expect(index.sequences('camera-1'), isEmpty);
   });
 
+  test('marked rapid bursts cross seconds and split when cadence pauses', () {
+    final frames = List.generate(28, (index) => photo(100 + index));
+    final start = DateTime.utc(2027, 1, 1, 0, 0, 0, 950);
+    final times = <String, String>{
+      for (final (index, frame) in frames.indexed)
+        cameraSequenceFrameKey(frame): start
+            .add(Duration(milliseconds: 90 * index + (index >= 24 ? 270 : 0)))
+            .toIso8601String(),
+    };
+    final recorded = nikonRecordedBursts(
+      frames.reversed.toList(),
+      times,
+      times.keys.toSet(),
+    );
+    expect(recorded, [frames.take(24).toList(), frames.skip(24).toList()]);
+  });
+
+  test(
+    'an incrementally discovered burst keeps its id and chosen cover',
+    () async {
+      await index.record('camera-1', CameraSequenceKind.burst, [
+        photo(1),
+        photo(2),
+      ]);
+      final id = index.sequences('camera-1').single.id;
+      final cover = cameraSequenceFrameKey(photo(2));
+      await index.edit('camera-1', id, cover: cover);
+
+      await index.record('camera-1', CameraSequenceKind.burst, [
+        photo(1),
+        photo(2),
+        photo(3),
+      ]);
+      final extended = index.sequences('camera-1').single;
+      expect(extended.id, id);
+      expect(extended.cover, cover);
+      expect(
+        extended.frames,
+        [photo(1), photo(2), photo(3)].map(cameraSequenceFrameKey),
+      );
+
+      await index.edit(
+        'camera-1',
+        id,
+        removeFrame: cameraSequenceFrameKey(photo(3)),
+      );
+      await index.record('camera-1', CameraSequenceKind.burst, [
+        photo(1),
+        photo(2),
+        photo(3),
+        photo(4),
+      ]);
+      expect(
+        index.sequences('camera-1').first.frames,
+        [photo(1), photo(2)].map(cameraSequenceFrameKey),
+      );
+    },
+  );
+
   test('explicit batches persist and manual corrections win', () async {
     await index.record('camera-1', CameraSequenceKind.focus, [
       photo(1),

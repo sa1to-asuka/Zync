@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -36,6 +37,7 @@ import '../../engine/watermark/watermark_preset_store.dart';
 import '../../engine/watermark/watermark_renderer.dart';
 import '../../engine/watermark/watermark_template.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/portrait_l10n.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../../protocol/nikon_ble_lss.dart';
 import '../design/design.dart';
@@ -168,7 +170,24 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   // 精修消除工作室状态（人像频域磨皮 / ML Kit 468人脸网格 / 魔法消除 / 手推液化 / 抠图虚化）
   final RetouchHistory _retouchHistory = RetouchHistory();
+  bool _draggingPortraitSlider = false;
+  bool _portraitShowBefore = false;
+  Timer? _portraitTargetOutlineTimer;
+  Rect? _portraitTargetOutline;
+  bool _editingSkinMask = false;
+  bool _restoringSkinMask = false;
+  bool _buildingSkinMask = false;
+  double _skinMaskBrushRadius = .035;
+  int _skinMaskRevision = 0;
+  ui.Image? _skinMaskOverlay;
+  List<Offset> _activeSkinMaskStroke = const [];
+  String get _skinGeometry => jsonEncode(
+    _editController.value.copyWith(denoiseStrength: 0).toJson(),
+  );
   RetouchState get _retouchState => _retouchHistory.current;
+  bool get _showSourceComparison => _isComparingOriginal ||
+      ((_portraitShowBefore || _editingSkinMask) && _tabController.index == 3 &&
+          _retouchSubTool == RetouchSubTool.portrait);
   RetouchSubTool _retouchSubTool = RetouchSubTool.portrait;
   EraseEngine _retouchEraseEngine = EraseEngine.fastTelea;
   double _retouchEraseBrushNorm = 0.035;
@@ -179,8 +198,11 @@ class WatermarkScreenState extends State<WatermarkScreen>
   RetouchFaceMeshResult? _retouchFaceMesh;
   bool _retouchDetectingFaces = false;
   bool _retouchFaceScannedForImage = false;
+  Future<void>? _retouchFaceTask;
+  ui.Image? _retouchInputImage;
   bool _retouchRunningMatte = false;
   bool _retouchRenderingPreview = false;
+  bool _retouchRenderInFlight = false;
   ui.Image? _retouchedPreviewImage;
   int _retouchRenderSeq = 0;
   Timer? _retouchDebounce;
@@ -266,6 +288,8 @@ class WatermarkScreenState extends State<WatermarkScreen>
   @override
   void dispose() {
     _retouchDebounce?.cancel();
+    _portraitTargetOutlineTimer?.cancel();
+    _skinMaskOverlay?.dispose();
     RetouchModelManager.instance.onErrorToast = null;
     _retouchedPreviewImage?.dispose();
     _cleanupTempMatteFile(_retouchState.matteMaskPath);
@@ -284,15 +308,27 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   void _onEditChanged() {
     if (!mounted) return;
-    final curId = _decodedImage == null
-        ? null
-        : identityHashCode(_decodedImage);
-    if (curId != _retouchSourceImageIdentity) {
+    final image = _decodedImage;
+    if (!identical(image, _retouchInputImage)) {
+      _retouchInputImage = image;
       _retouchSourceBytes = null;
       _retouchSourceImageIdentity = null;
+      _retouchFaceMesh = null;
+      _skinMaskRevision++;
+      _skinMaskOverlay?.dispose();
+      _skinMaskOverlay = null;
+      _buildingSkinMask = false;
+      _activeSkinMaskStroke = const [];
+      _retouchFaceTask = null;
+      _retouchDetectingFaces = false;
       _retouchFaceScannedForImage = false;
+      _retouchedPreviewImage?.dispose();
+      _retouchedPreviewImage = null;
       if (_retouchState.isActive) {
         _scheduleRetouchPreview(immediate: true);
+      } else if (_tabController.index == 3 &&
+          _retouchSubTool == RetouchSubTool.portrait) {
+        unawaited(_ensureRetouchFaceScan());
       }
     }
     _syncFilmPreview();
@@ -339,32 +375,168 @@ class WatermarkScreenState extends State<WatermarkScreen>
     if (_retouchSourceBytes != null && _retouchSourceImageIdentity == id) {
       return _retouchSourceBytes;
     }
-    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
-    if (bd == null) return null;
-    final bytes = bd.buffer.asUint8List();
+    final retained = img.clone();
+    final ByteData? bd;
+    try {
+      bd = await retained.toByteData(format: ui.ImageByteFormat.png);
+    } finally {
+      retained.dispose();
+    }
+    if (bd == null || !mounted || !identical(img, _decodedImage)) return null;
+    final bytes = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
     _retouchSourceBytes = bytes;
     _retouchSourceImageIdentity = id;
     return bytes;
   }
 
-  Future<void> _ensureRetouchFaceScan({bool force = false}) async {
-    if (!Platform.isAndroid) return;
-    if (_retouchDetectingFaces) return;
-    if (_retouchFaceScannedForImage && !force) return;
-    if (_decodedImage == null) return;
-    setState(() => _retouchDetectingFaces = true);
-    try {
-      final bytes = await _ensureRetouchSourceBytes();
-      if (bytes == null || !mounted) return;
-      final mesh = await RetouchNativeBridge.detectFaceMesh(bytes);
-      if (!mounted) return;
-      setState(() {
-        _retouchFaceMesh = mesh;
-        _retouchFaceScannedForImage = true;
-      });
-    } finally {
-      if (mounted) setState(() => _retouchDetectingFaces = false);
+  Future<void> _ensureRetouchFaceScan({bool force = false}) {
+    final pending = _retouchFaceTask;
+    if (pending != null) return pending;
+    final image = _decodedImage;
+    if (!Platform.isAndroid ||
+        image == null ||
+        (_retouchFaceScannedForImage && !force)) {
+      return Future.value();
     }
+    final imageRevision = _imageLoadRevision;
+    setState(() {
+      _retouchDetectingFaces = true;
+      _retouchFaceMesh = null;
+      _retouchFaceScannedForImage = false;
+    });
+    final task = _scanRetouchFaces(image, imageRevision);
+    _retouchFaceTask = task;
+    return task.whenComplete(() {
+      if (!identical(_retouchFaceTask, task)) return;
+      _retouchFaceTask = null;
+      if (mounted) {
+        setState(() => _retouchDetectingFaces = false);
+        if (force && _retouchState.isPortraitActive) {
+          _scheduleRetouchPreview(immediate: true);
+        }
+      }
+    });
+  }
+
+  Future<void> _scanRetouchFaces(ui.Image image, int imageRevision) async {
+    bool current() =>
+        mounted &&
+        imageRevision == _imageLoadRevision &&
+        identical(image, _decodedImage);
+    final bytes = await _ensureRetouchSourceBytes();
+    if (bytes == null || !current()) return;
+    final mesh = await RetouchNativeBridge.detectFaceMesh(bytes);
+    if (!current()) return;
+    setState(() {
+      _retouchFaceMesh = mesh;
+      _retouchFaceScannedForImage = true;
+    });
+    if (_editingSkinMask) {
+      unawaited(_refreshSkinMask());
+    } else {
+      _scheduleRetouchPreview(immediate: true);
+    }
+  }
+
+  void _closeSkinMask() {
+    _editingSkinMask = false;
+    _skinMaskRevision++;
+    _activeSkinMaskStroke = const [];
+    _skinMaskOverlay?.dispose();
+    _skinMaskOverlay = null;
+    _buildingSkinMask = false;
+  }
+
+  void _toggleSkinMask() {
+    setState(() {
+      _portraitShowBefore = false;
+      if (_editingSkinMask) {
+        _closeSkinMask();
+      } else {
+        _editingSkinMask = true;
+      }
+    });
+    if (_editingSkinMask) unawaited(_refreshSkinMask());
+  }
+
+  Future<void> _refreshSkinMask() async {
+    final revision = ++_skinMaskRevision;
+    final source = _decodedImage;
+    final mesh = _retouchFaceMesh;
+    if (!_editingSkinMask || source == null || mesh == null) return;
+    bool current() => mounted && _editingSkinMask &&
+        revision == _skinMaskRevision && identical(source, _decodedImage);
+    final state = _retouchState.forSkinGeometry(_skinGeometry);
+    final scale = math.min(1.0, 1024 / math.max(source.width, source.height));
+    final width = math.max(1, (source.width * scale).round());
+    final height = math.max(1, (source.height * scale).round());
+    setState(() => _buildingSkinMask = true);
+    try {
+      final mask = await RetouchNativeBridge.previewSkinMask(
+        width: width, height: height, state: state, faceMesh: mesh,
+      );
+      if (!current()) return;
+      if (mask == null) {
+        setState(() {
+          _skinMaskOverlay?.dispose();
+          _skinMaskOverlay = null;
+        });
+        return;
+      }
+      final pixels = Uint8List(mask.length * 4);
+      for (var i = 0; i < mask.length; i++) {
+        final alpha = mask[i] * 115 ~/ 255;
+        pixels[i * 4] = 36 * alpha ~/ 255;
+        pixels[i * 4 + 1] = 159 * alpha ~/ 255;
+        pixels[i * 4 + 2] = 239 * alpha ~/ 255;
+        pixels[i * 4 + 3] = alpha;
+      }
+      final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
+      final descriptor = ui.ImageDescriptor.raw(
+        buffer, width: width, height: height, pixelFormat: ui.PixelFormat.rgba8888,
+      );
+      try {
+        final codec = await descriptor.instantiateCodec();
+        try {
+          final image = (await codec.getNextFrame()).image;
+          if (!current()) {
+            image.dispose();
+            return;
+          }
+          setState(() {
+            _skinMaskOverlay?.dispose();
+            _skinMaskOverlay = image;
+          });
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+        buffer.dispose();
+      }
+    } finally {
+      if (current()) setState(() => _buildingSkinMask = false);
+    }
+  }
+
+  void _commitSkinMask(Iterable<Offset> points) {
+    if (!_editingSkinMask || _skinMaskOverlay == null || points.isEmpty) return;
+    final strokes = _retouchState.skinMaskStrokes;
+    if (strokes.length >= 128) {
+      setState(() {});
+      showZToast(context, PortraitText(context).maskLimit);
+      return;
+    }
+    _updateRetouchState(
+      _retouchState.copyWith(skinMaskStrokes: [
+        ...strokes,
+        SkinMaskStroke(
+          points: points, radius: _skinMaskBrushRadius,
+          restores: _restoringSkinMask, geometry: _skinGeometry,
+        ),
+      ]),
+      immediate: true,
+    );
   }
 
   void _updateRetouchState(
@@ -372,25 +544,70 @@ class WatermarkScreenState extends State<WatermarkScreen>
     bool commitHistory = true,
     bool immediate = false,
   }) {
-    if (commitHistory) {
+    final previous = _retouchState;
+    if (_draggingPortraitSlider) {
+      _retouchHistory.updatePreview(next);
+    } else if (commitHistory) {
       _retouchHistory.commit(next);
     }
-    setState(() {});
-    _scheduleRetouchPreview(immediate: immediate);
+    setState(() => _portraitShowBefore = false);
+    if (_editingSkinMask && (previous.portraitTarget != next.portraitTarget ||
+        !identical(previous.skinMaskStrokes, next.skinMaskStrokes))) {
+      unawaited(_refreshSkinMask());
+    }
+    if (!_editingSkinMask) _scheduleRetouchPreview(immediate: immediate);
+  }
+
+  void _startPortraitSlider() {
+    _draggingPortraitSlider = true;
+  }
+
+  void _finishPortraitSlider() {
+    if (!_draggingPortraitSlider) return;
+    _draggingPortraitSlider = false;
+    if (_retouchHistory.commitPreview()) {
+      setState(() {});
+      _scheduleRetouchPreview(immediate: true);
+    }
+  }
+
+  void _selectPortraitTarget(Rect? target) {
+    _finishPortraitSlider();
+    _portraitTargetOutlineTimer?.cancel();
+    _portraitTargetOutline = target;
+    if (target != null) {
+      _portraitTargetOutlineTimer = Timer(const Duration(milliseconds: 1300), () {
+        if (mounted) setState(() => _portraitTargetOutline = null);
+      });
+    }
+    _updateRetouchState(
+      _retouchState.copyWith(portraitTarget: target, clearPortraitTarget: target == null),
+      immediate: true,
+    );
   }
 
   void _undoRetouch() {
+    _finishPortraitSlider();
     if (!_retouchHistory.canUndo) return;
     _retouchHistory.undo();
-    setState(() {});
-    _scheduleRetouchPreview(immediate: true);
+    if (_editingSkinMask) unawaited(_refreshSkinMask());
+    setState(() {
+      _activePortraitPreset = null;
+      _portraitShowBefore = false;
+    });
+    if (!_editingSkinMask) _scheduleRetouchPreview(immediate: true);
   }
 
   void _redoRetouch() {
+    _finishPortraitSlider();
     if (!_retouchHistory.canRedo) return;
     _retouchHistory.redo();
-    setState(() {});
-    _scheduleRetouchPreview(immediate: true);
+    if (_editingSkinMask) unawaited(_refreshSkinMask());
+    setState(() {
+      _activePortraitPreset = null;
+      _portraitShowBefore = false;
+    });
+    if (!_editingSkinMask) _scheduleRetouchPreview(immediate: true);
   }
 
   void _applyPendingAiErase() {
@@ -416,6 +633,11 @@ class WatermarkScreenState extends State<WatermarkScreen>
   void _resetRetouch() {
     _cleanupTempMatteFile(_retouchState.matteMaskPath);
     _retouchHistory.clear();
+    _closeSkinMask();
+    _draggingPortraitSlider = false;
+    _portraitShowBefore = false;
+    _portraitTargetOutlineTimer?.cancel();
+    _portraitTargetOutline = null;
     _pendingAiEraseOps = const [];
     _activePortraitPreset = null;
     _activeEraseStroke = const [];
@@ -426,8 +648,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
     _retouchPan = Offset.zero;
     _retouchedPreviewImage?.dispose();
     _retouchedPreviewImage = null;
-    setState(() {});
-    _syncFilmPreview();
+    _scheduleRetouchPreview(immediate: true);
   }
 
   void _cleanupTempMatteFile(String? path) {
@@ -440,8 +661,9 @@ class WatermarkScreenState extends State<WatermarkScreen>
 
   void _scheduleRetouchPreview({bool immediate = false}) {
     _retouchDebounce?.cancel();
+    _retouchDebounce = null;
+    _retouchRenderSeq++;
     if (!_retouchState.isActive) {
-      _retouchRenderSeq++;
       _retouchedPreviewImage?.dispose();
       _retouchedPreviewImage = null;
       _retouchRenderingPreview = false;
@@ -450,43 +672,59 @@ class WatermarkScreenState extends State<WatermarkScreen>
       return;
     }
     if (immediate) {
-      _renderRetouchPreviewNow();
+      unawaited(_renderRetouchPreviewNow());
     } else {
-      _retouchDebounce = Timer(
-        const Duration(milliseconds: 90),
-        _renderRetouchPreviewNow,
-      );
+      _retouchDebounce = Timer(const Duration(milliseconds: 90), () {
+        _retouchDebounce = null;
+        unawaited(_renderRetouchPreviewNow());
+      });
     }
   }
 
   Future<void> _renderRetouchPreviewNow() async {
-    final stateSnapshot = _retouchState;
+    if (_retouchRenderInFlight || _decodedImage == null) return;
+    final stateSnapshot = _retouchState.forSkinGeometry(_skinGeometry);
     if (!stateSnapshot.isActive) return;
-    final seq = ++_retouchRenderSeq;
+    final seq = _retouchRenderSeq;
+    bool current() => mounted && seq == _retouchRenderSeq;
+    _retouchRenderInFlight = true;
     setState(() => _retouchRenderingPreview = true);
     try {
+      if (stateSnapshot.isPortraitActive) await _ensureRetouchFaceScan();
+      if (!current()) return;
       final srcBytes = await _ensureRetouchSourceBytes();
-      if (srcBytes == null || !mounted || seq != _retouchRenderSeq) return;
+      if (srcBytes == null || !current()) return;
       final outBytes = await RetouchNativeBridge.applyRetouch(
         imageBytes: srcBytes,
         state: stateSnapshot,
         faceMesh: _retouchFaceMesh,
-        jpegQuality: 90,
+        lossless: true,
       );
-      if (!mounted || seq != _retouchRenderSeq) return;
-      if (outBytes == null || outBytes.isEmpty) return;
-      final decoded = await WatermarkRenderer.decodeImageFromBytes(outBytes);
-      if (!mounted || seq != _retouchRenderSeq) {
-        decoded.dispose();
-        return;
+      if (!current() || outBytes == null || outBytes.isEmpty) return;
+      if (identical(outBytes, srcBytes)) {
+        _retouchedPreviewImage?.dispose();
+        _retouchedPreviewImage = null;
+      } else {
+        final decoded = await WatermarkRenderer.decodeImageFromBytes(outBytes);
+        if (!current()) {
+          decoded.dispose();
+          return;
+        }
+        _retouchedPreviewImage?.dispose();
+        _retouchedPreviewImage = decoded;
       }
-      final prev = _retouchedPreviewImage;
-      _retouchedPreviewImage = decoded;
-      prev?.dispose();
       _syncFilmPreview();
     } finally {
-      if (mounted && seq == _retouchRenderSeq) {
-        setState(() => _retouchRenderingPreview = false);
+      _retouchRenderInFlight = false;
+      if (mounted) {
+        if (seq != _retouchRenderSeq &&
+            _decodedImage != null &&
+            _retouchState.isActive &&
+            _retouchDebounce == null) {
+          unawaited(_renderRetouchPreviewNow());
+        } else {
+          setState(() => _retouchRenderingPreview = false);
+        }
       }
     }
   }
@@ -538,10 +776,10 @@ class WatermarkScreenState extends State<WatermarkScreen>
     return null;
   }
 
-  bool get _filmPreviewActive => _isFilmActive && !_isComparingOriginal;
+  bool get _filmPreviewActive => _isFilmActive && !_showSourceComparison;
 
   ui.Image? get _baseOrRetouchedImage {
-    if (_isComparingOriginal) return _decodedImage;
+    if (_showSourceComparison) return _decodedImage;
     if (_retouchState.isActive && _retouchedPreviewImage != null) {
       return _retouchedPreviewImage;
     }
@@ -635,6 +873,15 @@ class WatermarkScreenState extends State<WatermarkScreen>
     _retouchDebounce?.cancel();
     _cleanupTempMatteFile(_retouchState.matteMaskPath);
     _retouchHistory.clear();
+    _closeSkinMask();
+    _draggingPortraitSlider = false;
+    _portraitShowBefore = false;
+    _portraitTargetOutlineTimer?.cancel();
+    _portraitTargetOutline = null;
+    _retouchDebounce = null;
+    _retouchFaceTask = null;
+    _retouchDetectingFaces = false;
+    _retouchRenderingPreview = false;
     _retouchedPreviewImage?.dispose();
     _retouchedPreviewImage = null;
     _retouchSourceBytes = null;
@@ -778,6 +1025,14 @@ class WatermarkScreenState extends State<WatermarkScreen>
   }
 
   void _onTabChanged() {
+    if (_tabController.index != 3) {
+      if (_editingSkinMask) {
+        _closeSkinMask();
+        _scheduleRetouchPreview(immediate: true);
+      }
+      _finishPortraitSlider();
+      _portraitShowBefore = false;
+    }
     if (_tabController.index == 2) _ensureSpektraCatalog();
     if (_tabController.index == 3) {
       _refreshRetouchModels();
@@ -966,14 +1221,16 @@ class WatermarkScreenState extends State<WatermarkScreen>
         imageRevision != _imageLoadRevision;
     ui.Image? fullImage;
     final filmActive = _isFilmActive;
+    final retouch = _retouchState.forSkinGeometry(_skinGeometry);
     var filmBaked = false;
     try {
       Uint8List? bytes;
-      if (_editController.denoiseEnabled ||
+      if ((_rawSourcePath != null && retouch.isActive) ||
+          _editController.denoiseEnabled ||
           _rawFullLoaded ||
           (_rawSourcePath != null && !filmActive && _proGrade.isDefault)) {
         await _ensureFullDenoiseSource();
-        if (_retouchState.isActive) {
+        if (retouch.isActive) {
           bytes = await _editController.renderFull();
         } else {
           fullImage = await _editController.renderFullImage();
@@ -1008,21 +1265,32 @@ class WatermarkScreenState extends State<WatermarkScreen>
         if (_editController.isDirty) {
           bytes = await _editController.renderFull(sourceBytes: bytes);
         }
-      } else if (_retouchState.isActive) {
+      } else if (retouch.isActive) {
         bytes = await _editController.renderFull();
       } else {
         fullImage = await _editController.renderFullImage();
       }
-      if (_retouchState.isActive) {
+      if (retouch.isActive) {
+        RetouchFaceMeshResult? mesh;
+        if (retouch.isPortraitActive) {
+          if (_editController.previewPending) {
+            mesh = await RetouchNativeBridge.detectFaceMesh(bytes!);
+          } else {
+            await _ensureRetouchFaceScan();
+            mesh = _retouchFaceMesh;
+          }
+        }
+        if (cancelled()) throw StateError('Export cancelled');
         final retouched = await RetouchNativeBridge.applyRetouch(
           imageBytes: bytes!,
-          state: _retouchState,
-          faceMesh: _retouchFaceMesh,
-          jpegQuality: AppSettings.instance.exportQuality,
+          state: retouch,
+          faceMesh: mesh,
+          lossless: true,
         );
-        if (retouched != null && retouched.isNotEmpty) {
-          bytes = retouched;
+        if (retouched == null || retouched.isEmpty) {
+          throw StateError('Retouch render failed');
         }
+        bytes = retouched;
       }
       if (cancelled()) throw StateError('Export cancelled');
       fullImage ??= await WatermarkRenderer.decodeImageFromBytes(bytes!);
@@ -1154,20 +1422,22 @@ class WatermarkScreenState extends State<WatermarkScreen>
   }
 
   Future<void> _prepareDenoiseComparison() async {
-    final retouch = _retouchState;
+    final retouch = _retouchState.forSkinGeometry(_skinGeometry);
     final film = _spektrafilm;
     if (!retouch.isActive && !film.isActive) {
       await _editController.clearComparison();
       return;
     }
+    if (retouch.isPortraitActive) await _ensureRetouchFaceScan();
+    final mesh = _retouchFaceMesh;
     await _editController.prepareComparison((source) async {
       var bytes = source;
       if (retouch.isActive) {
         final output = await RetouchNativeBridge.applyRetouch(
           imageBytes: bytes,
           state: retouch,
-          faceMesh: _retouchFaceMesh,
-          jpegQuality: 100,
+          faceMesh: mesh,
+          lossless: true,
         );
         if (output == null || output.isEmpty)
           throw StateError('Retouch comparison failed');
@@ -1513,9 +1783,11 @@ class WatermarkScreenState extends State<WatermarkScreen>
                         }
                         final inRetouchTab =
                             _tabController.index == 3 && _decodedImage != null;
+                        final skinMaskCanvas = inRetouchTab &&
+                            _retouchSubTool == RetouchSubTool.portrait && _editingSkinMask;
                         final interactiveRetouchCanvas =
                             inRetouchTab &&
-                            (_retouchSubTool == RetouchSubTool.erase ||
+                            (skinMaskCanvas || _retouchSubTool == RetouchSubTool.erase ||
                                 _retouchSubTool == RetouchSubTool.liquify);
                         final canvasCenter = Offset(
                           canvasSize.width * 0.5,
@@ -1564,15 +1836,15 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                 template: _selectedTemplate,
                                 filmStockName: _activeFilmStockName,
                                 filterType:
-                                    (_filmPreviewActive || _isComparingOriginal)
+                                    (_filmPreviewActive || _showSourceComparison)
                                     ? PhotoFilterType.original
                                     : _selectedFilter,
                                 filterIntensity:
-                                    (_filmPreviewActive || _isComparingOriginal)
+                                    (_filmPreviewActive || _showSourceComparison)
                                     ? 0.0
                                     : _filterIntensity,
                                 adjustments:
-                                    (_filmPreviewActive || _isComparingOriginal)
+                                    (_filmPreviewActive || _showSourceComparison)
                                     ? const PhotoEditAdjustments()
                                     : _adjustments,
                                 spacingScale: _spacingScale,
@@ -1637,6 +1909,35 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                 onDeleteLayer: _deleteArtTextLayer,
                                 onEditLayerText: _editArtTextLayerDialog,
                               ),
+                            if (_portraitTargetOutline case final target?
+                                when inRetouchTab &&
+                                    _retouchSubTool == RetouchSubTool.portrait)
+                              Positioned.fromRect(
+                                rect: Rect.fromLTRB(
+                                  imageDisplayRect.left + target.left * imageDisplayRect.width,
+                                  imageDisplayRect.top + target.top * imageDisplayRect.height,
+                                  imageDisplayRect.left + target.right * imageDisplayRect.width,
+                                  imageDisplayRect.top + target.bottom * imageDisplayRect.height,
+                                ),
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(ZRadius.sm),
+                                      border: Border.all(color: zc.accent, width: 2),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (skinMaskCanvas && _skinMaskOverlay != null)
+                              Positioned.fromRect(
+                                rect: imageDisplayRect,
+                                child: IgnorePointer(
+                                  child: RawImage(
+                                    image: _skinMaskOverlay,
+                                    fit: BoxFit.fill,
+                                  ),
+                                ),
+                              ),
                             if (interactiveRetouchCanvas ||
                                 _pendingAiEraseOps.isNotEmpty)
                               Positioned.fill(
@@ -1645,11 +1946,16 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                     size: canvasSize,
                                     painter: _RetouchStrokeOverlayPainter(
                                       imageRect: imageDisplayRect,
-                                      activeEraseStroke: _activeEraseStroke,
-                                      activeIsLasso:
+                                      activeEraseStroke: skinMaskCanvas
+                                          ? _activeSkinMaskStroke : _activeEraseStroke,
+                                      activeStrokeColor: skinMaskCanvas
+                                          ? (_restoringSkinMask ? ZRetouchSwatch.maskPending : ZRetouchSwatch.maskActive)
+                                          : null,
+                                      activeIsLasso: !skinMaskCanvas &&
                                           _eraseSelectionMode ==
                                           EraseSelectionMode.lasso,
-                                      eraseRadiusNorm: _retouchEraseBrushNorm,
+                                      eraseRadiusNorm: skinMaskCanvas
+                                          ? _skinMaskBrushRadius : _retouchEraseBrushNorm,
                                       pendingAiEraseOps: _pendingAiEraseOps,
                                       liquifyStart: _liquifyDragStart,
                                       liquifyCurrent: _liquifyDragCurrent,
@@ -1681,6 +1987,13 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                   math.max(0, _retouchPointerCount - 1),
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
+                                onTapUp: skinMaskCanvas
+                                    ? (event) {
+                                        if (imageDisplayRect.contains(toCanvasLocal(event.localPosition))) {
+                                          _commitSkinMask([normalizePoint(event.localPosition)]);
+                                        }
+                                      }
+                                    : null,
                                 onScaleStart: (d) {
                                   _scaleGestureStartScale = _retouchScale;
                                   _scaleBaseAtPinchStart = 1.0;
@@ -1691,6 +2004,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                     setState(() {
                                       _isPinchingRetouch = true;
                                       _activeEraseStroke = const [];
+                                      _activeSkinMaskStroke = const [];
                                       _liquifyDragStart = null;
                                       _liquifyDragCurrent = null;
                                       _retouchActivePointerNorm = null;
@@ -1708,7 +2022,9 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                   final p = normalizePoint(d.localFocalPoint);
                                   setState(() {
                                     _retouchActivePointerNorm = p;
-                                    if (_retouchSubTool ==
+                                    if (skinMaskCanvas) {
+                                      _activeSkinMaskStroke = _skinMaskOverlay == null ? const [] : [p];
+                                    } else if (_retouchSubTool ==
                                         RetouchSubTool.erase) {
                                       _activeEraseStroke = [p];
                                     } else {
@@ -1734,6 +2050,7 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                       _scaleGestureStartFocal =
                                           d.localFocalPoint;
                                       _activeEraseStroke = const [];
+                                      _activeSkinMaskStroke = const [];
                                       _liquifyDragStart = null;
                                       _liquifyDragCurrent = null;
                                       _retouchActivePointerNorm = null;
@@ -1773,7 +2090,14 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                   final p = normalizePoint(d.localFocalPoint);
                                   setState(() {
                                     _retouchActivePointerNorm = p;
-                                    if (_retouchSubTool ==
+                                    if (skinMaskCanvas && _activeSkinMaskStroke.isNotEmpty) {
+                                      if ((p - _activeSkinMaskStroke.last).distance >=
+                                          _skinMaskBrushRadius * .1) {
+                                        _activeSkinMaskStroke = _activeSkinMaskStroke.length < 512
+                                            ? [..._activeSkinMaskStroke, p]
+                                            : [..._activeSkinMaskStroke.take(511), p];
+                                      }
+                                    } else if (_retouchSubTool ==
                                             RetouchSubTool.erase &&
                                         _activeEraseStroke.isNotEmpty) {
                                       _activeEraseStroke = [
@@ -1800,7 +2124,11 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                     return;
                                   }
                                   _retouchActivePointerNorm = null;
-                                  if (_retouchSubTool == RetouchSubTool.erase &&
+                                  if (skinMaskCanvas && _activeSkinMaskStroke.isNotEmpty) {
+                                    final stroke = _activeSkinMaskStroke;
+                                    _activeSkinMaskStroke = const [];
+                                    _commitSkinMask(stroke);
+                                  } else if (_retouchSubTool == RetouchSubTool.erase &&
                                       _activeEraseStroke.isNotEmpty) {
                                     final flat = <double>[];
                                     for (final p in _activeEraseStroke) {
@@ -2022,12 +2350,12 @@ class WatermarkScreenState extends State<WatermarkScreen>
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: _isComparingOriginal
+                              color: _showSourceComparison
                                   ? zc.accent
                                   : zc.surface.withAlpha(220),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: _isComparingOriginal
+                                color: _showSourceComparison
                                     ? ZSwatch.transparent
                                     : zc.textSecondary,
                               ),
@@ -2038,17 +2366,17 @@ class WatermarkScreenState extends State<WatermarkScreen>
                                 Icon(
                                   Icons.compare,
                                   size: 13,
-                                  color: _isComparingOriginal
+                                  color: _showSourceComparison
                                       ? zc.onAccent
                                       : zc.textPrimary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _isComparingOriginal
+                                  _showSourceComparison
                                       ? l10n.wmShowingOriginalBadge
                                       : l10n.wmHoldToCompareHint,
                                   style: TextStyle(
-                                    color: _isComparingOriginal
+                                    color: _showSourceComparison
                                         ? zc.onAccent
                                         : zc.textPrimary,
                                     fontSize: 10,

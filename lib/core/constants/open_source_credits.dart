@@ -442,6 +442,30 @@ const List<OpenSourceCredit> openSourceRuntimeCredits = [
 /// Published design guidelines credited separately from bundled dependencies.
 const List<OpenSourceCredit> designReferenceCredits = [
   OpenSourceCredit(
+    name: 'PixelTart',
+    description: '人像选区手工修正与原尺寸验收工作流参考',
+    url: 'https://github.com/pengtiantai2/PixelTart-Public/blob/main/docs/ARCHITECTURE.md',
+    license: '设计参考',
+  ),
+  OpenSourceCredit(
+    name: 'FabSoften',
+    description: '人像磨皮的边缘保护与皮肤纹理保留研究参考',
+    url: 'https://research.samsung.com/research-papers/FabSoften-Face-Beautification-via-Dynamic-Skin-Smoothing-Guided',
+    license: '设计参考',
+  ),
+  OpenSourceCredit(
+    name: 'GPUPixel',
+    description: '人像磨皮与提亮效果对照',
+    url: 'https://github.com/pixpark/gpupixel',
+    license: 'Apache-2.0',
+  ),
+  OpenSourceCredit(
+    name: 'RapidRetouch',
+    description: '频率分离与局部提亮参数设计参考',
+    url: 'https://github.com/crispin81/RapidRetouch',
+    license: 'AGPL-3.0',
+  ),
+  OpenSourceCredit(
     name: 'Apple HIG — Materials',
     description: '液态玻璃、内容层与控制层的视觉区分',
     url: 'https://developer.apple.com/design/human-interface-guidelines/materials',

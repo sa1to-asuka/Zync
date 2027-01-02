@@ -141,6 +141,113 @@ void main() {
     }
   });
 
+  testWidgets('video draft and final export share staged originals', (
+    tester,
+  ) async {
+    const video = MethodChannel('com.zync.app/video_editor');
+    final originalPlatform = VideoPlayerPlatform.instance;
+    VideoPlayerPlatform.instance = _TestVideoPlatform([
+      const Duration(seconds: 1),
+    ]);
+    addTearDown(() {
+      VideoPlayerPlatform.instance = originalPlatform;
+      messenger.setMockMethodCallHandler(video, null);
+    });
+    final encodes = <Map<Object?, Object?>>[];
+    var localReads = 0;
+    var saves = 0;
+    final source = File('${directory.path}/fixtures/FRAME.JPG')
+      ..writeAsBytesSync(jpeg);
+    messenger.setMockMethodCallHandler(video, (call) async {
+      if (call.method == 'supportsPhotoSequence') return true;
+      if (call.method == 'exportPhotoSequence') {
+        final args = Map<Object?, Object?>.from(call.arguments as Map);
+        encodes.add(args);
+        expect(
+          (args['paths'] as List).every(
+            (path) => File(path as String).existsSync(),
+          ),
+          isTrue,
+        );
+        File(args['outputPath'] as String).writeAsBytesSync([1, 2, 3]);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(native, (call) async {
+      if (call.method == 'saveMediaToGallery') {
+        saves++;
+        return 'content://media/external/video/media/123';
+      }
+      return null;
+    });
+    final history = ExportHistoryManager();
+    await pumpZyncApp(
+      tester,
+      SequenceWorkspace(
+        kind: CameraSequenceKind.burst,
+        frames: [
+          for (var index = 0; index < 2; index++)
+            SequenceSource(
+              display: CameraFileItem(
+                handle: index,
+                storageId: 1,
+                format: 0x3801,
+                fileName: 'DSC_$index.JPG',
+                size: jpeg.length,
+                captureDate: '20270101T120000',
+              ),
+              localFile: (_) async {
+                localReads++;
+                return source;
+              },
+              thumbnail: () async => jpeg,
+            ),
+        ],
+        historyManager: history,
+        openFrame: (_) {},
+      ),
+      surfaceSize: const Size(440, 1140),
+    );
+    await tester.tap(find.text('生成预览'));
+    await _until(tester, find.byType(VideoPlayer));
+    expect(encodes.single['height'], 360);
+    expect(encodes.single['width'], 640);
+    expect(saves, 0);
+
+    final export = find.widgetWithText(FilledButton, '导出');
+    await tester.ensureVisible(export);
+    await tester.tap(export);
+    await _until(tester, find.text('已导出到相册'));
+    expect(encodes.last['height'], 1080);
+    expect(encodes.last['width'], 1920);
+    expect(
+      (encodes.first['paths'] as List).cast<String>().every(
+        (path) => path.endsWith('.png'),
+      ),
+      isTrue,
+    );
+    expect(
+      (encodes.last['paths'] as List).cast<String>().every(
+        (path) => path.endsWith('.jpg'),
+      ),
+      isTrue,
+    );
+    for (final field in ['fps', 'framesPerPhoto', 'crop']) {
+      expect(encodes.last[field], encodes.first[field]);
+    }
+    expect(localReads, 2);
+    expect(saves, 1);
+    expect(
+      history.items.any(
+        (item) =>
+            item.mediaUri == 'content://media/external/video/media/123' &&
+            item.isVideo,
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('workbench opens photos and plays videos by URI', (tester) async {
     const videoUri = 'content://media/external/video/media/91001';
     addMedia('RECENT.JPG', 'content://media/external/images/media/91002');

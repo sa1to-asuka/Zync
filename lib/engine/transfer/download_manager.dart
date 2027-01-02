@@ -235,6 +235,19 @@ class DownloadManager extends ChangeNotifier {
       .map(_toEntry)
       .toList(growable: false);
 
+  void persistQueueForBackground() {
+    final store = _store;
+    if (store == null || _disposed) return;
+    unawaited(
+      store
+          .save(_snapshotForStore(), manualPaused: _isManualPaused)
+          .catchError(
+            (Object error) =>
+                AppLogManager.instance.add('Transfer checkpoint: $error'),
+          ),
+    );
+  }
+
   Future<void> _persistCompletedTask(DownloadTask completed) async {
     final store = _store;
     if (store == null) return;
@@ -505,14 +518,36 @@ class DownloadManager extends ChangeNotifier {
     if (!driver.isConnected) return;
 
     final byStorage = <int, List<CameraFileItem>?>{};
-    for (final storageId
-        in refreshable.map((task) => task.fileItem.storageId).toSet()) {
-      if (!driver.isConnected) break;
-      byStorage[storageId] = await _indexStorage(storageId);
-    }
-
     for (final task in refreshable) {
-      final candidates = byStorage[task.fileItem.storageId];
+      if (!driver.isConnected) break;
+      final entry = _toEntry(task);
+      CameraFileItem? current;
+      if (entry.captureDate.isNotEmpty) {
+        try {
+          final candidate = await driver.getObjectInfo(entry.handle);
+          if (candidate != null &&
+              candidate.storageId == entry.storageId &&
+              candidate.fileName == entry.fileName &&
+              candidate.size == entry.sizeBytes &&
+              candidate.captureDate == entry.captureDate) {
+            current = candidate;
+          }
+        } catch (_) {
+          // Handles are allowed to change when the camera reconnects.
+        }
+      }
+      if (current == null && !byStorage.containsKey(entry.storageId)) {
+        byStorage[entry.storageId] = await _indexStorage(entry.storageId);
+      }
+      if (!driver.isConnected) break;
+      if (task.status == DownloadTaskStatus.completed ||
+          task.status == DownloadTaskStatus.canceled ||
+          !_tasks.contains(task)) {
+        continue;
+      }
+      final candidates = current == null
+          ? byStorage[entry.storageId]
+          : [current];
       if (candidates == null) {
         // The storage index itself failed (camera busy, disconnect during the
         // scan, etc.). Keep the old part and status for a later retry rather
@@ -523,8 +558,15 @@ class DownloadManager extends ChangeNotifier {
         task.error = L10n.current.sourceIssue;
         continue;
       }
-      final entry = _toEntry(task);
-      final handle = matchHandleFor(entry, candidates);
+      final handle = matchHandleFor(
+        entry,
+        candidates.where(
+          (candidate) =>
+              task.downloadedBytes == 0 ||
+              entry.captureDate.isEmpty ||
+              entry.captureDate == candidate.captureDate,
+        ),
+      );
       if (handle == null) {
         task.error = L10n.current.sourceIssue;
         if (task.status != DownloadTaskStatus.paused) {
@@ -549,12 +591,11 @@ class DownloadManager extends ChangeNotifier {
   }
 
   Future<List<CameraFileItem>?> _indexStorage(int storageId) async {
-    const maxObjects = 4000;
     try {
       final handles = await driver.listObjectHandles(storageId);
       if (!driver.isConnected) return null;
       final result = <CameraFileItem>[];
-      for (final handle in handles.take(maxObjects)) {
+      for (final handle in handles) {
         if (!driver.isConnected) return null;
         final info = await driver.getObjectInfo(handle);
         if (info != null) result.add(info);
@@ -965,7 +1006,8 @@ class DownloadManager extends ChangeNotifier {
     task.progress = task.totalBytes > 0
         ? (received / task.totalBytes).clamp(0.0, 1.0)
         : 0;
-    final sink = target.openWrite(mode: FileMode.append);
+    final sink = await target.open(mode: FileMode.append);
+    var lastFlush = received;
     final reads = CameraReads.of(driver);
 
     bool shouldStop() =>
@@ -1032,7 +1074,7 @@ class DownloadManager extends ChangeNotifier {
               },
             );
           }
-          sink.add(full);
+          await sink.writeFrom(full);
           received = full.length;
           checkedProgress(received, task.totalBytes);
           break;
@@ -1058,7 +1100,7 @@ class DownloadManager extends ChangeNotifier {
                 },
               );
             }
-            sink.add(full);
+            await sink.writeFrom(full);
             received = full.length;
             checkedProgress(received, task.totalBytes);
             break;
@@ -1077,8 +1119,12 @@ class DownloadManager extends ChangeNotifier {
             },
           );
         }
-        sink.add(chunk);
+        await sink.writeFrom(chunk);
         received += chunk.length;
+        if (received - lastFlush >= 4 * 1024 * 1024) {
+          await sink.flush();
+          lastFlush = received;
+        }
         checkedProgress(received, task.totalBytes);
         if (shouldStop()) {
           await sink.flush();

@@ -36,6 +36,14 @@ class VideoEditorScreen extends StatefulWidget {
   State<VideoEditorScreen> createState() => _VideoEditorScreenState();
 }
 
+VideoPlayerController _videoEditorPlayer(String path) =>
+    VideoPlayerController.file(
+      File(path),
+      viewType: Platform.isAndroid
+          ? VideoViewType.platformView
+          : VideoViewType.textureView,
+    );
+
 class _VideoEditorScreenState extends State<VideoEditorScreen> {
   VideoPlayerController? _player;
   VideoPlayerController? _basePlayer;
@@ -140,7 +148,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           ? proxy!.path
           : widget.path;
       _proxyPath = playbackPath;
-      final player = VideoPlayerController.file(File(playbackPath));
+      final player = _videoEditorPlayer(playbackPath);
       await player.initialize();
       await player.setLooping(true);
       if (!mounted) {
@@ -372,7 +380,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       );
       return;
     }
-    final graded = VideoPlayerController.file(File(result.path));
+    final graded = _videoEditorPlayer(result.path);
     try {
       await graded.initialize();
     } catch (e) {

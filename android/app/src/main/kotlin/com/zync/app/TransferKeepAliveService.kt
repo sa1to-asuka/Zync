@@ -30,9 +30,7 @@ class TransferKeepAliveService : Service() {
     companion object {
         const val ACTION_START = "com.zync.app.transfer.START"
         const val ACTION_UPDATE = "com.zync.app.transfer.UPDATE"
-        const val ACTION_STOP = "com.zync.app.transfer.STOP"
         const val EXTRA_TITLE = "title"
-        const val EXTRA_TEXT = "text"
         const val EXTRA_COMPLETED = "completed"
         const val EXTRA_TOTAL = "total"
         const val EXTRA_PAUSED = "paused"
@@ -43,6 +41,10 @@ class TransferKeepAliveService : Service() {
 
         @Volatile
         var currentLocaleCode: String = "zh"
+
+        @Volatile
+        var isRunning = false
+            private set
 
         // 最长保活 6 小时，与 Android 15 对 dataSync 前台服务的每日上限对齐，
         // 避免异常路径下永不放锁；正常在传输队列清空时由 Dart 侧主动停止。
@@ -70,20 +72,14 @@ class TransferKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
         val lCtx = localizedContext()
         val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
             ?: lCtx.getString(R.string.transfer_default_title)
-        val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty()
         val completed = intent?.getIntExtra(EXTRA_COMPLETED, 0) ?: 0
         val total = intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0
         val paused = intent?.getBooleanExtra(EXTRA_PAUSED, false) ?: false
 
-        val notification = buildNotification(title, text, completed, total, paused)
+        val notification = buildNotification(lCtx, title, completed, total, paused)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -93,14 +89,24 @@ class TransferKeepAliveService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        acquireWakeLock()
+        isRunning = true
+        if (paused) releaseWakeLock() else acquireWakeLock()
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
+    }
+
     override fun onDestroy() {
+        isRunning = false
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    private fun releaseWakeLock() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
-        super.onDestroy()
     }
 
     private fun acquireWakeLock() {
@@ -131,21 +137,25 @@ class TransferKeepAliveService : Service() {
     }
 
     private fun buildNotification(
+        localeContext: Context,
         title: String,
-        text: String,
         completed: Int,
         total: Int,
         paused: Boolean
     ): Notification {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
-            .setContentText(text)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
+        if (paused) {
+            builder.setContentText(localeContext.getString(R.string.transfer_paused))
+        } else if (total > 0) {
+            builder.setContentText(localeContext.getString(R.string.transfer_progress, completed, total))
+        }
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
             launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             builder.setContentIntent(

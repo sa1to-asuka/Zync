@@ -362,7 +362,8 @@ class MainActivity: FlutterActivity() {
                     updateTransferKeepAlive(
                         call.argument<Int>("completed") ?: 0,
                         call.argument<Int>("total") ?: 0,
-                        call.argument<Boolean>("paused") ?: false
+                        call.argument<Boolean>("paused") ?: false,
+                        call.argument<String>("title"),
                     )
                     result.success(true)
                 }
@@ -386,6 +387,8 @@ class MainActivity: FlutterActivity() {
                     requestNotificationPermission()
                     result.success(true)
                 }
+                "openBackgroundPermissionSettings" ->
+                    result.success(openBackgroundPermissionSettings(call.argument<String>("setting")))
                 "writeTextFile" -> {
                     val text = call.argument<String>("text").orEmpty()
                     val suggested = call.argument<String>("fileName")?.takeIf { it.isNotBlank() }
@@ -581,6 +584,8 @@ class MainActivity: FlutterActivity() {
                     call.argument<String>("job")?.let(PhotoSequenceStack::cancel)
                     result.success(null)
                 }
+                "photoStackProgress" ->
+                    result.success(call.argument<String>("job")?.let(PhotoSequenceStack::progress))
                 "photoMemory" -> result.success((getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass)
                 "availableSpace" -> mediaTask(result) { (getExternalFilesDir(null) ?: filesDir).usableSpace }
                 "savedLength" -> mediaTask(result) {
@@ -626,6 +631,10 @@ class MainActivity: FlutterActivity() {
                             val file = File(filePath)
                             if (!file.exists()) {
                                 result.error("NOT_FOUND", "File does not exist", null)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                !packageManager.canRequestPackageInstalls()
+                            ) {
+                                result.success(openBackgroundPermissionSettings("install"))
                             } else {
                                 val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                                     FileProvider.getUriForFile(
@@ -2787,18 +2796,15 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    private fun updateTransferKeepAlive(completed: Int, total: Int, paused: Boolean) {
+    private fun updateTransferKeepAlive(completed: Int, total: Int, paused: Boolean, title: String?) {
+        if (!TransferKeepAliveService.isRunning) return
         try {
             val intent = Intent(this, TransferKeepAliveService::class.java).apply {
                 action = TransferKeepAliveService.ACTION_UPDATE
                 putExtra(TransferKeepAliveService.EXTRA_COMPLETED, completed)
                 putExtra(TransferKeepAliveService.EXTRA_TOTAL, total)
                 putExtra(TransferKeepAliveService.EXTRA_PAUSED, paused)
-                putExtra(TransferKeepAliveService.EXTRA_TITLE, "Zync 正在传输")
-                putExtra(
-                    TransferKeepAliveService.EXTRA_TEXT,
-                    if (paused) "已暂停 · 返回应用可继续" else "已完成 $completed / $total"
-                )
+                putExtra(TransferKeepAliveService.EXTRA_TITLE, title)
             }
             startService(intent)
         } catch (e: Exception) {
@@ -2808,13 +2814,30 @@ class MainActivity: FlutterActivity() {
 
     private fun stopTransferKeepAlive() {
         try {
-            val intent = Intent(this, TransferKeepAliveService::class.java).apply {
-                action = TransferKeepAliveService.ACTION_STOP
-            }
-            startService(intent)
+            stopService(Intent(this, TransferKeepAliveService::class.java))
         } catch (e: Exception) {
             // 服务未在运行或系统限制时忽略即可（通知会随进程结束消失）
             Log.w(TAG, "stopTransferKeepAlive skipped: $e")
+        }
+    }
+
+    private fun openBackgroundPermissionSettings(setting: String?): Boolean {
+        val appUri = Uri.fromParts("package", packageName, null)
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri)
+        val target = when (setting) {
+            "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            "data" -> Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, appUri)
+            "notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            } else appDetails
+            "install" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, appUri)
+            } else appDetails
+            else -> appDetails
+        }
+        return listOf(target, appDetails).distinctBy { it.action }.any { intent ->
+            runCatching { startActivity(intent) }.isSuccess
         }
     }
 

@@ -4279,7 +4279,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get retouchFaceNone => '顔未検出 · 美肌・ノイズ低減のみ有効';
+  String get retouchFaceNone => '顔を十分に検出できません · 自動レタッチをスキップ';
 
   @override
   String get retouchFaceUnavailable => '468点フェイスメッシュはAndroid実機で動作します';
@@ -4478,7 +4478,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '動画はスキップされました。静止画（JPG/PNG/NEF）を2枚以上選択してください';
 
   @override
-  String get retouchPortraitSummary => '人物美肌 · 14項目調整';
+  String get retouchPortraitSummary => '人物美肌 · 15項目調整';
 
   @override
   String get retouchMatteModnetTitle => 'MODNet 人物';

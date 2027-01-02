@@ -8,6 +8,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/utils/app_log_file_store.dart';
 import '../../core/utils/app_log_manager.dart';
 import '../../engine/update/app_update_manager.dart';
+import '../../l10n/background_transfer_l10n.dart';
 import '../../l10n/l10n.dart';
 import '../../protocol/camera_native_bridge.dart';
 import '../design/design.dart';
@@ -1011,6 +1012,16 @@ class _WirelessDetailContent extends StatelessWidget {
                 ),
               ],
             ),
+            if (Platform.isAndroid)
+              ZSection(
+                title: context.backgroundTransfer.androidPermissions,
+                children: const [
+                  _AndroidBackgroundTile('battery'),
+                  _AndroidBackgroundTile('data'),
+                  _AndroidBackgroundTile('notifications'),
+                  _AndroidBackgroundTile('app'),
+                ],
+              ),
             _resetTile(context, l10n.resetTransfers, settings.resetTransfers),
           ],
         );
@@ -1400,6 +1411,19 @@ class _AboutDetailContent extends StatelessWidget {
               isLink: true,
               onTap: () => AppUpdateManager.checkManually(context),
             ),
+            AnimatedBuilder(
+              animation: AppSettings.instance,
+              builder: (context, _) => ZTile(
+                title: context.backgroundTransfer.automaticUpdates,
+                subtitle:
+                    context.backgroundTransfer.automaticUpdatesDescription,
+                trailing: Switch(
+                  value: AppSettings.instance.backgroundAppUpdates,
+                  onChanged: AppUpdateManager.backgroundPreferenceChanged,
+                ),
+              ),
+            ),
+            if (Platform.isAndroid) const _AndroidBackgroundTile('install'),
             ZTile(
               key: const ValueKey<String>('settings_tile_onboarding'),
               title: l10n.settingsReplayOnboardingTitle,
@@ -1450,6 +1474,37 @@ class _AboutDetailContent extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _AndroidBackgroundTile extends StatelessWidget {
+  const _AndroidBackgroundTile(this.setting);
+
+  final String setting;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, subtitle) = context.backgroundTransfer.permission(setting);
+    final icon = switch (setting) {
+      'battery' => Icons.battery_saver_outlined,
+      'data' => Icons.data_usage_rounded,
+      'notifications' => Icons.notifications_outlined,
+      'install' => Icons.install_mobile_outlined,
+      _ => Icons.settings_outlined,
+    };
+    return ZTile(
+      title: title,
+      subtitle: subtitle,
+      leadingIcon: icon,
+      isLink: true,
+      onTap: () async {
+        final opened =
+            await CameraNativeBridge.openBackgroundPermissionSettings(setting);
+        if (!opened && context.mounted) {
+          showZToast(context, context.backgroundTransfer.openAppSettings);
+        }
+      },
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:zync/core/constants/colors.dart';
 import 'package:zync/core/settings/app_settings.dart';
 import 'package:zync/core/settings/settings_scope.dart';
 import 'package:zync/engine/ai/ai_provider_config.dart';
+import 'package:zync/engine/update/app_update_manager.dart';
 import 'package:zync/l10n/l10n.dart';
 import 'package:zync/ui/design/design.dart';
 import 'package:zync/ui/screens/settings/ai_settings_section.dart';
@@ -83,9 +84,25 @@ void main() {
     expect(find.text('github.com/sa1to-asuka/Zync'), findsOneWidget);
   });
 
+  testWidgets('后台静默更新默认开启，可从关于页关闭', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('关于 Zync'));
+    await tester.tap(find.text('关于 Zync'));
+    await tester.pumpAndSettle();
+
+    final toggle = find.widgetWithText(ZTile, '后台静默更新');
+    await tester.ensureVisible(toggle);
+    final control = find.descendant(of: toggle, matching: find.byType(Switch));
+    expect(tester.widget<Switch>(control).value, isTrue);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(AppSettings.instance.backgroundAppUpdates, isFalse);
+  });
+
   for (final language in ['zh', 'en', 'ja']) {
     testWidgets(
-      'settings shows 4.1.1 and readable denoise credits ($language)',
+      'settings shows the current version and readable denoise credits ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(390, 850);
         tester.view.devicePixelRatio = 1;
@@ -102,11 +119,15 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('v4.1.1'), findsOneWidget);
+        final version = 'v${AppUpdateManager.currentVersion}';
+        expect(find.text(version), findsOneWidget);
         await tester.ensureVisible(about);
         await tester.tap(about);
         await tester.pumpAndSettle();
-        expect(find.text('v4.1.1 (Build 36)'), findsOneWidget);
+        expect(
+          find.text('$version (Build ${AppUpdateManager.currentVersionCode})'),
+          findsOneWidget,
+        );
         final credits = find.text(l10n.settingsOpenSourceCreditsTile);
         await tester.ensureVisible(credits);
         await tester.tap(credits);

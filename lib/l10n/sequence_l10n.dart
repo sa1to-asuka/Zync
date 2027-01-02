@@ -3,6 +3,50 @@ import 'package:flutter/widgets.dart';
 import '../engine/capture/camera_sequence_store.dart';
 
 class SequenceText {
+  String stage(int index) => switch (index) {
+    0 => pick('同步原片', 'Syncing originals', '原本を同期中'),
+    1 => pick('解码原片', 'Decoding originals', '原本を読み込み中'),
+    2 => pick('对齐并合成预览', 'Aligning and merging preview', '位置合わせとプレビュー合成中'),
+    3 => pick('渲染成片', 'Rendering output', 'レンダリング中'),
+    _ => pick('保存到相册', 'Saving to gallery', 'アルバムに保存中'),
+  };
+
+  String stageFailed(int index) => pick(
+    '${stage(index)}失败，请重试。',
+    '${stage(index)} failed. Try again.',
+    '${stage(index)}に失敗しました。再試行してください。',
+  );
+
+  String get draftVideo => pick(
+    '360p 预览 · 导出时按所选分辨率生成',
+    '360p preview · Export uses the selected resolution',
+    '360p プレビュー · 選択した解像度で書き出します',
+  );
+
+  String stackFrames(int used, int skipped) => pick(
+    '已合成 $used 张 · 跳过 $skipped 张',
+    '$used frames merged · $skipped skipped',
+    '$used 枚を合成 · $skipped 枚を除外',
+  );
+
+  String estimatedSize(int width, int height) => pick(
+    '预计原尺寸输出 $width × $height',
+    'Estimated full-size output $width × $height',
+    '原寸出力の目安 $width × $height',
+  );
+
+  String get superPixelsFrameCount => pick(
+    '超分辨率至少需要 7 张通过对齐的照片。',
+    'Super-resolution needs at least 7 aligned photos.',
+    '超解像には位置合わせ済みの写真が7枚以上必要です。',
+  );
+
+  String get superPixelsSize => pick(
+    '当前原片尺寸不足以输出超过 1 亿像素。',
+    'The source dimensions are too small for an output over 100 MP.',
+    '原本の寸法が1億画素超の出力に足りません。',
+  );
+
   String get pixels => pick('像素堆栈', 'Pixel stack', 'ピクセルスタック');
   String get starTrails => pick('星轨模式', 'Star trails', '星の軌跡');
   String get starHint => pick(

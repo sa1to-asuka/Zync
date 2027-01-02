@@ -14,14 +14,14 @@
   <a href="README.ja.md">日本語</a>
 </p>
 
-Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (14-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
+Zync is an open-source Flutter and Kotlin/C++ photography studio built for Nikon Z-series mirrorless cameras (Z 30, Z 50II, Z fc, Z f, Z 6, Z 8, etc.): connect directly over Wi-Fi PTP/IP (both camera AP and LAN STA modes) or USB OTG PTP without any vendor account, cloud service, or proprietary SDK. It spans live view remote capture, AI Composition Coach, camera gallery browsing with resumable chunked transfers, 208 in-camera `.NP3` Picture Control recipes with 11 cloud preview scenes, 16-bit RAW & SpektraFilm optical processing, On-Device AI Retouch Studio (15-control wavelet/468-point portrait retouch, PatchMatch/LaMa magic erase, liquify, MODNet/BiRefNet FP16 matting), AI Smart Color Grading, free-drag watermark layers, and mixed JPG/NEF pan/zoom collages.
 
 Zync 4.0.0 refreshes the phone and tablet interfaces with a shared glass-inspired darkroom design, updated editor and viewer controls, and a persistent appearance setting for the glass effect.
 
 Zync 4.0.1 adds a persistent device layout choice, keeps photo viewing in portrait on phones, and updates the Shoot & Transfer switch colors. It also improves Bluetooth GPS delivery, shows EXIF coordinates in photo details, and refreshes the camera gallery incrementally.
 
 - Project: <https://github.com/sa1to-asuka/Zync>
-- Version: `4.0.1+34`
+- Version: `4.2.0+37`
 - License: MIT
 - Primary platform: Android (adaptive phone & tablet split-pane UI)
 - Languages: English / 简体中文 / 日本語
@@ -126,7 +126,7 @@ Open **Watermark Studio → Denoise** (between Retouch and Geometry), enable den
 
 ### On-Device AI Retouch Studio
 
-- **Portrait Retouch (3 categories × 14 studio controls + 5 presets)**: Uses offline Google ML Kit 468-point 3D Face Mesh landmarks and a C++17 3-band wavelet skin pipeline that flattens mid-frequency blemishes while preserving natural micro-pore texture. Covers **Skin** (smooth, cool whiten, rosy, de-shine, denoise), **Features** (dark circle, nasolabial softening, eye brighten, teeth whiten, lip enhance), **Sculpt** (face slim, chin shrink, eye enlarge, nose slim), and one-tap presets (`Reset / Natural / Porcelain / Sculpted / Men Clean`).
+- **Portrait Retouch (3 categories × 15 studio controls + 5 presets)**: Uses offline Google ML Kit 468-point 3D Face Mesh landmarks and a C++17 3-band wavelet skin pipeline that flattens mid-frequency blemishes while preserving natural micro-pore texture. Covers **Skin** (smooth, blemish fade, cool whiten, rosy, de-shine, denoise), **Features** (dark circle, nasolabial softening, eye brighten, teeth whiten, lip enhance), **Sculpt** (face slim, chin shrink, eye enlarge, nose slim), and one-tap presets (`Reset / Natural / Porcelain / Sculpted / Men Clean`). Select all faces or one face in group photos, and adjust the full portrait effect with one intensity slider.
 - **Magic Erase (PatchMatch + LaMa AI)**: Dual engines featuring C++17 multi-scale coarse-to-fine PatchMatch exemplar texture synthesis (offline, zero model required, avoiding mosaic blur) and ONNX Runtime `LaMa 512` inpainting. Supports **Brush** and **Lasso** modes, queued multi-stroke AI confirmation, **1.0×–5.0× pinch-zoom & pan**, and an auto-dodging **2.5× floating magnifier loupe**.
 - **Liquify**: Interactive push, pinch, and bloat warps with adjustable radius and strength alongside zoom inspection.
 - **Subject Matting & Bokeh (MODNet + BiRefNet FP16)**: Extract subjects with `MODNet Portrait (24.7 MB)` or universal `BiRefNet HD FP16 (109.2 MB)`, adjust aperture bokeh, subject exposure, and background exposure, or swap to white, light gray, ID blue, or transparent backgrounds.
@@ -392,8 +392,14 @@ Thank you to the maintainers and contributors of the projects below. Each projec
 | [animations](https://github.com/flutter/packages/tree/main/packages/animations) | Material motion transitions (FadeThrough / SharedAxis) | BSD-3-Clause |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | On-device neural network inference runtime for Android (XNNPACK) | MIT |
 | [Google ML Kit Face Mesh](https://developers.google.com/ml-kit/vision/face-mesh-detection) | Offline 468-point 3D face mesh detection driving portrait retouch & sculpt | Apache-2.0 |
+| [PixelTart](https://github.com/pengtiantai2/PixelTart-Public/blob/main/docs/ARCHITECTURE.md) | Workflow reference for refining portrait masks and checking full-resolution results | Design reference |
+| [FabSoften](https://research.samsung.com/research-papers/FabSoften-Face-Beautification-via-Dynamic-Skin-Smoothing-Guided) | Research reference for protecting edges and retaining skin texture | Research reference |
+| [GPUPixel](https://github.com/pixpark/gpupixel) | Visual reference for portrait smoothing and brightening | Apache-2.0 |
+| [RapidRetouch](https://github.com/crispin81/RapidRetouch) | Design reference for frequency separation and local brightening controls | AGPL-3.0 |
 
 Zync 4.1.0 groups verified capture sequences in both the camera card and exported gallery. The workspace saves camera originals locally before processing. It provides video synthesis with playback preview, pixel stacking, and separate star averaging and star-trail modes for up to 512 frames. Pixel stacking can reconstruct a PNG above 100 MP when the original resolution and subpixel coverage are sufficient.
+
+Zync 4.2.0 improves burst detection and composition previews, adds a visual skin mask with manual corrections, and improves background downloads and camera transfer. Android video playback now uses native platform views in the album viewer, video editor and sequence preview to address black-screen playback.
 
 ### Camera sequence references
 

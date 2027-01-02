@@ -7963,7 +7963,7 @@ abstract class AppLocalizations {
   /// No description provided for @retouchFaceNone.
   ///
   /// In en, this message translates to:
-  /// **'No face detected · Skin smooth & denoise ready'**
+  /// **'No face could be located reliably · Automatic retouch skipped'**
   String get retouchFaceNone;
 
   /// No description provided for @retouchFaceUnavailable.
@@ -8341,7 +8341,7 @@ abstract class AppLocalizations {
   /// No description provided for @retouchPortraitSummary.
   ///
   /// In en, this message translates to:
-  /// **'Portrait · 14 Studio Controls'**
+  /// **'Portrait · 15 Studio Controls'**
   String get retouchPortraitSummary;
 
   /// No description provided for @retouchMatteModnetTitle.

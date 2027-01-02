@@ -625,11 +625,17 @@ class CameraNativeBridge {
     required String mode,
     required List<Map<String, Object>> frames,
   }) => _channel.invokeListMethod<int>('renderPhotoStack', {
-    'output': output, 'job': job, 'mode': mode, 'frames': frames,
+    'output': output,
+    'job': job,
+    'mode': mode,
+    'frames': frames,
   });
 
   static Future<void> cancelPhotoStack(String job) =>
       _channel.invokeMethod<void>('cancelPhotoStack', {'job': job});
+
+  static Future<double?> photoStackProgress(String job) =>
+      _channel.invokeMethod<double>('photoStackProgress', {'job': job});
 
   static Future<List<int>?> photoDimensions(String path) async {
     try {
@@ -825,14 +831,28 @@ class CameraNativeBridge {
     required int completed,
     required int total,
     required bool paused,
+    String? title,
   }) async {
     try {
       await _channel.invokeMethod('updateTransferKeepAlive', {
         'completed': completed,
         'total': total,
         'paused': paused,
+        'title': title,
       });
     } catch (_) {}
+  }
+
+  static Future<bool> openBackgroundPermissionSettings(String setting) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'openBackgroundPermissionSettings',
+            {'setting': setting},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 停止保活前台服务并清除通知（队列清空 / 全部完成 / 取消时调用）。

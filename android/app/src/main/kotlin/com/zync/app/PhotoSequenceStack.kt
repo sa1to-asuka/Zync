@@ -21,6 +21,7 @@ import kotlin.math.roundToInt
 @Suppress("DEPRECATION")
 internal object PhotoSequenceStack {
     private val active = ConcurrentHashMap<String, AtomicBoolean>()
+    private val completion = ConcurrentHashMap<String, Double>()
     private val linear = FloatArray(256) { (it / 255.0).pow(2.2).toFloat() }
     private val encode = IntArray(4096) { ((it / 4095.0).pow(1 / 2.2) * 255).roundToInt() }
     private class Frame(
@@ -84,6 +85,8 @@ internal object PhotoSequenceStack {
         active[job]?.set(true)
     }
 
+    fun progress(job: String): Double? = completion[job]
+
     fun render(call: MethodCall, memoryClassMb: Int): List<Int> {
         val job = requireNotNull(call.argument<String>("job"))
         val output = File(requireNotNull(call.argument<String>("output")))
@@ -93,6 +96,7 @@ internal object PhotoSequenceStack {
         require(items.size in 2..(if (mode == "stars" || mode == "trails") 512 else 64))
         val cancelled = AtomicBoolean(false)
         check(active.putIfAbsent(job, cancelled) == null)
+        completion[job] = 0.0
         val frames = ArrayList<Frame>()
         try {
             for (item in items) {
@@ -106,7 +110,9 @@ internal object PhotoSequenceStack {
             require(frames.all { it.size == reference }) {
                 "Full-resolution sources must have identical oriented dimensions"
             }
-            if (mode == "superPixels") return superPixels(frames, output, cancelled)
+            if (mode == "superPixels") return superPixels(frames, output, cancelled) {
+                completion[job] = it
+            }
             val left = frames.maxOf { -it.offsetX }
             val top = frames.maxOf { -it.offsetY }
             val right = frames.minOf { reference.width - it.offsetX }
@@ -120,7 +126,7 @@ internal object PhotoSequenceStack {
                     check(!cancelled.get())
                     val count = minOf(rows, height - row)
                     val accumulated = FloatArray(width * count * 3)
-                    for (frame in frames) {
+                    for ((index, frame) in frames.withIndex()) {
                         check(!cancelled.get())
                         val pixels = frame.read(left, top + row, width, count)
                         for (i in pixels.indices) {
@@ -128,6 +134,8 @@ internal object PhotoSequenceStack {
                             val at = i * 3
                             accumulate(accumulated, at, sample, mode == "trails")
                         }
+                        completion[job] =
+                            (row + count * (index + 1.0) / (frames.size + 1)) / height
                     }
                     val divisor = if (mode == "trails") 1f else frames.size.toFloat()
                     png.writeRows(count) { i, bytes, at ->
@@ -143,6 +151,7 @@ internal object PhotoSequenceStack {
             throw error
         } finally {
             frames.forEach { it.close() }
+            completion.remove(job)
             active.remove(job, cancelled)
         }
     }
@@ -159,7 +168,9 @@ internal object PhotoSequenceStack {
 
     private data class Phase(val frame: Frame, val x: Double, val y: Double)
 
-    private fun superPixels(frames: List<Frame>, output: File, cancelled: AtomicBoolean): List<Int> {
+    private fun superPixels(
+        frames: List<Frame>, output: File, cancelled: AtomicBoolean, progress: (Double) -> Unit,
+    ): List<Int> {
         val reference = frames.first()
         val size = reference.size
         val patches = listOf(
@@ -172,8 +183,9 @@ internal object PhotoSequenceStack {
         require(minOf(size.width, size.height) >= 256)
         val bases = patches.map { (x, y) -> reference.readAbsolute(x - 32, y - 32, 64, 64) }
         val phases = linkedMapOf(0 to Phase(reference, 0.0, 0.0))
-        for (frame in frames.drop(1)) {
+        for ((index, frame) in frames.drop(1).withIndex()) {
             check(!cancelled.get())
+            progress(.15 * (index + 1) / (frames.size - 1))
             val estimates = patches.mapIndexedNotNull { index, (x, y) ->
                 val searchX = x - 40 + frame.offsetX
                 val searchY = y - 40 + frame.offsetY
@@ -206,9 +218,12 @@ internal object PhotoSequenceStack {
         val top = samples.maxOf { ceil(-it.y).toInt() } + 2
         val right = samples.minOf { floor(size.width - it.x).toInt() } - 2
         val bottom = samples.minOf { floor(size.height - it.y).toInt() } - 2
-        val scale = 2.5
-        val width = ((right - left) * scale).toInt()
-        val height = ((bottom - top) * scale).toInt()
+        val sourceWidth = right - left
+        val sourceHeight = bottom - top
+        require(sourceWidth > 0 && sourceHeight > 0)
+        val scale = minOf(2.5, sqrt(200_000_000.0 / (sourceWidth.toLong() * sourceHeight)))
+        val width = (sourceWidth * scale).toInt()
+        val height = (sourceHeight * scale).toInt()
         require(width.toLong() * height in 100_000_001..200_000_000L) {
             "Input dimensions cannot produce a supported 100 MP reconstruction"
         }
@@ -255,6 +270,7 @@ internal object PhotoSequenceStack {
                     check(weight > 0f)
                     for (c in 0..2) bytes[at + c] = gamma(sums[channel + c] / weight)
                 }
+                progress(.15 + .85 * (row + count) / height)
             }
         }
         return listOf(width, height)

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -35,6 +36,8 @@ class SequenceSource {
 }
 
 enum _SequenceOutput { video, pixels, stars }
+
+enum _SequenceStage { sync, decode, align, render, save }
 
 class SequenceWorkspace extends StatefulWidget {
   const SequenceWorkspace({
@@ -78,7 +81,12 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
   bool _useRaw = false;
   bool _starTrails = false;
   VideoPlayerController? _videoPreview;
-  File? _videoOutput;
+  List<File> _videoSources = const [];
+  List<CameraFileItem> _videoItems = const [];
+  Isolate? _alignmentWorker;
+  Completer<PhotoStackResult?>? _alignment;
+  _SequenceStage _stage = _SequenceStage.sync;
+  (int, int)? _fullSize;
   double? _progress;
   String? _notice;
   PhotoStackResult? _preview;
@@ -86,17 +94,24 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
   List<String> _originals = const [];
   String? _stackJob;
 
-  (int, int) get _size {
-    final long = _resolution * 16 ~/ 9;
+  (int, int) get _size => _sizeAt(_resolution);
+
+  (int, int) _sizeAt(int resolution) {
+    final long = (resolution * 16 ~/ 18) * 2;
     return switch (_ratio) {
-      '9:16' => (_resolution, long),
-      '1:1' => (_resolution, _resolution),
-      _ => (long, _resolution),
+      '9:16' => (resolution, long),
+      '1:1' => (resolution, resolution),
+      _ => (long, resolution),
     };
   }
 
   int get _bitrate =>
       (_size.$1 * _size.$2 * _fps * .18).round().clamp(3_000_000, 65_000_000);
+  bool get _canReconstructDimensions {
+    final size = _fullSize;
+    return size == null || size.$1 * size.$2 * 6.25 > 100000000;
+  }
+
   bool get _video => _mode == _SequenceOutput.video;
   bool get _valid =>
       !_busy &&
@@ -185,11 +200,56 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
 
   void _cancel() {
     _cancelled = true;
+    _alignmentWorker?.kill(priority: Isolate.immediate);
+    if (_alignment case final result? when !result.isCompleted) {
+      result.complete(null);
+    }
     if (_encoding) unawaited(VideoEditorBridge.cancel());
     if (_stackJob case final job?) {
       unawaited(
         CameraNativeBridge.cancelPhotoStack(job).catchError((Object _) {}),
       );
+    }
+  }
+
+  void _updateProgress(_SequenceStage stage, [double? value]) {
+    if (mounted && !_cancelled) {
+      setState(() {
+        _stage = stage;
+        _progress = value;
+      });
+    }
+  }
+
+  Future<PhotoStackResult?> _align(PhotoStackInput input) async {
+    final inbox = ReceivePort();
+    final errors = ReceivePort();
+    final result = Completer<PhotoStackResult?>();
+    _alignment = result;
+    final messages = inbox.listen((message) {
+      if (message is double) {
+        _updateProgress(_SequenceStage.align, message);
+      } else if (!result.isCompleted) {
+        result.complete((message as (PhotoStackResult?,)).$1);
+      }
+    });
+    final failures = errors.listen((message) {
+      if (!result.isCompleted) result.completeError(StateError('$message'));
+    });
+    try {
+      _alignmentWorker = await Isolate.spawn(runStackPreview, (
+        inbox.sendPort,
+        input,
+      ), onError: errors.sendPort);
+      if (_cancelled) _alignmentWorker?.kill(priority: Isolate.immediate);
+      return await result.future;
+    } finally {
+      await messages.cancel();
+      await failures.cancel();
+      inbox.close();
+      errors.close();
+      _alignmentWorker = null;
+      _alignment = null;
     }
   }
 
@@ -212,22 +272,16 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
         else
           widget.frames[index].display,
     ];
-    final (width, height) = _size;
     Directory? work;
-    StreamSubscription<double>? progress;
     setState(() {
       _busy = true;
       _cancelled = false;
       _notice = null;
       _progress = 0;
+      _stage = _SequenceStage.sync;
       _discardPreview();
     });
     try {
-      if (_video &&
-          !await VideoEditorBridge.supportsPhotoSequence(width, height, _fps)) {
-        if (mounted) setState(() => _notice = strings.videoUnsupported);
-        return;
-      }
       final temp = await getTemporaryDirectory();
       final jobDirectory = await temp.createTemp('zync-sequence-');
       work = jobDirectory;
@@ -240,114 +294,112 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
           await _stageOriginal(widget.frames[chosen[i]], jobDirectory, i, (
             value,
           ) {
-            if (mounted && !_cancelled)
-              setState(() {
-                _progress = (i + value) / selectedFiles.length * .6;
-              });
+            _updateProgress(
+              _SequenceStage.sync,
+              (i + value) / selectedFiles.length,
+            );
           }),
         );
+        _updateProgress(_SequenceStage.sync, (i + 1) / selectedFiles.length);
       }
-      if (mounted && !_cancelled) setState(() => _progress = null);
+      if (_video) {
+        final output = File('${jobDirectory.path}/preview.mp4');
+        final (width, height) = _sizeAt(360);
+        await _encodeVideo(
+          selectedFiles,
+          localFiles,
+          output,
+          width,
+          height,
+          1_500_000,
+          draft: true,
+        );
+        if (_cancelled || !mounted) return;
+        final player = VideoPlayerController.file(
+          output,
+          viewType: defaultTargetPlatform == TargetPlatform.android
+              ? VideoViewType.platformView
+              : VideoViewType.textureView,
+        );
+        try {
+          await player.initialize();
+          if (player.value.duration <= Duration.zero) {
+            throw StateError('Empty preview duration');
+          }
+          if (_cancelled || !mounted) {
+            await player.dispose();
+            return;
+          }
+        } catch (_) {
+          await player.dispose();
+          rethrow;
+        }
+        setState(() {
+          _videoPreview = player;
+          _videoSources = localFiles;
+          _videoItems = selectedFiles;
+          _previewDirectory = jobDirectory;
+        });
+        work = null;
+        return;
+      }
+      _updateProgress(_SequenceStage.decode, 0);
       for (var i = 0; i < selectedFiles.length; i++) {
         final source = selectedFiles[i];
         final part = localFiles[i];
         if (_cancelled) return;
-        var target = File('${jobDirectory.path}/$i.jpg');
-        if (_video && source.isRaw) {
-          final result = await RawProcessorBridge.renderPreview(
+        final target = File('${jobDirectory.path}/$i.png');
+        var original = part;
+        if (source.isRaw) {
+          original = File('${jobDirectory.path}/original_$i.jpg');
+          final raw = await RawProcessorBridge.renderFull(
             path: part.path,
-            maxEdge: math.max(width, height),
+            outputPath: original.path,
           );
-          if (result.failed) throw StateError(result.error);
-          await target.writeAsBytes(result.bytes);
-        } else if (_video) {
-          target = part;
-        } else {
-          var original = part;
-          if (source.isRaw) {
-            original = File('${jobDirectory.path}/original_$i.jpg');
-            final raw = await RawProcessorBridge.renderFull(
-              path: part.path,
-              outputPath: original.path,
-            );
-            if (!await original.exists() || await original.length() == 0) {
-              throw StateError(raw.error);
-            }
-            await part.delete();
+          if (!await original.exists() || await original.length() == 0) {
+            throw StateError(raw.error);
           }
-          originals.add(original.path);
-          await _prepareStackFrame(original, target);
+          await part.delete();
         }
+        originals.add(original.path);
+        if (_cancelled) return;
+        await _writeBoundedFrame(original, target, 1280);
         paths.add(target.path);
+        _updateProgress(_SequenceStage.decode, (i + 1) / selectedFiles.length);
       }
       if (_cancelled || !mounted) return;
-      setState(() => _progress = null);
-      if (_video) {
-        final name = 'SEQ_${DateTime.now().millisecondsSinceEpoch}.mp4';
-        final output = File('${jobDirectory.path}/$name');
-        progress = VideoEditorBridge.progressStream.listen((value) {
-          if (mounted && !_cancelled)
-            setState(() => _progress = .6 + value * .4);
-        });
-        _encoding = true;
-        await VideoEditorBridge.exportPhotoSequence(
-          paths: paths,
-          outputPath: output.path,
-          width: width,
-          height: height,
-          fps: _fps,
-          framesPerPhoto: _hold,
-          bitrate: _bitrate,
-          crop: _crop,
-        );
-        _encoding = false;
-        if (!_cancelled && mounted) {
-          final preview = VideoPlayerController.file(output);
-          try {
-            await preview.initialize();
-            if (_cancelled || !mounted) {
-              await preview.dispose();
-              return;
-            }
-          } catch (_) {
-            await preview.dispose();
-            rethrow;
-          }
-          setState(() {
-            _videoOutput = output;
-            _videoPreview = preview;
-            _previewDirectory = jobDirectory;
-          });
-          work = null;
-        }
-      } else {
-        final mode = switch (_mode) {
-          _SequenceOutput.stars =>
-            _starTrails ? PhotoStackMode.trails : PhotoStackMode.stars,
-          _ => PhotoStackMode.pixels,
-        };
-        final result = await compute(stackSequencePhotos, (
-          paths: paths,
-          mode: mode,
-        ));
-        if (_cancelled) return;
-        if (result == null) {
-          if (mounted) setState(() => _notice = strings.alignmentFailed);
-        } else if (mounted) {
-          setState(() {
-            _preview = result;
-            _previewDirectory = jobDirectory;
-            _originals = originals;
-          });
-          work = null;
-        }
+      _updateProgress(_SequenceStage.align, 0);
+      final mode = switch (_mode) {
+        _SequenceOutput.stars =>
+          _starTrails ? PhotoStackMode.trails : PhotoStackMode.stars,
+        _ => PhotoStackMode.pixels,
+      };
+      final result = await _align((paths: paths, mode: mode));
+      if (_cancelled || !mounted) return;
+      if (result == null) {
+        setState(() => _notice = strings.alignmentFailed);
+        return;
       }
+      final dimensions = await CameraNativeBridge.photoDimensions(
+        originals[result.registration.first.index],
+      );
+      if (_cancelled || !mounted) return;
+      setState(() {
+        _preview = result;
+        _previewDirectory = jobDirectory;
+        _originals = originals;
+        _fullSize = dimensions == null
+            ? null
+            : result.estimateFullSize(dimensions[0], dimensions[1]);
+      });
+      work = null;
     } catch (error) {
       debugPrint('Sequence processing: $error');
-      if (!_cancelled && mounted) setState(() => _notice = strings.failed);
+      if (!_cancelled && mounted) {
+        setState(() => _notice = strings.stageFailed(_stage.index));
+      }
     } finally {
       _encoding = false;
-      await progress?.cancel();
       if (work != null) {
         try {
           await work.delete(recursive: true);
@@ -357,11 +409,11 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
     }
   }
 
-  Future<void> _prepareStackFrame(File source, File target) async {
+  Future<void> _writeBoundedFrame(File source, File target, int maxEdge) async {
     final codec = await ui.instantiateImageCodecWithSize(
       await ui.ImmutableBuffer.fromFilePath(source.path),
       getTargetSize: (width, height) {
-        final scale = math.min(1.0, 1280 / math.max(width, height));
+        final scale = math.min(1.0, maxEdge / math.max(width, height));
         return ui.TargetImageSize(
           width: (width * scale).round(),
           height: (height * scale).round(),
@@ -387,6 +439,7 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
   Future<void> _publish(File output, String name) async {
     if (!await output.exists() || await output.length() == 0)
       throw StateError('Empty output');
+    _updateProgress(_SequenceStage.save);
     _saving = true;
     try {
       final saved = await CameraNativeBridge.saveMediaToGallery(
@@ -405,15 +458,117 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
     }
   }
 
-  Future<void> _saveVideo() async {
-    final output = _videoOutput;
-    if (output == null || _busy) return;
-    setState(() => _busy = true);
+  Future<void> _encodeVideo(
+    List<CameraFileItem> items,
+    List<File> sources,
+    File output,
+    int width,
+    int height,
+    int bitrate, {
+    bool draft = false,
+  }) async {
+    _updateProgress(_SequenceStage.decode, 0);
+    final paths = <String>[];
+    final converted = <File>[];
+    StreamSubscription<double>? progress;
     try {
-      await _publish(output, output.uri.pathSegments.last);
-    } catch (_) {
-      if (mounted) setState(() => _notice = SequenceText.of(context).failed);
+      for (final (index, source) in sources.indexed) {
+        if (_cancelled) return;
+        var frame = source;
+        if (items[index].isRaw) {
+          final result = await RawProcessorBridge.renderPreview(
+            path: source.path,
+            maxEdge: math.max(width, height),
+          );
+          if (result.failed) throw StateError(result.error);
+          if (_cancelled) return;
+          frame = File('${output.path}.$index.jpg');
+          converted.add(frame);
+          await frame.writeAsBytes(result.bytes);
+        } else if (draft) {
+          frame = File('${output.path}.$index.png');
+          converted.add(frame);
+          await _writeBoundedFrame(
+            source,
+            frame,
+            _crop ? math.max(width, height) * 2 : math.max(width, height),
+          );
+        }
+        paths.add(frame.path);
+        _updateProgress(_SequenceStage.decode, (index + 1) / sources.length);
+      }
+      if (_cancelled) return;
+      _updateProgress(_SequenceStage.render, 0);
+      progress = VideoEditorBridge.progressStream.listen(
+        (value) => _updateProgress(_SequenceStage.render, value),
+      );
+      _encoding = true;
+      await VideoEditorBridge.exportPhotoSequence(
+        paths: paths,
+        outputPath: output.path,
+        width: width,
+        height: height,
+        fps: _fps,
+        framesPerPhoto: _hold,
+        bitrate: bitrate,
+        crop: _crop,
+      );
     } finally {
+      _encoding = false;
+      await progress?.cancel();
+      for (final file in converted) {
+        try {
+          await file.delete();
+        } on FileSystemException {
+          // A partially written frame may not have been created.
+        }
+      }
+    }
+  }
+
+  Future<void> _saveVideo() async {
+    final directory = _previewDirectory;
+    if (directory == null || _videoSources.isEmpty || _busy) return;
+    final strings = SequenceText.of(context);
+    final (width, height) = _size;
+    final name = 'SEQ_${DateTime.now().microsecondsSinceEpoch}.mp4';
+    final output = File('${directory.path}/$name');
+    setState(() {
+      _busy = true;
+      _cancelled = false;
+      _notice = null;
+      _stage = _SequenceStage.render;
+      _progress = null;
+    });
+    try {
+      await _videoPreview?.pause();
+      if (!await VideoEditorBridge.supportsPhotoSequence(width, height, _fps)) {
+        if (mounted && !_cancelled) {
+          setState(() => _notice = strings.videoUnsupported);
+        }
+        return;
+      }
+      if (_cancelled) return;
+      await _encodeVideo(
+        _videoItems,
+        _videoSources,
+        output,
+        width,
+        height,
+        _bitrate,
+      );
+      if (!_cancelled) await _publish(output, name);
+    } catch (error) {
+      debugPrint('Sequence video export: $error');
+      if (mounted && !_cancelled) {
+        setState(() => _notice = strings.stageFailed(_stage.index));
+      }
+    } finally {
+      try {
+        await output.delete();
+      } on FileSystemException {
+        // Cancellation may finish before the encoder creates a file.
+      }
       if (mounted)
         setState(() => _busy = false);
       else
@@ -424,9 +579,11 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
   void _discardPreview() {
     final player = _videoPreview;
     _videoPreview = null;
-    _videoOutput = null;
+    _videoSources = const [];
+    _videoItems = const [];
     final directory = _previewDirectory;
     _preview = null;
+    _fullSize = null;
     _previewDirectory = null;
     _originals = const [];
     if (directory != null || player != null) {
@@ -450,9 +607,11 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
       _busy = true;
       _cancelled = false;
       _progress = null;
+      _stage = _SequenceStage.render;
       _notice = null;
     });
     File? file;
+    Timer? poll;
     try {
       final dir = await getTemporaryDirectory();
       final extension = full ? 'png' : 'jpg';
@@ -460,6 +619,19 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
       file = File('${dir.path}/$name');
       if (full) {
         _stackJob = name;
+        poll = Timer.periodic(const Duration(milliseconds: 300), (_) async {
+          try {
+            final value = await CameraNativeBridge.photoStackProgress(name);
+            if (_stackJob == name &&
+                _stage == _SequenceStage.render &&
+                value != null &&
+                value >= (_progress ?? 0)) {
+              _updateProgress(_SequenceStage.render, value);
+            }
+          } on Exception {
+            // Keep the render available when progress reporting is absent.
+          }
+        });
         final dimensions = await CameraNativeBridge.renderPhotoStack(
           output: file.path,
           job: name,
@@ -493,6 +665,7 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
         );
       }
     } finally {
+      poll?.cancel();
       _stackJob = null;
       if (file != null && await file.exists()) await file.delete();
       if (mounted) {
@@ -735,6 +908,8 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
             ),
           if (_busy) ...[
             const SizedBox(height: 12),
+            Text(strings.stage(_stage.index)),
+            const SizedBox(height: 6),
             LinearProgressIndicator(value: _progress),
             if (!_saving)
               TextButton(
@@ -754,6 +929,7 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
           ),
           if (_videoPreview case final player?) ...[
             const SizedBox(height: 12),
+            Text(strings.draftVideo),
             AspectRatio(
               aspectRatio: player.value.aspectRatio,
               child: VideoPlayer(player),
@@ -790,20 +966,36 @@ class _SequenceWorkspaceState extends State<SequenceWorkspace>
           ],
           if (_preview case final preview?) ...[
             const SizedBox(height: 12),
-            Image.memory(preview.bytes, fit: BoxFit.contain),
-            Text(
-              '${preview.width} × ${preview.height} · ${preview.used}/${_selected.length}',
+            InteractiveViewer(
+              maxScale: 5,
+              child: Image.memory(preview.bytes, fit: BoxFit.contain),
             ),
+            Text(
+              strings.stackFrames(
+                preview.used,
+                _selected.length - preview.used,
+              ),
+            ),
+            if (_fullSize case final size?)
+              Text(strings.estimatedSize(size.$1, size.$2)),
             FilledButton.tonal(
               onPressed: _busy ? null : () => _savePreview(full: true),
               child: Text(strings.exportFull),
             ),
             if (_mode == _SequenceOutput.pixels)
               FilledButton.tonal(
-                onPressed: _busy || preview.used < 7
+                onPressed:
+                    _busy || preview.used < 7 || !_canReconstructDimensions
                     ? null
                     : () => _savePreview(full: true, superPixels: true),
                 child: Text(strings.superPixels),
+              ),
+            if (_mode == _SequenceOutput.pixels &&
+                (preview.used < 7 || !_canReconstructDimensions))
+              Text(
+                preview.used < 7
+                    ? strings.superPixelsFrameCount
+                    : strings.superPixelsSize,
               ),
             TextButton(
               onPressed: _busy ? null : _savePreview,

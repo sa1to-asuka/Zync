@@ -24,6 +24,7 @@ import '../../engine/liveview/live_view_controller.dart';
 import '../../engine/liveview/manual_focus_drive_controller.dart';
 import '../../engine/transfer/download_manager.dart';
 import '../../engine/transfer/download_queue_store.dart';
+import '../../engine/transfer/keep_alive_arbiter.dart';
 import '../../engine/transfer/shoot_and_transfer.dart';
 import '../../engine/update/app_update_manager.dart';
 import '../../l10n/l10n.dart';
@@ -272,12 +273,21 @@ class _RootScaffoldState extends State<RootScaffold>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      KeepAliveArbiter.instance.onForeground();
+      AppUpdateManager.resumeBackgroundDownload();
+      if (_driver.isConnected &&
+          AppSettings.instance.resumeTransfersAfterReconnect) {
+        unawaited(_downloadManager.resumeAfterReconnect());
+      }
       _checkIncomingExternalFiles();
       _consumeLaunchAction();
       if (_currentIndex == _captureTabIndex) {
         _captureKey.currentState?.onTabVisible();
       }
     } else {
+      if (state == AppLifecycleState.paused) {
+        _downloadManager.persistQueueForBackground();
+      }
       // 退到后台时相机热点可能被系统断开，先主动退出取景。
       _captureKey.currentState?.onTabHidden();
     }

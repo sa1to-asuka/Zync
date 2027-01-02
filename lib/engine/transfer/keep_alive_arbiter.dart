@@ -17,8 +17,18 @@ class KeepAliveArbiter {
   String? _shownKey;
 
   /// 开始保活（重复调用只更新标题）。
-  void acquire(String key, {required String title}) {
-    _sources[key] = _KeepAliveSource(title: title);
+  void acquire(
+    String key, {
+    required String title,
+    bool requestPermission = true,
+  }) {
+    _sources[key] = _KeepAliveSource(title, requestPermission);
+    _sync();
+  }
+
+  void onForeground() {
+    if (_sources.isEmpty) return;
+    _running = false;
     _sync();
   }
 
@@ -64,11 +74,12 @@ class KeepAliveArbiter {
       return;
     }
 
-    final key =
-        _sources.containsKey('transfer') ? 'transfer' : _sources.keys.first;
+    final key = _sources.containsKey('transfer')
+        ? 'transfer'
+        : _sources.keys.first;
     final source = _sources[key]!;
 
-    if (!_permissionRequested) {
+    if (!_permissionRequested && source.requestPermission) {
       _permissionRequested = true;
       CameraNativeBridge.requestNotificationPermission();
     }
@@ -81,14 +92,16 @@ class KeepAliveArbiter {
       completed: source.completed,
       total: source.total,
       paused: source.paused,
+      title: source.title,
     );
   }
 }
 
 class _KeepAliveSource {
-  _KeepAliveSource({required this.title});
+  _KeepAliveSource(this.title, this.requestPermission);
 
   final String title;
+  final bool requestPermission;
   int completed = 0;
   int total = 0;
   bool paused = false;

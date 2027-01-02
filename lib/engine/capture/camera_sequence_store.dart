@@ -165,9 +165,22 @@ class CameraSequenceStore extends ChangeNotifier {
     if (keys.length < 2) return;
     await load(camera);
     final records = _records[camera]!;
+    CameraSequence? extended;
+    if (kind == CameraSequenceKind.burst) {
+      final matches = records
+          .where((record) => record.frames.any(keys.contains))
+          .toList();
+      if (matches.length == 1 &&
+          matches.single.kind == kind &&
+          matches.single.frames.length < keys.length &&
+          matches.single.frames.every(keys.contains)) {
+        extended = matches.single;
+      }
+    }
     if (kind != CameraSequenceKind.manual &&
         records.any(
           (record) =>
+              record != extended &&
               (kind == CameraSequenceKind.cadence ||
                   record.kind != CameraSequenceKind.cadence) &&
               record.frames.any(keys.contains),
@@ -193,9 +206,11 @@ class CameraSequenceStore extends ChangeNotifier {
     }
     records.add(
       CameraSequence(
-        '${DateTime.now().microsecondsSinceEpoch}-${_counter++}',
+        extended?.id ??
+            '${DateTime.now().microsecondsSinceEpoch}-${_counter++}',
         kind,
         List.unmodifiable(keys),
+        cover: extended?.cover,
       ),
     );
     await _save(camera);

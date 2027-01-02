@@ -4250,7 +4250,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get retouchFaceNone => '未检测到人脸 · 已启用基础磨皮与降噪';
+  String get retouchFaceNone => '未检测到可可靠定位的人脸 · 本图跳过自动精修';
 
   @override
   String get retouchFaceUnavailable => '人脸网格仅支持手机端实时运行';
@@ -4449,7 +4449,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '已自动跳过视频文件，请至少选择 2 张静态照片（支持 JPG/PNG/NEF）';
 
   @override
-  String get retouchPortraitSummary => '人像精修 · 14 项精雕';
+  String get retouchPortraitSummary => '人像精修 · 15 项精雕';
 
   @override
   String get retouchMatteModnetTitle => 'MODNet 人像';

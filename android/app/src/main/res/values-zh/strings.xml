@@ -4,6 +4,8 @@
     <string name="transfer_channel_name">传输进度</string>
     <string name="transfer_channel_desc">相机照片下载与边拍边传的后台进度</string>
     <string name="transfer_default_title">Zync 正在传输</string>
+    <string name="transfer_paused">已暂停 · 返回 Zync 可继续</string>
+    <string name="transfer_progress">已完成 %1$d / %2$d</string>
     <string name="transfer_finished">下载完成，点击查看已导出相册</string>
     <string name="transfer_complete_channel_name">传输完成</string>
     <string name="transfer_complete_channel_desc">相机照片下载完成后的通知</string>

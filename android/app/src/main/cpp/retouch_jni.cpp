@@ -151,14 +151,6 @@ inline void rgbToYCbCr(float r, float g, float b, float& y, float& cb, float& cr
     cr = 128.0f + 0.5f * r - 0.418688f * g - 0.081312f * b;
 }
 
-inline void yCbCrToRgb(float y, float cb, float cr, float& r, float& g, float& b) {
-    float cbf = cb - 128.0f;
-    float crf = cr - 128.0f;
-    r = y + 1.402f * crf;
-    g = y - 0.344136f * cbf - 0.714136f * crf;
-    b = y + 1.772f * cbf;
-}
-
 struct PolyView {
     const float* pts;
     int count;
@@ -190,6 +182,282 @@ std::vector<PolyView> parsePolys(const float* buf, int len) {
         idx += cnt * 2;
     }
     return out;
+}
+
+
+struct SkinStrengths {
+    float smooth, lift, rosy, shine, denoise;
+    float blemish = 0;
+};
+
+struct SkinMaskPixel {
+    float weight = 0;
+    int face = -1;
+    float maximum = 0;
+};
+
+float smoothStep(float t) {
+    t = clamp01(t);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float lightness(float r, float g, float b) {
+    return 0.299f * r + 0.587f * g + 0.114f * b;
+}
+
+bool isNearPolygon(float x, float y, const PolyView& poly, float marginX, float marginY) {
+    return x >= poly.minX - marginX && x <= poly.maxX + marginX &&
+        y >= poly.minY - marginY && y <= poly.maxY + marginY;
+}
+
+// The mask is rasterized at a bounded size. Inward feathering keeps its
+// discretization error away from the actual silhouette and protected features.
+std::vector<SkinMaskPixel> buildSkinMask(
+    int w, int h, const std::vector<PolyView>& faces, const std::vector<PolyView>& protect
+) {
+    std::vector<SkinMaskPixel> mask(static_cast<size_t>(w) * h);
+    for (size_t i = 0; i < faces.size(); ++i) {
+        const auto& face = faces[i];
+        const float diameter = std::min((face.maxX - face.minX) * w, (face.maxY - face.minY) * h);
+        if (diameter < 8 || face.count < 12) continue;
+        const float edge = std::max(2.0f, diameter * 0.045f);
+        const int x0 = clampi(static_cast<int>(face.minX * w), 0, w - 1);
+        const int x1 = clampi(static_cast<int>(std::ceil(face.maxX * w)), 0, w - 1);
+        const int y0 = clampi(static_cast<int>(face.minY * h), 0, h - 1);
+        const int y1 = clampi(static_cast<int>(std::ceil(face.maxY * h)), 0, h - 1);
+        for (int y = y0; y <= y1; ++y) {
+            const float ny = (y + .5f) / h;
+            for (int x = x0; x <= x1; ++x) {
+                const float nx = (x + .5f) / w;
+                if (!pointInPolygon(nx, ny, face.pts, face.count)) continue;
+                const float inward = distToPolygonBoundary(nx, ny, face.pts, face.count, w, h) - 1;
+                float weight = smoothStep(inward / edge);
+                float maximum = smoothStep(inward / (edge * .42f));
+                if (weight == 0) continue;
+                for (const auto& poly : protect) {
+                    if (!isNearPolygon(nx, ny, poly, (edge + 1) / w, (edge + 1) / h)) continue;
+                    if (pointInPolygon(nx, ny, poly.pts, poly.count)) {
+                        weight = 0;
+                        maximum = 0;
+                        break;
+                    }
+                    const float distance = distToPolygonBoundary(nx, ny, poly.pts, poly.count, w, h);
+                    const float allowed = smoothStep((distance - edge * .55f - 1) / edge);
+                    weight = std::min(weight, allowed);
+                    maximum = std::min(maximum, allowed);
+                }
+                auto& pixel = mask[static_cast<size_t>(y) * w + x];
+                if (weight > pixel.weight) pixel = {weight, static_cast<int>(i), maximum};
+            }
+        }
+    }
+    return mask;
+}
+
+// Strokes are applied in drawing order to the same normalized selection used
+// for export. Painting skin can strengthen the feathered selection within
+// the reliable face contour, while staying out of its protected features.
+void correctSkinMask(
+    std::vector<SkinMaskPixel>& mask, int w, int h, const std::vector<float>& strokes
+) {
+    if (strokes.empty()) return;
+    const auto baseline = mask;
+    std::vector<float> coverage;
+    size_t index = 0;
+    while (index + 3 <= strokes.size()) {
+        const bool restore = strokes[index++] > .5f;
+        const float radius = std::max(1.0f, strokes[index++] * std::min(w, h));
+        const int count = static_cast<int>(strokes[index++]);
+        if (count < 1 || count > 512 || index + count * 2 > strokes.size()) break;
+        const auto* points = strokes.data() + index;
+        index += count * 2;
+        float minX = 1, minY = 1, maxX = 0, maxY = 0;
+        for (int point = 0; point < count; ++point) {
+            minX = std::min(minX, points[point * 2]);
+            minY = std::min(minY, points[point * 2 + 1]);
+            maxX = std::max(maxX, points[point * 2]);
+            maxY = std::max(maxY, points[point * 2 + 1]);
+        }
+        const int x0 = clampi(static_cast<int>(std::floor(minX * w - radius)), 0, w - 1);
+        const int y0 = clampi(static_cast<int>(std::floor(minY * h - radius)), 0, h - 1);
+        const int x1 = clampi(static_cast<int>(std::ceil(maxX * w + radius)), x0, w - 1);
+        const int y1 = clampi(static_cast<int>(std::ceil(maxY * h + radius)), y0, h - 1);
+        const int width = x1 - x0 + 1;
+        coverage.assign(static_cast<size_t>(width) * (y1 - y0 + 1), 0);
+        auto dab = [&](float cx, float cy) {
+            const int left = std::max(x0, static_cast<int>(std::floor(cx - radius)));
+            const int right = std::min(x1, static_cast<int>(std::ceil(cx + radius)));
+            const int top = std::max(y0, static_cast<int>(std::floor(cy - radius)));
+            const int bottom = std::min(y1, static_cast<int>(std::ceil(cy + radius)));
+            for (int y = top; y <= bottom; ++y) {
+                for (int x = left; x <= right; ++x) {
+                    const float dx = x + .5f - cx, dy = y + .5f - cy;
+                    const float d = dx * dx + dy * dy;
+                    if (d >= radius * radius) continue;
+                    const float alpha = smoothStep((1 - std::sqrt(d) / radius) / .42f);
+                    auto& stored = coverage[static_cast<size_t>(y - y0) * width + x - x0];
+                    stored = std::max(stored, alpha);
+                }
+            }
+        };
+        float lastX = points[0] * w, lastY = points[1] * h;
+        dab(lastX, lastY);
+        for (int point = 1; point < count; ++point) {
+            const float x = points[point * 2] * w, y = points[point * 2 + 1] * h;
+            const float dx = x - lastX, dy = y - lastY;
+            const int steps = std::max(1, static_cast<int>(std::ceil(std::hypot(dx, dy) / std::max(1.0f, radius * .28f))));
+            for (int step = 1; step <= steps; ++step) {
+                const float t = static_cast<float>(step) / steps;
+                dab(lastX + dx * t, lastY + dy * t);
+            }
+            lastX = x;
+            lastY = y;
+        }
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                const size_t pixel = static_cast<size_t>(y) * w + x;
+                if (baseline[pixel].weight == 0) continue;
+                const float alpha = coverage[static_cast<size_t>(y - y0) * width + x - x0];
+                const float weight = restore ? baseline[pixel].maximum : 0;
+                mask[pixel].weight += (weight - mask[pixel].weight) * alpha;
+            }
+        }
+    }
+}
+
+template <typename ReadRow>
+void applyNaturalSkin(
+    std::vector<uint8_t>& output, int w, int h, const std::vector<float>& contourRaw,
+    const std::vector<float>& protectedRaw, SkinStrengths strength, ReadRow readRow,
+    const std::vector<float>& strokes = {}
+) {
+    const bool smooth = strength.smooth > .01f || strength.blemish > .01f;
+    const bool denoise = strength.denoise > .01f;
+    if (!smooth && !denoise && std::max({strength.lift, strength.rosy, strength.shine}) <= .01f) return;
+    const auto faces = parsePolys(contourRaw.data(), static_cast<int>(contourRaw.size()));
+    if (faces.empty()) return;
+    const auto protect = parsePolys(protectedRaw.data(), static_cast<int>(protectedRaw.size()));
+    const float maskScale = std::min(1.0f, 1024.0f / std::max(w, h));
+    const int mw = std::max(1, static_cast<int>(std::round(w * maskScale)));
+    const int mh = std::max(1, static_cast<int>(std::round(h * maskScale)));
+    auto mask = buildSkinMask(mw, mh, faces, protect);
+    correctSkinMask(mask, mw, mh, strokes);
+    constexpr int tile = 384;
+    std::vector<uint8_t> row;
+    std::vector<float> rgb, micro, base, chroma, chromaBlur, temp1, temp2;
+
+    for (size_t faceIndex = 0; faceIndex < faces.size(); ++faceIndex) {
+        const auto& face = faces[faceIndex];
+        const float size = std::min((face.maxX - face.minX) * w, (face.maxY - face.minY) * h);
+        if (size * maskScale < 8 || face.count < 12) continue;
+        const int radius = clampi(static_cast<int>(std::round(size * .034f)), 2, 96);
+        const int poreRadius = clampi(static_cast<int>(std::round(size * .0022f)), 1, 8);
+        const int noiseRadius = clampi(static_cast<int>(std::round(size * .006f)), 1, 18);
+        const int halo = std::max(smooth ? radius + radius / 2 + poreRadius : 0,
+            denoise ? noiseRadius : 0) + 2;
+        const int left = clampi(static_cast<int>(face.minX * w), 0, w - 1);
+        const int top = clampi(static_cast<int>(face.minY * h), 0, h - 1);
+        const int right = clampi(static_cast<int>(std::ceil(face.maxX * w)), left + 1, w);
+        const int bottom = clampi(static_cast<int>(std::ceil(face.maxY * h)), top + 1, h);
+        for (int ty = top; ty < bottom; ty += tile) {
+            for (int tx = left; tx < right; tx += tile) {
+                const int x0 = std::max(0, tx - halo), y0 = std::max(0, ty - halo);
+                const int x1 = std::min(right, tx + tile), y1 = std::min(bottom, ty + tile);
+                const int tw = std::min(w, x1 + halo) - x0, th = std::min(h, y1 + halo) - y0;
+                const size_t count = static_cast<size_t>(tw) * th * 3;
+                row.resize(tw * 4);
+                rgb.resize(count);
+                if (denoise) chroma.resize(count);
+                for (int y = 0; y < th; ++y) {
+                    readRow(x0, y0 + y, tw, row.data());
+                    for (int x = 0; x < tw; ++x) {
+                        const size_t i = (static_cast<size_t>(y) * tw + x) * 3;
+                        for (int c = 0; c < 3; ++c) {
+                            const float v = row[x * 4 + c] / 255.0f;
+                            rgb[i + c] = v * v;
+                        }
+                        if (denoise) rgbToYCbCr(row[x * 4], row[x * 4 + 1], row[x * 4 + 2],
+                            chroma[i], chroma[i + 1], chroma[i + 2]);
+                    }
+                }
+                if (smooth) {
+                    micro.resize(count);
+                    base.resize(count);
+                    boxBlur3f(rgb.data(), micro.data(), tw, th, poreRadius, temp1);
+                    edgeAwareLowFreq(micro.data(), base.data(), tw, th, radius, .104f, temp1, temp2);
+                }
+                if (denoise) {
+                    chromaBlur.resize(count);
+                    boxBlur3f(chroma.data(), chromaBlur.data(), tw, th, noiseRadius, temp1);
+                }
+                for (int y = ty; y < y1; ++y) {
+                    const int my = std::min(mh - 1, static_cast<int>((y + .5f) * mh / h));
+                    for (int x = tx; x < x1; ++x) {
+                        const int mx = std::min(mw - 1, static_cast<int>((x + .5f) * mw / w));
+                        const auto& pixel = mask[static_cast<size_t>(my) * mw + mx];
+                        if (pixel.weight == 0 || pixel.face != static_cast<int>(faceIndex)) continue;
+                        const size_t i = (static_cast<size_t>(y - y0) * tw + (x - x0)) * 3;
+                        const size_t dst = (static_cast<size_t>(y) * w + x) * 4;
+                        const float r = output[dst] / 255.0f;
+                        const float g = output[dst + 1] / 255.0f;
+                        const float b = output[dst + 2] / 255.0f;
+                        const float luminance = lightness(r, g, b);
+                        const float yLinear = lightness(rgb[i], rgb[i + 1], rgb[i + 2]);
+                        const int stride = tw * 3;
+                        auto linearAt = [&](size_t at) { return lightness(rgb[at], rgb[at + 1], rgb[at + 2]); };
+                        const float edge = std::max({
+                            x > 0 ? std::abs(linearAt(i - 3) - yLinear) : 0.0f,
+                            x + 1 < w ? std::abs(linearAt(i + 3) - yLinear) : 0.0f,
+                            y > 0 ? std::abs(linearAt(i - stride) - yLinear) : 0.0f,
+                            y + 1 < h ? std::abs(linearAt(i + stride) - yLinear) : 0.0f,
+                        });
+                        const float maskWeight = pixel.weight *
+                            (1 - smoothStep((edge / (luminance + .22f) - .075f) / .16f));
+                        if (maskWeight < .01f) continue;
+                        float result[3] = {r, g, b};
+                        // Modify mid-band nonuniformity without attenuating the original fine band.
+                        if (smooth) {
+                            const float redExcess =
+                                (micro[i] - micro[i + 1]) - (base[i] - base[i + 1]);
+                            const float spotDarkness = lightness(base[i], base[i + 1], base[i + 2]) -
+                                lightness(micro[i], micro[i + 1], micro[i + 2]);
+                            const float redSpot = smoothStep((redExcess - .008f) / .06f);
+                            const float moderateShadow = smoothStep((spotDarkness - .008f) / .045f) *
+                                (1 - smoothStep((spotDarkness - .065f) / .07f));
+                            const float blemish = strength.blemish * std::max(redSpot, moderateShadow) * .76f;
+                            const float amount = maskWeight * (1 -
+                                (1 - strength.smooth * .66f) * (1 - blemish));
+                            for (int c = 0; c < 3; ++c) {
+                                result[c] = std::sqrt(clamp01(rgb[i + c] +
+                                    (base[i + c] - micro[i + c]) * amount));
+                            }
+                        }
+                        if (denoise) {
+                            const float cb = chromaBlur[i + 1] - chroma[i + 1];
+                            const float cr = chromaBlur[i + 2] - chroma[i + 2];
+                            const float mix = strength.denoise * maskWeight * .64f *
+                                (1 - smoothStep((std::abs(cb) + std::abs(cr)) / 35));
+                            result[0] += 1.402f * cr * mix / 255;
+                            result[1] -= (.344136f * cb + .714136f * cr) * mix / 255;
+                            result[2] += 1.772f * cb * mix / 255;
+                        }
+                        const float luma = lightness(result[0], result[1], result[2]);
+                        const float lift = strength.lift * maskWeight * .20f *
+                            smoothStep(luma / .28f) * smoothStep((1 - luma) / .55f);
+                        const float shine = strength.shine * maskWeight * .10f *
+                            smoothStep((luma - .63f) / .32f) * (1 - smoothStep((luma - .94f) / .06f));
+                        const float gain = 1 + (lift - shine) / std::max(.12f, luma);
+                        const float rosy = strength.rosy * maskWeight * .034f *
+                            smoothStep(luma / .36f) * smoothStep((1 - luma) / .44f);
+                        result[0] = result[0] * gain + rosy;
+                        result[1] = result[1] * gain - rosy * .20f;
+                        result[2] = result[2] * gain + rosy * .23f;
+                        for (int c = 0; c < 3; ++c) output[dst + c] = toU8(result[c] * 255);
+                    }
+                }
+            }
+        }
+    }
 }
 
 std::vector<float> readFloatArr(JNIEnv* env, jfloatArray arr) {
@@ -581,9 +849,28 @@ void runPatchMatchSynthesis(
 
 extern "C" {
 
-// Params array (10 floats):
+JNIEXPORT jbyteArray JNICALL
+Java_com_zync_app_RetouchBridge_nativeSkinMaskPreview(
+    JNIEnv* env, jobject /*thiz*/, jint w, jint h, jfloatArray jContours,
+    jfloatArray jProtectedFeatures, jfloatArray jStrokes
+) {
+    if (w <= 0 || h <= 0 || w > 1024 || h > 1024) return nullptr;
+    const auto contours = readFloatArr(env, jContours);
+    const auto features = readFloatArr(env, jProtectedFeatures);
+    auto mask = buildSkinMask(w, h, parsePolys(contours.data(), static_cast<int>(contours.size())),
+        parsePolys(features.data(), static_cast<int>(features.size())));
+    correctSkinMask(mask, w, h, readFloatArr(env, jStrokes));
+    const auto length = static_cast<jsize>(mask.size());
+    std::vector<jbyte> alpha(length);
+    for (jsize i = 0; i < length; ++i) alpha[i] = static_cast<jbyte>(toU8(mask[i].weight * 255));
+    auto result = env->NewByteArray(length);
+    if (result) env->SetByteArrayRegion(result, 0, length, alpha.data());
+    return result;
+}
+
+// Params array (11 floats):
 // [0] skinSmooth, [1] skinWhiten, [2] skinRosy, [3] shineReduction, [4] denoise,
-// [5] darkCircle, [6] nasolabial, [7] eyeBrighten, [8] teethWhiten, [9] lipEnhance
+// [5] darkCircle, [6] nasolabial, [7] eyeBrighten, [8] teethWhiten, [9] lipEnhance, [10] blemishFade
 JNIEXPORT jbyteArray JNICALL
 Java_com_zync_app_RetouchBridge_nativeSkinRetouch(
     JNIEnv* env,
@@ -592,7 +879,9 @@ Java_com_zync_app_RetouchBridge_nativeSkinRetouch(
     jint w,
     jint h,
     jfloatArray jParams,
-    jfloatArray jFaceBoxes,
+    jfloatArray jFaceContours,
+    jfloatArray jProtectedFeatures,
+    jfloatArray jSkinMaskStrokes,
     jfloatArray jUnderEyePolys,
     jfloatArray jNasolabialPolys,
     jfloatArray jEyePolys,
@@ -620,7 +909,8 @@ Java_com_zync_app_RetouchBridge_nativeSkinRetouch(
     float teethWhitenStrength = clamp01(pAt(8));
     float lipEnhanceStrength = clamp01(pAt(9));
 
-    std::vector<float> faceBoxes = readFloatArr(env, jFaceBoxes);
+    auto contourRaw = readFloatArr(env, jFaceContours);
+    auto protectedRaw = readFloatArr(env, jProtectedFeatures);
     std::vector<float> underEyeRaw = readFloatArr(env, jUnderEyePolys);
     std::vector<float> nasoRaw = readFloatArr(env, jNasolabialPolys);
     std::vector<float> eyeRaw = readFloatArr(env, jEyePolys);
@@ -633,171 +923,12 @@ Java_com_zync_app_RetouchBridge_nativeSkinRetouch(
     auto outerLips = parsePolys(outerLipRaw.empty() ? nullptr : outerLipRaw.data(), static_cast<int>(outerLipRaw.size()));
     auto teethPolys = parsePolys(teethRaw.empty() ? nullptr : teethRaw.data(), static_cast<int>(teethRaw.size()));
 
-    // 1. High-ISO chroma/luma denoise in YCbCr.
-    if (denoiseStrength > 0.01f) {
-        std::vector<float> ycbcr(n * 3);
-        for (size_t i = 0; i < n; ++i) {
-            float y, cb, cr;
-            rgbToYCbCr(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], y, cb, cr);
-            ycbcr[i * 3] = y;
-            ycbcr[i * 3 + 1] = cb;
-            ycbcr[i * 3 + 2] = cr;
-        }
-        std::vector<float> blurred(n * 3);
-        std::vector<float> tmp;
-        int dRad = clampi(static_cast<int>(std::round(std::min(w, h) * 0.0045f * denoiseStrength)), 1, 8);
-        boxBlur3f(ycbcr.data(), blurred.data(), w, h, dRad, tmp);
-        float cBlend = clamp01(denoiseStrength * 0.88f);
-        float yBlend = clamp01(denoiseStrength * 0.34f);
-        for (size_t i = 0; i < n; ++i) {
-            size_t o = i * 3;
-            float dy = std::abs(ycbcr[o] - blurred[o]);
-            float edgeY = std::exp(-(dy * dy) / (18.0f * 18.0f));
-            float yOut = ycbcr[o] * (1.0f - yBlend * edgeY) + blurred[o] * (yBlend * edgeY);
-            float dc = std::abs(ycbcr[o + 1] - blurred[o + 1]) + std::abs(ycbcr[o + 2] - blurred[o + 2]);
-            float edgeC = std::exp(-(dc * dc) / (28.0f * 28.0f));
-            float cbOut = ycbcr[o + 1] * (1.0f - cBlend * edgeC) + blurred[o + 1] * (cBlend * edgeC);
-            float crOut = ycbcr[o + 2] * (1.0f - cBlend * edgeC) + blurred[o + 2] * (cBlend * edgeC);
-            float r, g, b;
-            yCbCrToRgb(yOut, cbOut, crOut, r, g, b);
-            rgba[i * 4] = toU8(r);
-            rgba[i * 4 + 1] = toU8(g);
-            rgba[i * 4 + 2] = toU8(b);
-        }
-    }
-
-    // 2. 3-Band Wavelet Skin Smoothing + Whiten + Rosy + Shine Reduction.
-    if (smoothStrength > 0.01f || skinWhiten > 0.01f || skinRosy > 0.01f || shineReduction > 0.01f) {
-        std::vector<float> linRgb(n * 3);
-        std::vector<float> skinMask(n, 0.0f);
-        const bool hasBoxes = faceBoxes.size() >= 4;
-
-        for (int y = 0; y < h; ++y) {
-            float ny = (y + 0.5f) / static_cast<float>(h);
-            for (int x = 0; x < w; ++x) {
-                size_t i = static_cast<size_t>(y) * w + x;
-                float r = rgba[i * 4] / 255.0f;
-                float g = rgba[i * 4 + 1] / 255.0f;
-                float b = rgba[i * 4 + 2] / 255.0f;
-                linRgb[i * 3] = r * r;
-                linRgb[i * 3 + 1] = g * g;
-                linRgb[i * 3 + 2] = b * b;
-
-                float ly, cb, cr;
-                rgbToYCbCr(r * 255.0f, g * 255.0f, b * 255.0f, ly, cb, cr);
-                float cbDist = std::max(0.0f, std::max(74.0f - cb, cb - 130.0f));
-                float crDist = std::max(0.0f, std::max(131.0f - cr, cr - 176.0f));
-                float cbW = std::exp(-(cbDist * cbDist) / 88.0f);
-                float crW = std::exp(-(crDist * crDist) / 88.0f);
-                float lumaW = clamp01((ly - 28.0f) / 42.0f);
-                float m = cbW * crW * lumaW;
-
-                if (hasBoxes && m > 0.01f) {
-                    float nx = (x + 0.5f) / static_cast<float>(w);
-                    float boxW = 0.25f;
-                    for (size_t bIdx = 0; bIdx + 3 < faceBoxes.size(); bIdx += 4) {
-                        float x0 = faceBoxes[bIdx], y0 = faceBoxes[bIdx + 1];
-                        float x1 = faceBoxes[bIdx + 2], y1 = faceBoxes[bIdx + 3];
-                        float bw = std::max(0.05f, x1 - x0);
-                        float bh = std::max(0.05f, y1 - y0);
-                        float ex0 = x0 - bw * 0.18f, ex1 = x1 + bw * 0.18f;
-                        float ey0 = y0 - bh * 0.14f, ey1 = y1 + bh * 0.55f;
-                        if (nx >= ex0 && nx <= ex1 && ny >= ey0 && ny <= ey1) {
-                            float dxEdge = std::min(nx - ex0, ex1 - nx) / (bw * 0.18f + 1e-4f);
-                            float dyEdge = std::min(ny - ey0, ey1 - ny) / (bh * 0.18f + 1e-4f);
-                            boxW = std::max(boxW, clamp01(std::min(dxEdge, dyEdge)));
-                        }
-                    }
-                    m *= boxW;
-                }
-                skinMask[i] = m;
-            }
-        }
-
-        std::vector<float> microRgb(n * 3);
-        std::vector<float> baseLow(n * 3);
-        if (smoothStrength > 0.01f) {
-            std::vector<float> tmp1, tmp2;
-            boxBlur3f(linRgb.data(), microRgb.data(), w, h, 1, tmp1);
-            int radius = clampi(static_cast<int>(std::round(std::min(w, h) * 0.016f)), 4, 26);
-            edgeAwareLowFreq(microRgb.data(), baseLow.data(), w, h, radius, 0.145f, tmp1, tmp2);
-        }
-
-        for (size_t i = 0; i < n; ++i) {
-            float m = skinMask[i];
-            if (m < 0.01f) continue;
-
-            float rLin = linRgb[i * 3];
-            float gLin = linRgb[i * 3 + 1];
-            float bLin = linRgb[i * 3 + 2];
-
-            if (smoothStrength > 0.01f) {
-                float microR = rLin - microRgb[i * 3];
-                float microG = gLin - microRgb[i * 3 + 1];
-                float microB = bLin - microRgb[i * 3 + 2];
-
-                float midR = microRgb[i * 3] - baseLow[i * 3];
-                float midG = microRgb[i * 3 + 1] - baseLow[i * 3 + 1];
-                float midB = microRgb[i * 3 + 2] - baseLow[i * 3 + 2];
-
-                // Flatten mid-frequency blemishes & mottled tone while retaining ~88% crisp micro-pores.
-                float keepMid = 1.0f - 0.85f * smoothStrength;
-                float keepPore = 1.0f - 0.14f * smoothStrength;
-                float targetR = baseLow[i * 3] + midR * keepMid + microR * keepPore;
-                float targetG = baseLow[i * 3 + 1] + midG * keepMid + microG * keepPore;
-                float targetB = baseLow[i * 3 + 2] + midB * keepMid + microB * keepPore;
-
-                float wBlend = clamp01(m * (0.30f + 0.65f * smoothStrength));
-                rLin = rLin * (1.0f - wBlend) + clamp01(targetR) * wBlend;
-                gLin = gLin * (1.0f - wBlend) + clamp01(targetG) * wBlend;
-                bLin = bLin * (1.0f - wBlend) + clamp01(targetB) * wBlend;
-            }
-
-            float r = std::sqrt(clamp01(rLin));
-            float g = std::sqrt(clamp01(gLin));
-            float b = std::sqrt(clamp01(bLin));
-
-            if (skinWhiten > 0.01f) {
-                float luma = 0.299f * r + 0.587f * g + 0.114f * b;
-                // Midtone-peaked luminance lift + cool porcelain yellow neutralization
-                float midWeight = clamp01(luma * 2.2f) * clamp01((1.0f - luma) * 2.6f);
-                float lift = skinWhiten * m * (0.045f + 0.15f * midWeight);
-                r = clamp01(r + lift * 0.94f);
-                g = clamp01(g + lift * 0.99f);
-                b = clamp01(b + lift * 1.12f);
-            }
-
-            if (skinRosy > 0.01f) {
-                float k = skinRosy * m;
-                float luma = 0.299f * r + 0.587f * g + 0.114f * b;
-                float midW = clamp01((luma - 0.22f) / 0.35f) * clamp01((0.92f - luma) / 0.32f);
-                r = clamp01(r + 0.068f * k * midW);
-                g = clamp01(g - 0.014f * k * midW);
-                b = clamp01(b + 0.016f * k * midW);
-            }
-
-            if (shineReduction > 0.01f) {
-                float luma = 0.299f * r + 0.587f * g + 0.114f * b;
-                if (luma > 0.68f) {
-                    float excess = (luma - 0.68f) / 0.32f;
-                    float compress = excess * shineReduction * m * 0.52f;
-                    float scale = clamp01((luma - compress * 0.25f) / (luma + 1e-5f));
-                    r *= scale;
-                    g *= scale;
-                    b *= scale;
-                    float nl = 0.299f * r + 0.587f * g + 0.114f * b;
-                    float desat = compress * 0.28f;
-                    r = r * (1.0f - desat) + nl * desat;
-                    g = g * (1.0f - desat) + nl * desat;
-                    b = b * (1.0f - desat) + nl * desat;
-                }
-            }
-
-            rgba[i * 4] = toU8(r * 255.0f);
-            rgba[i * 4 + 1] = toU8(g * 255.0f);
-            rgba[i * 4 + 2] = toU8(b * 255.0f);
-        }
-    }
+    applyNaturalSkin(rgba, w, h, contourRaw, protectedRaw,
+        {smoothStrength, skinWhiten, skinRosy, shineReduction, denoiseStrength, clamp01(pAt(10))},
+        [&](int x, int y, int count, uint8_t* row) {
+            env->GetByteArrayRegion(jRgba, static_cast<jsize>((static_cast<size_t>(y) * w + x) * 4),
+                count * 4, reinterpret_cast<jbyte*>(row));
+        }, readFloatArr(env, jSkinMaskStrokes));
 
     // 3. Under-eye dark circles lightening & tear-trough neutralization.
     if (darkCircleStrength > 0.01f && !underEyes.empty()) {
